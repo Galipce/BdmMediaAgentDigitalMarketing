@@ -43,6 +43,7 @@
 
 ## Known traps
 <!-- Starts empty. Her triyajda eklenen tuzaklar buraya kaydedilir. -->
+- **scripts/check.conf Platform Bağımlılığı:** Windows üzerinde .venv ikili dosyaları `Scripts/` altında (`.exe`), Linux/macOS üzerinde `bin/` altındadır. CI ortamında çapraz platform komut sarmalayıcısı (`sh` wrapper veya python modül çağrısı) kullanılmalıdır.
 
 ## Enforced by tooling
 - Python: `ruff` (linting ve formatting), `mypy` (statik tip kontrolü).

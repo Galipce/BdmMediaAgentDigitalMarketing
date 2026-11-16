@@ -19,5 +19,5 @@ def health_check():
         status="ok",
         service="ai-engine",
         version="0.1.0",
-        timestamp=datetime.now(UTC).isoformat(),
+        timestamp=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
