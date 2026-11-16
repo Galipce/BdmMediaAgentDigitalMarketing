@@ -1,0 +1,50 @@
+# Security — OWASP Güvenlik Metodolojisi
+
+> Tüm proje mimarisi OWASP Top 10 (Web/API), OWASP Mobile Top 10 ve OWASP LLM Top 10 standartlarına uygun olarak tasarlanmış ve denetlenmektedir.
+
+## 1. Secrets & Kimlik Bilgileri Yönetimi
+- **Sıfır Sızıntı İlkesi:** API anahtarları (Claude, OpenAI, Gemini), veritabanı şifreleri ve depolama anahtarları asla koda, promptlara, commitlere veya chat oturumlarına giremez.
+- `.env` dosyası `.gitignore` altındadır; ortam değişkenleri `.env.example` üzerinden belgelenir.
+- Ajanlar veya loglar hata ayıklama sırasında dahi gizli anahtarları asla ekrana basamaz (maskeleme zorunludur).
+
+## 2. OWASP Top 10 (API & Web Güvenliği)
+- **A01 — Broken Access Control (Kırık Erişim Kontrolü):**
+  - Brand ve Creator rolleri arasında katı RBAC (Role-Based Access Control) uygulanır.
+  - Bir kullanıcının yalnızca kendi ID'sine ve projesine ait verilere erişebildiği her servis çağrısında doğrulanır (IDOR koruması).
+- **A02 — Cryptographic Failures (Kriptografik Hatalar):**
+  - İletişim TLS 1.3 ile şifrelenir.
+  - Parola saklama: `Argon2id` veya `bcrypt`.
+- **A03 — Injection (Komut ve SQL Enjeksiyonu Koruması):**
+  - **SQL Injection:** Tüm veritabanı sorguları parametreli ORM (SQLAlchemy / Prisma) üzerinden yürütülür; ham SQL kullanımı yasaktır.
+  - **OS Command Injection (FFmpeg Koruması):** Video işleme süreçlerinde `shell=True` kesinlikle yasaktır. Tüm FFmpeg ve harici araç çağrıları doğrulanmış argüman listeleri (`subprocess.run(["ffmpeg", "-i", validated_path, ...], shell=False)`) ile çalıştırılır.
+- **A05 — Security Misconfiguration:**
+  - Katı CORS politikaları (yalnızca izinli mobil/web origin'leri).
+  - Güvenlik başlıkları: Content Security Policy (CSP), HSTS, X-Content-Type-Options: nosniff.
+- **A07 — Identification & Authentication:**
+  - Kısa ömürlü JWT erişim token'ları (Access Token: 15 dk, Refresh Token: 7 gün, rotasyonlu).
+  - Web tarafında token'lar `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde saklanır.
+- **A10 — Server-Side Request Forgery (SSRF):**
+  - Dış bağlantılardan video veya görsel indirilirken özel IP bloklarına (127.0.0.1, 10.x, 192.168.x, 169.254.x) giden istekler engellenir; allowlist kontrolü uygulanır.
+
+## 3. OWASP Mobile Top 10 (React Native / Expo)
+- **M1 — Insecure Data Storage:**
+  - Mobil cihazda hassas veriler ve token'lar kesinlikle `AsyncStorage`'a yazılmaz; donanım seviyesinde şifrelenen `expo-secure-store` (iOS Keychain / Android Keystore) kullanılır.
+- **M2 — Insecure Communication:**
+  - HTTP trafiği engellenir (`NSAppTransportSecurity` ve `network_security_config.xml` ile yalnızca HTTPS).
+- **M4 — Insufficient Input/Output Validation:**
+  - Mobil kamera ve mikrofondan gelen veriler boyut ve MIME türü kontrolünden geçirilmeden işleme alınmaz.
+
+## 4. OWASP LLM Top 10 (Yapay Zeka ve Ajan Güvenliği)
+- **LLM01 — Prompt Injection:**
+  - Kullanıcıların sesli komutları veya brief metinleri doğrudan sistem talimatlarıyla birleştirilmez; kullanıcı girdisi ayrık rol (`user`) altında sınırlandırılır.
+- **LLM02 — Insecure Output Handling:**
+  - LLM çıktısı asla doğrudan komut satırına veya veritabanına aktarılmaz; yalnızca `TimelineOp` şemasına uyan doğrulanmış JSON nesneleri işleme alınır.
+- **LLM06 — Sensitive Information Disclosure:**
+  - Sistem promptlarında başka kullanıcılara, markalara veya sistem altyapısına ait gizli veriler bulunamaz.
+
+## 5. Bağımlılık Güvenliği (Dependencies & CVEs)
+- Yeni bağımlılık ekleme politikası: Yalnızca aktif sürdürülen ve güvenilir lisansa sahip paketler eklenir.
+- Bağımlılık taraması: CI katmanında `npm audit --audit-level=high` ve Python için `pip-audit` zorunludur.
+
+## 6. Güvenlik İnceleme Lensi (Review Lens)
+Güvenlik sonradan eklenen bir yama değil, ANEW'in her bağımsız kod incelemesinin (`prompts/review.md`) zorunlu bir boyutudur.

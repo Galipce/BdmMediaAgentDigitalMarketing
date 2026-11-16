@@ -1,0 +1,34 @@
+# Architecture
+
+## System overview
+BDM Media Digital Marketing, içerik üreticileri (Creator) ve markaları buluşturan, yapay zeka destekli çok platformlu bir dijital pazarlama ve video kurgu ekosistemidir.
+Sistem, monorepo mimarisi altında:
+1. İçerik üreticileri için mobil öncelikli bir stüdyo (`apps/mobile` - React Native Expo),
+2. Marka ve ajanslar için yönetim paneli (`apps/web` - Next.js 15),
+3. Ağır video işleme (FFmpeg), sesli komut çözümleme (Whisper STT) ve LLM ajanlarını yöneten yapay zeka arka ucu (`services/ai-engine` - Python FastAPI)
+olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikmeyle (WebGL/Canvas) simüle edilirken, nihai yüksek çözünürlüklü video render işlemleri Redis kuyruğu üzerinden sunucuda gerçekleştirilir.
+
+## Modules / components and ownership
+
+| Module | Single responsibility | Owns |
+|---|---|---|
+| `apps/mobile` | İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
+| `apps/web` | Marka/Ajans paneli: kampanya yönetimi, creator briefleri, video revizyonları ve onay süreçleri. | Web UI oturumu, kampanya arayüz durumu. |
+| `services/ai-engine` | Ses/STT (Whisper), LLM ajan mantığı (Claude/Gemini), video kurgu motoru (FFmpeg) ve niş şablon render. | Video render işleri, transkriptler, şablon kütüphanesi, AI istemleri. |
+| `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator mesajlaşması ve iş birliği sözleşmeleri. | Kullanıcılar, markalar, projeler, bildirimler, veritabanı kayıtları. |
+| `packages/shared` | Web ve Mobil arasında paylaşılan Zod şemaları, veri modelleri ve API istemci tipleri. | Ortak TypeScript tip tanımları ve doğrulama kuralları. |
+
+## Communication rules
+- `apps/mobile` ve `apps/web`, arka uç ile yalnızca REST API ve WebSocket (canlı mesajlaşma ve render ilerlemesi için) üzerinden haberleşir.
+- Video işleme ve transkripsiyon gibi ağır işlemler senkron HTTP yerine Redis kuyruğu (Celery/Arq) üzerinden asenkron işletilir.
+- İstemciler (Web/Mobile) doğrudan S3/R2 depolamasına erişemez; yükleme ve indirmeler sunucu tarafından üretilen süreli imzalı URL'ler (Presigned URLs) ile yapılır.
+
+## Forbidden dependencies (make them testable)
+- `apps/mobile` ve `apps/web` hiçbir koşulda doğrudan veritabanına bağlanamaz veya sunucu tarafı gizli anahtarlarını (`SECRET_KEY`, LLM API anahtarları) içeremez.
+- `services/ai-engine`, istemcilerden gelen ham metinleri doğrudan işletim sistemi komut satırına parametresiz iletemez; tüm FFmpeg komutları doğrulanmış argüman listeleriyle çalıştırılır.
+- Modüller arası veri transferinde doğrulanmamış ham JSON kullanılamaz; TypeScript tarafında Zod, Python tarafında Pydantic modelleri zorunludur.
+
+## Deliberately out of scope
+- Canlı yayın (live streaming) anlık video kurgusu (v1 kapsamı dışıdır; yüklenen veya çekilen videolar işlenir).
+- Otomatik reklam bütçesi harcama/kart çekimi (bütçe onayları her zaman marka tarafından manuel onaylanır).
+- Masaüstü yerel uygulama (Electron/Tauri) ilk aşamada kapsam dışıdır; web ve mobil tam olarak tamamlandıktan sonra değerlendirilecektir.
