@@ -12,5 +12,18 @@ Thumbs.db
 # Logs
 *.log
 
-# Claude Code personal settings (shared settings.json IS committed after init)
+# Node & Workspaces
+node_modules/
+dist/
+.next/
+
+# Python & Virtual Envs
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Claude Code personal settings
 .claude/settings.local.json

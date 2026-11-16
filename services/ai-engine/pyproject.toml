@@ -1,0 +1,19 @@
+[project]
+name = "bdm-media-ai-engine"
+version = "0.1.0"
+description = "BDM Media AI & Video Processing Engine"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "pydantic>=2.7.0"
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
