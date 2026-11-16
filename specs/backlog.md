@@ -13,3 +13,5 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
   — Recommendation: <the reviewer's action> — Deferred by: <name>, <YYYY-MM-DD>, <why>
   A decision deferred at bootstrap (its REPORT) uses Source: bootstrap <YYYY-MM-DD>.
 -->
+
+- **B-001** — `scripts/check.conf` içinde platforma bağımlı Windows `.exe` ve `Scripts/` yolları — Source: spec 0001, review round 1 (scripts/check.conf:9) — Severity: Info — Recommendation: CI entegrasyonu aşamasında sanal ortam çağrısı çapraz platform uyumlu bir kabuk komutuna dönüştürülmelidir — Deferred by: Galip Badem, 2026-11-17, Yerel Windows geliştirme ortamında sorunsuz çalışıyor; CI entegrasyonu aşamasında çapraz platform kabuk yapısına taşınacak.

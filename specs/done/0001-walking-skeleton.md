@@ -1,6 +1,6 @@
 # Spec 0001 — Walking Skeleton Monorepo Setup
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0001-plan.md`
 - Self-critique: done
@@ -40,25 +40,25 @@ Başarı kriteri: ANEW'in tek doğrulama sözleşmesi olan `scripts/check` (ve `
 - **Performans Sınırı:** `scripts/check --fast` yürütme süresi yerel ortamda 15 saniyenin altında kalmalıdır.
 
 ## Acceptance criteria
-- [ ] **AC-1:** `packages/shared` paketi kurulur; örnek Zod şeması ve birim testi `scripts/check --fast` içinde başarıyla geçer.
-- [ ] **AC-2:** `services/ai-engine` FastAPI uygulaması `/health` endpoint'i sunar; `pytest` birim testi HTTP 200 ve doğru JSON yanıtını doğrular.
-- [ ] **AC-3:** `apps/web` Next.js 15 projesi oluşturulur; TypeScript tip denetimi (`tsc --noEmit`) `scripts/check` içinde hatasız geçer.
-- [ ] **AC-4:** `apps/mobile` Expo React Native projesi oluşturulur; TypeScript tip denetimi `scripts/check` içinde hatasız geçer.
-- [ ] **AC-5:** `scripts/check.conf` dosyası aktif adımlarla güncellenir; `scripts/check --fast` ve `scripts/check` komutları 0 hata ile yeşil tamamlanır.
-- [ ] **AC-6:** `scripts/residue` çalıştırıldığında testlerin arkasında hiçbir çalışan zombi süreç veya port bırakmadığı kanıtlanır (`Residue: clean`).
+- [x] **AC-1:** `packages/shared` paketi kurulur; örnek Zod şeması ve birim testi `scripts/check --fast` içinde başarıyla geçer.
+- [x] **AC-2:** `services/ai-engine` FastAPI uygulaması `/health` endpoint'i sunar; `pytest` birim testi HTTP 200 ve doğru JSON yanıtını doğrular.
+- [x] **AC-3:** `apps/web` Next.js 15 projesi oluşturulur; TypeScript tip denetimi (`tsc --noEmit`) `scripts/check` içinde hatasız geçer.
+- [x] **AC-4:** `apps/mobile` Expo React Native projesi oluşturulur; TypeScript tip denetimi `scripts/check` içinde hatasız geçer.
+- [x] **AC-5:** `scripts/check.conf` dosyası aktif adımlarla güncellenir; `scripts/check --fast` ve `scripts/check` komutları 0 hata ile yeşil tamamlanır.
+- [x] **AC-6:** `scripts/residue` çalıştırıldığında testlerin arkasında hiçbir çalışan zombi süreç veya port bırakmadığı kanıtlanır (`Residue: clean`).
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 1 |
+| Review findings: real / noise / deferred | 4 real / 0 noise / 1 deferred |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
