@@ -1,6 +1,6 @@
 # Spec 0005 — Yapı sağlığı: yeşil doğrulama, web paketleme, mobilin park edilmesi (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0005-plan.md`
 - Self-critique: done
@@ -17,18 +17,18 @@ Mobil, ürün kararıyla ertelenir: kodu depoda kalır, ama ortak kuruluma ve do
 Davranış hataları (0006), backend bağlantısı ve Expo yükseltmesi bu işin kapsamı dışındadır.
 
 ## Changed behavior
-- [ ] CB-1 — `./scripts/check` (tam profil) bütün adımlarıyla yeşil tamamlanır; güvenlik taraması
+- [x] CB-1 — `./scripts/check` (tam profil) bütün adımlarıyla yeşil tamamlanır; güvenlik taraması
   "high" eşiğinde çalışır ve 0 high / 0 critical bulgu raporlar. Eşik düşürülmez, istisna/izin
   listesi eklenmez, adım kaldırılmaz.
-- [ ] CB-2 — Web uygulaması üretim için hatasız paketlenir; paketlenmiş uygulama başlatıldığında ana
+- [x] CB-2 — Web uygulaması üretim için hatasız paketlenir; paketlenmiş uygulama başlatıldığında ana
   sayfa başarılı yanıt verir ve üç sekme başlığını (Brief Paneli, Story Stüdyosu, Video Editör)
   içerir. Bu doğrulama `./scripts/check` içinde yapılır; paketleme veya ana sayfa kırılırsa check
   kırmızı olur. Check, başlattığı süreci kapatır; ardından `./scripts/residue` "clean" raporlar.
-- [ ] CB-3 — Mobil uygulama park edilmiştir: ortak bağımlılık kurulumuna ve `./scripts/check`
+- [x] CB-3 — Mobil uygulama park edilmiştir: ortak bağımlılık kurulumuna ve `./scripts/check`
   adımlarına dahil değildir; sahte `react-native` tip tanım dosyası depoda yoktur; mobilin geri kalan
   kodu değiştirilmemiştir; `docs/architecture.md` mobilin ertelendiğini ve geri dönüş koşulunu
   (kendi spec'i) belirtir.
-- [ ] CB-4 — `./scripts/check` hem yerel Windows geliştirme ortamında hem CI'da (Linux) aynı adımlarla
+- [x] CB-4 — `./scripts/check` hem yerel Windows geliştirme ortamında hem CI'da (Linux) aynı adımlarla
   yeşil tamamlanır; platforma özel yol kalmaz. Bu kriter backlog kaydı B-001'i kapatır (kayıt, işi
   kapatan commit'te silinir).
 
@@ -38,11 +38,11 @@ Davranış hataları (0006), backend bağlantısı ve Expo yükseltmesi bu işin
 - PB-2'nin "önce" ekran görüntüleri, herhangi bir dosya değiştirilmeden önce alınır.
 
 ## Preserved behavior
-- [ ] PB-1 — Mevcut testlerin tamamı (paylaşılan paket 14, AI motoru 10) değiştirilmeden geçer;
+- [x] PB-1 — Mevcut testlerin tamamı (paylaşılan paket 14, AI motoru 10) değiştirilmeden geçer;
   hiçbir test silinmez, atlanmaz, assert'i zayıflatılmaz.
-- [ ] PB-2 — Web ana sayfası bugünkü üç sekmeyi (Brief Paneli, Story Stüdyosu, Video Editör) ve
+- [x] PB-2 — Web ana sayfası bugünkü üç sekmeyi (Brief Paneli, Story Stüdyosu, Video Editör) ve
   bunların bugünkü davranışını aynen sunar; önce/sonra ekran görüntüleriyle kanıtlanır.
-- [ ] PB-3 — AI motorunun sağlık, story üretimi ve sesli komut uçları mevcut test girdileri için
+- [x] PB-3 — AI motorunun sağlık, story üretimi ve sesli komut uçları mevcut test girdileri için
   bugünkü yanıtları verir (davranış düzeltmeleri 0006'nın işidir).
 
 ## Out of scope
@@ -56,7 +56,7 @@ Davranış hataları (0006), backend bağlantısı ve Expo yükseltmesi bu işin
   spec'i ele alır.
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
+- [x] Spec moved to `specs/done/` (immutable there)
