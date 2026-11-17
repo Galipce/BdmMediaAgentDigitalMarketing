@@ -634,38 +634,53 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       const submitted: Brief = {
         ...assigned,
         status: "submitted",
-        deliverableUrl: "https://example.com/v.mp4"
+        deliverableUrl: "https://example.com/v.mp4",
+        updatedAt: pastUpdatedAt
       };
-      assert.throws(
+      assertRejection(
         () =>
           transitionBrief(submitted, "cancelled", {
             role: "brand",
             userId: "brand-123"
           }),
-        /Geçersiz durum geçişi/
+        "INVALID_TRANSITION",
+        submitted
       );
 
-      // İptal ve tamamlamayı creator yapamaz (yetkisiz)
-      assert.throws(
+      // İptal, onaylama ve tamamlamayı creator yapamaz (yetkisiz)
+      assertRejection(
         () =>
           transitionBrief(baseBrief, "cancelled", {
             role: "creator",
             userId: "creator-001"
           }),
-        /brand/
+        "UNAUTHORIZED_ROLE",
+        baseBrief
+      );
+
+      assertRejection(
+        () =>
+          transitionBrief(submitted, "approved", {
+            role: "creator",
+            userId: "creator-001"
+          }),
+        "UNAUTHORIZED_ROLE",
+        submitted
       );
 
       const approved: Brief = {
         ...submitted,
-        status: "approved"
+        status: "approved",
+        updatedAt: pastUpdatedAt
       };
-      assert.throws(
+      assertRejection(
         () =>
           transitionBrief(approved, "completed", {
             role: "creator",
             userId: "creator-001"
           }),
-        /brand/
+        "UNAUTHORIZED_ROLE",
+        approved
       );
     });
   });
