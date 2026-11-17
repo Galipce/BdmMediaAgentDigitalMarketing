@@ -8,6 +8,7 @@ import {
 } from "../src/schemas/collab.ts";
 
 describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () => {
+  const pastUpdatedAt = "2026-01-01T00:00:00.000Z";
   const baseBrief: Brief = {
     id: "brief-001",
     campaignId: "camp-001",
@@ -18,10 +19,20 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
     budgetCents: 2000000,
     deadline: new Date(Date.now() + 86400000 * 7).toISOString(),
     status: "draft",
+    assignedCreatorId: undefined,
+    deliverableUrl: undefined,
     guidelines: ["9:16 dikey", "Kanca ilk 3 sn"],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    createdAt: pastUpdatedAt,
+    updatedAt: pastUpdatedAt
   };
+
+  function assertTransitioned(input: Brief, result: Brief, expected: Partial<Brief>) {
+    const { updatedAt, ...rest } = result;
+    const { updatedAt: _inputUpdatedAt, ...inputRest } = input;
+    assert.deepStrictEqual(rest, { ...inputRest, ...expected });
+    assert.notEqual(updatedAt, input.updatedAt);
+    assert.ok(!Number.isNaN(Date.parse(updatedAt)));
+  }
 
   function assertRejection(
     fn: () => unknown,
@@ -181,6 +192,11 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       );
       assert.equal(res1.status, "assigned");
       assert.equal(res1.assignedCreatorId, "creator-001");
+      assertTransitioned(submittedBrief, res1, {
+        status: "assigned",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: undefined
+      });
 
       // Creator alanı boş bırakılarak revizyon
       const res2 = transitionBrief(
@@ -190,6 +206,11 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       );
       assert.equal(res2.status, "assigned");
       assert.equal(res2.assignedCreatorId, "creator-001");
+      assertTransitioned(submittedBrief, res2, {
+        status: "assigned",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: undefined
+      });
     });
   });
 
@@ -337,10 +358,16 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(revisedBrief.status, "assigned");
       assert.equal(revisedBrief.assignedCreatorId, "creator-001");
       assert.equal(revisedBrief.deliverableUrl, undefined, "Revizyonda önceki teslimat linki temizlenmelidir");
+      assertTransitioned(submittedBrief, revisedBrief, {
+        status: "assigned",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: undefined
+      });
 
       // Creator yeni bir linkle tekrar teslim eder
+      const revisedInput = { ...revisedBrief, updatedAt: pastUpdatedAt };
       const reSubmitted = transitionBrief(
-        revisedBrief,
+        revisedInput,
         "submitted",
         { role: "creator", userId: "creator-001" },
         { deliverableUrl: "https://example.com/revize-teslimat.mp4" }
@@ -349,6 +376,10 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(reSubmitted.status, "submitted");
       assert.equal(reSubmitted.assignedCreatorId, "creator-001");
       assert.equal(reSubmitted.deliverableUrl, "https://example.com/revize-teslimat.mp4");
+      assertTransitioned(revisedInput, reSubmitted, {
+        status: "submitted",
+        deliverableUrl: "https://example.com/revize-teslimat.mp4"
+      });
     });
   });
 
@@ -361,42 +392,57 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         { role: "brand", userId: "brand-123" }
       );
       assert.equal(published.status, "published");
+      assertTransitioned(baseBrief, published, { status: "published" });
 
       // 2. published -> assigned (brand)
+      const publishedInput = { ...published, updatedAt: pastUpdatedAt };
       const assigned = transitionBrief(
-        published,
+        publishedInput,
         "assigned",
         { role: "brand", userId: "brand-123" },
         { assignedCreatorId: "creator-001" }
       );
       assert.equal(assigned.status, "assigned");
       assert.equal(assigned.assignedCreatorId, "creator-001");
+      assertTransitioned(publishedInput, assigned, {
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      });
 
       // 3. assigned -> submitted (creator)
+      const assignedInput = { ...assigned, updatedAt: pastUpdatedAt };
       const submitted = transitionBrief(
-        assigned,
+        assignedInput,
         "submitted",
         { role: "creator", userId: "creator-001" },
         { deliverableUrl: "https://example.com/final-video.mp4" }
       );
       assert.equal(submitted.status, "submitted");
       assert.equal(submitted.deliverableUrl, "https://example.com/final-video.mp4");
+      assertTransitioned(assignedInput, submitted, {
+        status: "submitted",
+        deliverableUrl: "https://example.com/final-video.mp4"
+      });
 
       // 4. submitted -> approved (brand)
+      const submittedInput = { ...submitted, updatedAt: pastUpdatedAt };
       const approved = transitionBrief(
-        submitted,
+        submittedInput,
         "approved",
         { role: "brand", userId: "brand-123" }
       );
       assert.equal(approved.status, "approved");
+      assertTransitioned(submittedInput, approved, { status: "approved" });
 
       // 5. approved -> completed (brand)
+      const approvedInput = { ...approved, updatedAt: pastUpdatedAt };
       const completed = transitionBrief(
-        approved,
+        approvedInput,
         "completed",
         { role: "brand", userId: "brand-123" }
       );
       assert.equal(completed.status, "completed");
+      assertTransitioned(approvedInput, completed, { status: "completed" });
     });
 
     test("PB-1: Teslimat öncesi iptal mümkündür; teslimat sonrası iptal ve yetkisiz iptal/tamamlama engellenir", () => {
@@ -407,6 +453,7 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         { role: "brand", userId: "brand-123" }
       );
       assert.equal(cancelledDraft.status, "cancelled");
+      assertTransitioned(baseBrief, cancelledDraft, { status: "cancelled" });
 
       // Teslimat öncesi iptal (published -> cancelled)
       const published = transitionBrief(
@@ -414,26 +461,30 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         "published",
         { role: "brand", userId: "brand-123" }
       );
+      const publishedInput = { ...published, updatedAt: pastUpdatedAt };
       const cancelledPublished = transitionBrief(
-        published,
+        publishedInput,
         "cancelled",
         { role: "brand", userId: "brand-123" }
       );
       assert.equal(cancelledPublished.status, "cancelled");
+      assertTransitioned(publishedInput, cancelledPublished, { status: "cancelled" });
 
       // Teslimat öncesi iptal (assigned -> cancelled)
       const assigned = transitionBrief(
-        published,
+        publishedInput,
         "assigned",
         { role: "brand", userId: "brand-123" },
         { assignedCreatorId: "creator-001" }
       );
+      const assignedInput = { ...assigned, updatedAt: pastUpdatedAt };
       const cancelledAssigned = transitionBrief(
-        assigned,
+        assignedInput,
         "cancelled",
         { role: "brand", userId: "brand-123" }
       );
       assert.equal(cancelledAssigned.status, "cancelled");
+      assertTransitioned(assignedInput, cancelledAssigned, { status: "cancelled" });
 
       // Teslimat sonrası iptal reddedilir (submitted -> cancelled)
       const submitted: Brief = {
@@ -570,6 +621,7 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(published.status, "published");
       assert.equal(published.assignedCreatorId, undefined);
       assert.equal(published.deliverableUrl, undefined);
+      assertTransitioned(baseBrief, published, { status: "published" });
 
       // submitted -> approved sırasında boşluklu alanlar görmezden gelinir ve başarılı olur
       const submittedBrief: Brief = {
@@ -585,6 +637,7 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         { assignedCreatorId: "", deliverableUrl: "   " }
       );
       assert.equal(approved.status, "approved");
+      assertTransitioned(submittedBrief, approved, { status: "approved" });
     });
 
     test("F1: Teslimatta deliverableUrl '' veya '   ' gönderilirse DELIVERABLE_INVALID_URL döner", () => {
@@ -633,6 +686,11 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(res1.status, "assigned");
       assert.equal(res1.assignedCreatorId, "creator-001");
       assert.equal(res1.deliverableUrl, undefined);
+      assertTransitioned(submittedBrief, res1, {
+        status: "assigned",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: undefined
+      });
 
       const res2 = transitionBrief(
         submittedBrief,
@@ -643,6 +701,11 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(res2.status, "assigned");
       assert.equal(res2.assignedCreatorId, "creator-001");
       assert.equal(res2.deliverableUrl, undefined);
+      assertTransitioned(submittedBrief, res2, {
+        status: "assigned",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: undefined
+      });
     });
 
     test("F2: assigned'a geçişte creator verilmezse (yok / '' / '   ') ASSIGNEE_REQUIRED döner", () => {
@@ -741,6 +804,10 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         { deliverableUrl: "HTTPS://X.com/a" }
       );
       assert.equal(res1.deliverableUrl, "https://x.com/a");
+      assertTransitioned(assignedBrief, res1, {
+        status: "submitted",
+        deliverableUrl: "https://x.com/a"
+      });
 
       // newline içeren URL new URL tarafından temizleniyorsa saklanan linkte newline olmamalıdır
       const res2 = transitionBrief(
@@ -751,6 +818,10 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       );
       assert.equal(res2.deliverableUrl?.includes("\n"), false);
       assert.equal(res2.deliverableUrl, "https://x.com/foo");
+      assertTransitioned(assignedBrief, res2, {
+        status: "submitted",
+        deliverableUrl: "https://x.com/foo"
+      });
     });
 
     test("F6: string olmayan payload değerleri (123 vb.) TypeError değil BriefTransitionError fırlatır", () => {
@@ -867,6 +938,10 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
 
       assert.equal(res.status, "assigned");
       assert.equal(res.assignedCreatorId, "creator-001");
+      assertTransitioned(publishedBrief, res, {
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      });
     });
 
     test("F1b: Admin, başka creator'a atanmış brief için teslimat yapabilir ve link normalize edilir", () => {
@@ -885,6 +960,10 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
 
       assert.equal(res.status, "submitted");
       assert.equal(res.deliverableUrl, "https://example.com/v.mp4");
+      assertTransitioned(assignedBrief, res, {
+        status: "submitted",
+        deliverableUrl: "https://example.com/v.mp4"
+      });
     });
 
     test("F2: userinfo tek taraflı varyantları ('https://user@host.com/v' ve 'https://:pass@host.com/v') DELIVERABLE_INVALID_URL ile reddedilir", () => {
@@ -937,6 +1016,34 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
 
       assert.equal(approved.status, "approved");
       assert.equal(approved.assignedCreatorId, "creator-001");
+      assertTransitioned(submittedWithSpaces, approved, {
+        status: "approved",
+        assignedCreatorId: "creator-001"
+      });
+    });
+  });
+
+  describe("Review round 3 hardening (F1…F2)", () => {
+    test("F2b: Published brief'te önceden creator varken marka yeni creator atayabilir", () => {
+      const publishedBrief: Brief = {
+        ...baseBrief,
+        status: "published",
+        assignedCreatorId: "creator-old"
+      };
+
+      const res = transitionBrief(
+        publishedBrief,
+        "assigned",
+        { role: "brand", userId: "brand-123" },
+        { assignedCreatorId: "creator-new" }
+      );
+
+      assert.equal(res.status, "assigned");
+      assert.equal(res.assignedCreatorId, "creator-new");
+      assertTransitioned(publishedBrief, res, {
+        status: "assigned",
+        assignedCreatorId: "creator-new"
+      });
     });
   });
 });
