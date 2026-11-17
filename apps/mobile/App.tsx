@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, SafeAreaView, StatusBar, ScrollView, TouchableOpacity } from 'react-native';
-import type { Brief, DailyStory } from '@bdm/shared';
+import type { Brief, DailyStory, TimelineOp } from '@bdm/shared';
 
 const MOCK_DAILY_STORY: DailyStory = {
   id: "story-today",
@@ -70,9 +70,30 @@ const MOCK_MOBILE_BRIEFS: Brief[] = [
   }
 ];
 
+const INITIAL_MOBILE_OPS: TimelineOp[] = [
+  {
+    id: "mob-op-1",
+    type: "trim",
+    startTimeMs: 0,
+    endTimeMs: 3000,
+    params: { action: "silence_removal" },
+    appliedAt: new Date().toISOString()
+  },
+  {
+    id: "mob-op-2",
+    type: "caption",
+    startTimeMs: 3000,
+    endTimeMs: 7000,
+    params: { text: "Viral Kanca: Bu Fırsatı Kaçırma!" },
+    appliedAt: new Date().toISOString()
+  }
+];
+
 export default function App() {
   const [appliedBriefs, setAppliedBriefs] = useState<string[]>([]);
   const [copiedHook, setCopiedHook] = useState(false);
+  const [timelineOps, setTimelineOps] = useState<TimelineOp[]>(INITIAL_MOBILE_OPS);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const handleApply = (briefId: string) => {
     if (!appliedBriefs.includes(briefId)) {
@@ -85,6 +106,28 @@ export default function App() {
     setTimeout(() => setCopiedHook(false), 2000);
   };
 
+  const handleSimulateVoice = () => {
+    const newOp: TimelineOp = {
+      id: `mob-op-${Date.now()}`,
+      type: "b_roll",
+      startTimeMs: 7000,
+      endTimeMs: 12000,
+      params: { assetKey: "broll-creator-view" },
+      appliedAt: new Date().toISOString()
+    };
+    setTimelineOps([...timelineOps, newOp]);
+    setVoiceNotice("🎤 'Arkaya B-roll ekle' uygulandı!");
+    setTimeout(() => setVoiceNotice(null), 2500);
+  };
+
+  const handleUndo = () => {
+    if (timelineOps.length > 0) {
+      setTimelineOps(timelineOps.slice(0, -1));
+      setVoiceNotice("↩ Son işlem geri alındı.");
+      setTimeout(() => setVoiceNotice(null), 2000);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -92,10 +135,54 @@ export default function App() {
         {/* Başlık Alanı */}
         <View style={styles.header}>
           <Text style={styles.brandBadge}>BDM MEDIA CREATOR</Text>
-          <Text style={styles.mainTitle}>Creator Üretim Stüdyosu</Text>
+          <Text style={styles.mainTitle}>Creator Mobil Stüdyo</Text>
           <Text style={styles.headerDesc}>
-            Günün viral hikaye ilhamı ve markaların açık dikey video briefleri tek ekranda.
+            AI sesli kurgu, günlük dikey hikaye ilhamı ve marka briefleri tek ekranda.
           </Text>
+        </View>
+
+        {/* Sesli AI Hızlı Kurgu Kartı (Spec 0004) */}
+        <View style={styles.editorCard}>
+          <View style={styles.editorHeader}>
+            <Text style={styles.editorTag}>🎙️ SESLİ AI KURGU</Text>
+            <Text style={styles.editorCount}>{timelineOps.length} İşlem</Text>
+          </View>
+
+          <Text style={styles.editorDesc}>
+            Mikrofona konuşarak videonuzu kesin, altyazı veya B-roll ekleyin:
+          </Text>
+
+          {/* Aktif Timeline İşlem Rozetleri */}
+          <View style={styles.opsContainer}>
+            {timelineOps.map((op, idx) => (
+              <View key={op.id} style={styles.opBadge}>
+                <Text style={styles.opBadgeText}>
+                  #{idx + 1} {op.type.toUpperCase()}: {(op.startTimeMs / 1000).toFixed(1)}s - {(op.endTimeMs / 1000).toFixed(1)}s
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {voiceNotice && (
+            <Text style={styles.voiceNoticeText}>{voiceNotice}</Text>
+          )}
+
+          <View style={styles.editorActionsRow}>
+            <TouchableOpacity
+              style={styles.voiceActionButton}
+              onPress={handleSimulateVoice}
+            >
+              <Text style={styles.voiceActionText}>🎤 Sesli Komut Ver</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.undoButton, timelineOps.length === 0 && styles.disabledButton]}
+              onPress={handleUndo}
+              disabled={timelineOps.length === 0}
+            >
+              <Text style={styles.undoButtonText}>↩ Geri Al</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Günün AI İlhamı & Kancası Kartı (Spec 0003) */}
@@ -154,7 +241,6 @@ export default function App() {
               <Text style={styles.cardTitle}>{brief.title}</Text>
               <Text style={styles.cardDesc}>{brief.description}</Text>
 
-              {/* Yönergeler */}
               <View style={styles.guidelinesRow}>
                 {brief.guidelines.map((g, idx) => (
                   <Text key={idx} style={styles.guidelineTag}>
@@ -163,7 +249,6 @@ export default function App() {
                 ))}
               </View>
 
-              {/* Alt Bilgi: Bütçe ve Başvur Butonu */}
               <View style={styles.cardFooter}>
                 <View>
                   <Text style={styles.budgetLabel}>Bütçe</Text>
@@ -193,7 +278,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0F19', // ui-ux-pro-max slate-900
+    backgroundColor: '#0B0F19',
   },
   scrollContent: {
     padding: 20,
@@ -224,14 +309,105 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     maxWidth: 320,
   },
+  // Sesli Editör Kartı Stilleri (Spec 0004)
+  editorCard: {
+    backgroundColor: 'rgba(30, 27, 75, 0.6)',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#8B5CF6',
+  },
+  editorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  editorTag: {
+    backgroundColor: '#8B5CF6',
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  editorCount: {
+    color: '#C4B5FD',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  editorDesc: {
+    color: '#D1D5DB',
+    fontSize: 12,
+    marginBottom: 10,
+    lineHeight: 16,
+  },
+  opsContainer: {
+    flexDirection: 'column',
+    gap: 6,
+    marginBottom: 10,
+  },
+  opBadge: {
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  opBadgeText: {
+    color: '#DDD6FE',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  voiceNoticeText: {
+    color: '#34D399',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  editorActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  voiceActionButton: {
+    flex: 1,
+    backgroundColor: '#8B5CF6',
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  voiceActionText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  undoButton: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  undoButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  disabledButton: {
+    opacity: 0.5,
+  },
   // Günlük İlham Kartı Stilleri
   storyCard: {
-    backgroundColor: 'rgba(30, 27, 75, 0.6)',
+    backgroundColor: 'rgba(17, 24, 39, 0.75)',
     borderRadius: 16,
     padding: 16,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#6366F1',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   storyHeader: {
     flexDirection: 'row',
@@ -268,9 +444,9 @@ const styles = StyleSheet.create({
   },
   storyHookQuote: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    lineHeight: 22,
+    lineHeight: 20,
     marginBottom: 12,
   },
   scenesContainer: {

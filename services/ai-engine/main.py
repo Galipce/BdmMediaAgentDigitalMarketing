@@ -88,7 +88,6 @@ def sanitize_topic(topic: str | None) -> str:
     """OWASP LLM01: Prompt Injection filtreleme yardımcısı."""
     if not topic:
         return ""
-    # Kontrol karakterlerini temizle
     clean = re.sub(r"[\x00-\x1F\x7F]", " ", topic).strip()
     for pattern in DANGEROUS_PROMPT_PATTERNS:
         clean = pattern.sub("[filtered]", clean)
@@ -231,7 +230,6 @@ def get_default_story(
 
 @app.post("/api/v1/story/generate", response_model=StoryResponse)
 def generate_story(req: StoryGenerateRequest) -> StoryResponse:
-    # 1. Prompt Injection Sanitization
     safe_topic = sanitize_topic(req.topic)
     if req.topic and len(req.topic) > 300:
         raise HTTPException(
@@ -239,7 +237,6 @@ def generate_story(req: StoryGenerateRequest) -> StoryResponse:
             detail="Konu başlığı 300 karakterden uzun olamaz",
         )
 
-    # 2. Şablon motorundan zengin reçete çek
     template = NICHE_HOOK_TEMPLATES.get(
         (req.niche.value, req.hookType.value),
         get_default_story(
@@ -276,4 +273,150 @@ def generate_story(req: StoryGenerateRequest) -> StoryResponse:
         callToAction=str(template["cta"]),
         estimatedDurationSeconds=int(str(template["duration"])),
         createdAt=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+
+
+# ==========================================
+# Spec 0004: Ses Kontrollü AI Video Editörü Modeli
+# ==========================================
+
+
+class TimelineOpType(str, Enum):
+    trim = "trim"
+    cut = "cut"
+    caption = "caption"
+    b_roll = "b_roll"
+    filter = "filter"
+    speed = "speed"
+
+
+class TimelineOpModel(BaseModel):
+    id: str
+    type: TimelineOpType
+    startTimeMs: int = Field(..., ge=0)
+    endTimeMs: int = Field(..., gt=0)
+    params: dict[str, object] = Field(default_factory=dict)
+    appliedAt: str
+
+
+class VoiceCommandRequest(BaseModel):
+    rawTranscript: str = Field(..., min_length=2, max_length=500)
+
+
+class VoiceCommandResponse(BaseModel):
+    id: str
+    rawTranscript: str
+    interpretedOp: TimelineOpModel | None = None
+    confidenceScore: float = Field(..., ge=0.0, le=1.0)
+    status: str  # "interpreted" | "failed"
+
+
+def parse_voice_command(
+    transcript: str,
+) -> tuple[TimelineOpModel | None, float, str]:
+    t = transcript.replace("İ", "i").replace("I", "ı").strip().lower()
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    op_id = f"op-{uuid.uuid4().hex[:8]}"
+
+    # 1. Trim / Cut
+    # "ilk 3 saniyedeki sessizliği at", "ilk 3 saniyeyi kes"
+    trim_match = re.search(r"(?:ilk|first)\s+(\d+)\s+saniye", t)
+    if trim_match:
+        sec = int(trim_match.group(1))
+        return (
+            TimelineOpModel(
+                id=op_id,
+                type=TimelineOpType.trim,
+                startTimeMs=0,
+                endTimeMs=sec * 1000,
+                params={"action": "silence_removal"},
+                appliedAt=now_iso,
+            ),
+            0.95,
+            "interpreted",
+        )
+
+    range_match = re.search(r"(\d+)\s*(?:ile|-|den)\s*(\d+)", t)
+    if range_match and any(w in t for w in ["kes", "kırp", "cut", "trim"]):
+        start_sec = int(range_match.group(1))
+        end_sec = int(range_match.group(2))
+        if end_sec > start_sec:
+            return (
+                TimelineOpModel(
+                    id=op_id,
+                    type=TimelineOpType.trim,
+                    startTimeMs=start_sec * 1000,
+                    endTimeMs=end_sec * 1000,
+                    params={},
+                    appliedAt=now_iso,
+                ),
+                0.90,
+                "interpreted",
+            )
+
+    # 2. Caption
+    if "altyazı" in t or "caption" in t:
+        text_match = re.search(r"['\"](.*?)['\"]", transcript)
+        caption_text = (
+            text_match.group(1) if text_match else "Viral Pazarlama Taktikleri"
+        )
+        time_match = re.search(r"(\d+)\s*\.?\s*saniye", t)
+        start_ms = int(time_match.group(1)) * 1000 if time_match else 2000
+        return (
+            TimelineOpModel(
+                id=op_id,
+                type=TimelineOpType.caption,
+                startTimeMs=start_ms,
+                endTimeMs=start_ms + 4000,
+                params={"text": caption_text},
+                appliedAt=now_iso,
+            ),
+            0.92,
+            "interpreted",
+        )
+
+    # 3. B-Roll
+    if "b-roll" in t or "broll" in t or "ekran görüntüsü" in t:
+        return (
+            TimelineOpModel(
+                id=op_id,
+                type=TimelineOpType.b_roll,
+                startTimeMs=3000,
+                endTimeMs=7000,
+                params={"assetKey": "broll-stock-01"},
+                appliedAt=now_iso,
+            ),
+            0.88,
+            "interpreted",
+        )
+
+    # 4. Speed
+    if "hız" in t or "speed" in t or "hızlandır" in t:
+        speed_match = re.search(r"(\d+(?:\.\d+)?)\s*x?", t)
+        factor = float(speed_match.group(1)) if speed_match else 1.5
+        return (
+            TimelineOpModel(
+                id=op_id,
+                type=TimelineOpType.speed,
+                startTimeMs=0,
+                endTimeMs=15000,
+                params={"speedFactor": factor},
+                appliedAt=now_iso,
+            ),
+            0.85,
+            "interpreted",
+        )
+
+    return (None, 0.3, "failed")
+
+
+@app.post("/api/v1/editor/voice-command", response_model=VoiceCommandResponse)
+def interpret_voice_command(req: VoiceCommandRequest) -> VoiceCommandResponse:
+    op, confidence, status = parse_voice_command(req.rawTranscript)
+    return VoiceCommandResponse(
+        id=f"cmd-{uuid.uuid4().hex[:8]}",
+        rawTranscript=req.rawTranscript,
+        interpretedOp=op,
+        confidenceScore=confidence,
+        status=status,
     )
