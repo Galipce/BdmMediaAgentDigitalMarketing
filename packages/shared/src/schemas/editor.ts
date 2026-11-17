@@ -92,7 +92,7 @@ export function applyTimelineOp(state: TimelineState, op: TimelineOp): TimelineS
   return {
     ...state,
     operations: nextOps,
-    undoStack: nextOps,
+    undoStack: [...nextOps],
     redoStack: [] // Yeni işlem eklendiğinde redo geçmişi sıfırlanır
   };
 }
@@ -106,7 +106,7 @@ export function undoTimelineOp(state: TimelineState): TimelineState {
   return {
     ...state,
     operations: nextOps,
-    undoStack: nextOps,
+    undoStack: [...nextOps],
     redoStack: [...state.redoStack, lastOp]
   };
 }
@@ -120,7 +120,7 @@ export function redoTimelineOp(state: TimelineState): TimelineState {
   return {
     ...state,
     operations: nextOps,
-    undoStack: nextOps,
+    undoStack: [...nextOps],
     redoStack: state.redoStack.slice(0, -1)
   };
 }
