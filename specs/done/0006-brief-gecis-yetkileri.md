@@ -1,6 +1,6 @@
 # Spec 0006 — Brief geçiş yetkileri sertleştirmesi (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0006-plan.md`
 - Self-critique: done
@@ -17,19 +17,19 @@ sonra linki değiştirebiliyor; aynı duruma "geçiş" ise hiçbir yetki kontrol
 yeni brief özellikleri (çoklu başvuru, gerçek escrow) bu işin kapsamı dışındadır.
 
 ## Changed behavior
-- [ ] CB-1 — Bir briefi bulunduğu durumla aynı duruma geçirme isteği, isteyen kim olursa olsun (admin
+- [x] CB-1 — Bir briefi bulunduğu durumla aynı duruma geçirme isteği, isteyen kim olursa olsun (admin
   dahil) reddedilir ve brief hiçbir alanıyla (güncellenme zamanı dahil) değişmez.
-- [ ] CB-2 — Atanan creator yalnızca `assigned` durumuna geçişte ve yalnızca briefin sahibi marka (ya
+- [x] CB-2 — Atanan creator yalnızca `assigned` durumuna geçişte ve yalnızca briefin sahibi marka (ya
   da admin) tarafından belirlenebilir. Başka herhangi bir geçişle birlikte atama bilgisi gönderilirse
   istek reddedilir ve brief değişmez. Revizyonla (`submitted` → `assigned`) dönüşte creator
   değiştirilemez; farklı bir creator gönderilirse istek reddedilir.
-- [ ] CB-3 — Teslimat linki yalnızca `submitted` durumuna geçişte ve yalnızca briefe atanmış creator (ya
+- [x] CB-3 — Teslimat linki yalnızca `submitted` durumuna geçişte ve yalnızca briefe atanmış creator (ya
   da admin) tarafından verilebilir. Başka herhangi bir geçişle birlikte teslimat linki gönderilirse
   istek reddedilir ve brief değişmez; `submitted` durumundaki bir briefin linki değiştirilemez.
   Teslimat linki geçerli bir `http`/`https` adresi olmalıdır; değilse istek reddedilir.
-- [ ] CB-4 — Atanmış creator'ı olmayan bir briefe teslimat yapılamaz; istek, isteyenin rolünden
+- [x] CB-4 — Atanmış creator'ı olmayan bir briefe teslimat yapılamaz; istek, isteyenin rolünden
   bağımsız olarak reddedilir.
-- [ ] CB-5 — Revizyon: sahibi marka `submitted` durumundaki briefi `assigned` durumuna geri aldığında
+- [x] CB-5 — Revizyon: sahibi marka `submitted` durumundaki briefi `assigned` durumuna geri aldığında
   önceki teslimat linki temizlenir; atanmış creator ardından yeni bir linkle yeniden teslim edebilir.
 
 ## Constraints
@@ -41,13 +41,13 @@ yeni brief özellikleri (çoklu başvuru, gerçek escrow) bu işin kapsamı dı�
   gösterilir (`prompts/verify.md`, hassas alan).
 
 ## Preserved behavior
-- [ ] PB-1 — Sahibi marka ve atanmış creator ile tam yaşam döngüsü (taslak → yayında → atandı → teslim
+- [x] PB-1 — Sahibi marka ve atanmış creator ile tam yaşam döngüsü (taslak → yayında → atandı → teslim
   edildi → onaylandı → tamamlandı) bugünkü gibi çalışır; teslimat öncesi iptal bugünkü gibi mümkündür,
   teslimat sonrası iptal bugünkü gibi reddedilir. İptal ve tamamlamayı bugünkü gibi yalnızca sahibi
   marka ya da admin yapabilir.
-- [ ] PB-2 — 0002'nin mevcut testlerinin tamamı değiştirilmeden geçer (rol ve başka markanın briefi
+- [x] PB-2 — 0002'nin mevcut testlerinin tamamı değiştirilmeden geçer (rol ve başka markanın briefi
   kontrolleri dahil); hiçbir test silinmez, atlanmaz, assert'i zayıflatılmaz.
-- [ ] PB-3 — Web Brief Paneli'nde teslim edilmiş bir briefin "Onayla" aksiyonu bugünkü gibi briefi
+- [x] PB-3 — Web Brief Paneli'nde teslim edilmiş bir briefin "Onayla" aksiyonu bugünkü gibi briefi
   onaylandı durumuna geçirir (önce/sonra ekran görüntüsü).
 
 ## Out of scope
@@ -59,7 +59,7 @@ yeni brief özellikleri (çoklu başvuru, gerçek escrow) bu işin kapsamı dı�
 - Arayüz değişikliği; hata mesajlarının metni dışında yeni kullanıcı geri bildirimi.
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
+- [x] Spec moved to `specs/done/` (immutable there)
