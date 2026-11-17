@@ -66,7 +66,7 @@ class StoryResponse(BaseModel):
     id: str
     niche: NicheEnum
     hookType: HookTypeEnum
-    hookText: str
+    hookText: str = Field(..., max_length=200)
     targetPlatform: PlatformEnum
     scenes: list[SceneModel] = Field(..., min_length=3, max_length=5)
     callToAction: str
@@ -191,17 +191,49 @@ NICHE_HOOK_TEMPLATES: dict[tuple[str, str], dict[str, object]] = {
 }
 
 
+def utf16_len(s: str) -> int:
+    """UTF-16 kod birimi sayısını (JavaScript string.length ile uyumlu) hesaplar."""
+    return len(s.encode("utf-16-le")) // 2
+
+
+def fit_topic_to_limit(topic: str, max_utf16_units: int) -> str:
+    """Konuyu UTF-16 sınırına kod noktası sınırında keserek '…' ile sığdırır."""
+    if utf16_len(topic) <= max_utf16_units:
+        return topic
+    target = max_utf16_units - utf16_len("…")
+    if target <= 0:
+        return "…"[:max_utf16_units]
+    for i in range(len(topic), 0, -1):
+        candidate = topic[:i]
+        if utf16_len(candidate) <= target:
+            return candidate + "…"
+    return "…"
+
+
 def get_default_story(
     niche: str, hook_type: str, topic: str | None, platform: str
 ) -> dict[str, object]:
-    topic_str = f" ({topic})" if topic else ""
+    hook_prefix = f"{niche.capitalize()} sektöründe dikkatleri anında toplayan viral kanca"
+    scene1_prefix = f"{niche.capitalize()} alanında herkesin merak ettiği o kritik soru"
+    if topic:
+        max_hook_topic = 200 - (utf16_len(hook_prefix) + 4)
+        fitted_hook_topic = fit_topic_to_limit(topic, max_hook_topic)
+        hook_text = f"{hook_prefix} ({fitted_hook_topic})!"
+
+        max_scene1_topic = 300 - (utf16_len(scene1_prefix) + 4)
+        fitted_scene1_topic = fit_topic_to_limit(topic, max_scene1_topic)
+        scene1_text = f"{scene1_prefix} ({fitted_scene1_topic})!"
+    else:
+        hook_text = f"{hook_prefix}!"
+        scene1_text = f"{scene1_prefix}!"
+
     return {
-        "hook": f"{niche.capitalize()} sektöründe dikkatleri anında toplayan viral kanca{topic_str}!",
+        "hook": hook_text,
         "scenes": [
             {
                 "sceneNumber": 1,
                 "durationSeconds": 3,
-                "spokenText": f"{niche.capitalize()} alanında herkesin merak ettiği o kritik soru{topic_str}!",
+                "spokenText": scene1_text,
                 "visualCue": "Kameraya doğrudan bakan enerjik konuşmacı ve dinamik zoom geçişi",
             },
             {
@@ -237,19 +269,22 @@ def generate_story(req: StoryGenerateRequest) -> StoryResponse:
             detail="Konu başlığı 300 karakterden uzun olamaz",
         )
 
-    template = NICHE_HOOK_TEMPLATES.get(
-        (req.niche.value, req.hookType.value),
-        get_default_story(
+    is_custom_template = (req.niche.value, req.hookType.value) in NICHE_HOOK_TEMPLATES
+    if is_custom_template:
+        template = NICHE_HOOK_TEMPLATES[(req.niche.value, req.hookType.value)]
+        hook_text = str(template["hook"])
+        if safe_topic:
+            max_topic_for_hook = 200 - (utf16_len(hook_text) + 3)
+            fitted_hook_topic = fit_topic_to_limit(safe_topic, max_topic_for_hook)
+            hook_text = f"{hook_text} [{fitted_hook_topic}]"
+    else:
+        template = get_default_story(
             req.niche.value,
             req.hookType.value,
             safe_topic,
             req.targetPlatform.value,
-        ),
-    )
-
-    hook_text = str(template["hook"])
-    if safe_topic and safe_topic not in hook_text:
-        hook_text = f"{hook_text} [{safe_topic}]"
+        )
+        hook_text = str(template["hook"])
 
     raw_scenes = template["scenes"]
     assert isinstance(raw_scenes, list)
