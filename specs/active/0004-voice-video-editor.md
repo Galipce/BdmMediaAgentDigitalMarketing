@@ -1,6 +1,6 @@
 # Spec 0004 — Ses Kontrollü AI Video Editörü (Voice AI Video Editor)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0004-plan.md`
 - Self-critique: done
