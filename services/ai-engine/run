@@ -4,6 +4,8 @@
 # Finds <tool> inside the venv's Scripts (Windows) or bin (POSIX) directory.
 set -e
 
+[ $# -ge 1 ] || { echo "usage: services/ai-engine/run <tool> [args...]">&2; exit 2; }
+
 VENV_DIR="$(cd "$(dirname "$0")" && pwd)/.venv"
 
 if [ -d "$VENV_DIR/Scripts" ]; then

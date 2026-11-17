@@ -9,6 +9,35 @@ const nextBin = require.resolve('next/dist/bin/next');
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(scriptDir, '..');
 
+let globalChild = null;
+
+function terminateChild(child) {
+  if (child && child.pid) {
+    console.log(`Terminating Next.js process (pid ${child.pid})...`);
+    if (process.platform === 'win32') {
+      try {
+        execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' });
+      } catch (e) {}
+    } else {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch (e) {
+        try { child.kill('SIGKILL'); } catch (e2) {}
+      }
+    }
+  }
+}
+
+process.once('SIGINT', () => {
+  terminateChild(globalChild);
+  process.exit(130);
+});
+
+process.once('SIGTERM', () => {
+  terminateChild(globalChild);
+  process.exit(143);
+});
+
 async function getAvailablePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -28,22 +57,30 @@ async function main() {
   const port = await getAvailablePort();
   console.log(`Starting production Next.js on port ${port}...`);
 
-  let child = null;
   try {
-    child = spawn(process.execPath, [nextBin, 'start', '-p', String(port)], {
+    globalChild = spawn(process.execPath, [nextBin, 'start', '-H', '127.0.0.1', '-p', String(port)], {
       cwd: appDir,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32'
     });
 
-    child.stdout.on('data', (d) => process.stdout.write(`[next] ${d}`));
-    child.stderr.on('data', (d) => process.stderr.write(`[next-err] ${d}`));
+    let earlyExitError = null;
+    globalChild.on('exit', (code, signal) => {
+      if (code !== 0 && code !== null) {
+        earlyExitError = new Error(`Next.js process exited unexpectedly with code ${code}`);
+      } else if (signal) {
+        earlyExitError = new Error(`Next.js process was killed with signal ${signal}`);
+      }
+    });
+
+    globalChild.stdout.on('data', (d) => process.stdout.write(`[next] ${d}`));
+    globalChild.stderr.on('data', (d) => process.stderr.write(`[next-err] ${d}`));
 
     const url = `http://127.0.0.1:${port}/`;
     const requiredTexts = [
-      'Marka Brief Paneli',
-      'AI Kanca & Story Stüdyosu',
-      'Ses Kontrollü Video Editörü'
+      '🤝 Marka Brief Paneli',
+      '⚡ AI Kanca & Story Stüdyosu',
+      '🎬 Ses Kontrollü Video Editörü'
     ];
 
     const startTime = Date.now();
@@ -51,19 +88,27 @@ async function main() {
     let html = null;
 
     while (Date.now() - startTime < timeoutMs) {
+      if (earlyExitError) {
+        throw earlyExitError;
+      }
+      const remainingMs = timeoutMs - (Date.now() - startTime);
+      if (remainingMs <= 0) break;
+      const reqTimeout = Math.min(5000, remainingMs);
+
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(reqTimeout) });
         if (res.status === 200) {
           html = await res.text();
           break;
         }
       } catch (e) {
-        // server not ready yet
+        // server not ready yet or request timed out
       }
       await sleep(500);
     }
 
     if (!html) {
+      if (earlyExitError) throw earlyExitError;
       throw new Error(`Smoke test timed out waiting for ${url} (60s)`);
     }
 
@@ -78,20 +123,8 @@ async function main() {
 
     console.log('Smoke test PASSED!');
   } finally {
-    if (child && child.pid) {
-      console.log(`Terminating Next.js process (pid ${child.pid})...`);
-      if (process.platform === 'win32') {
-        try {
-          execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' });
-        } catch (e) {}
-      } else {
-        try {
-          process.kill(-child.pid, 'SIGKILL');
-        } catch (e) {
-          try { child.kill('SIGKILL'); } catch (e2) {}
-        }
-      }
-    }
+    terminateChild(globalChild);
+    globalChild = null;
   }
 }
 
