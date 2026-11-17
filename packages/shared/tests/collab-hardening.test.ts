@@ -474,4 +474,369 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       );
     });
   });
+
+  describe("Review round 1 hardening (F1…F7)", () => {
+    test("F1: Admin yetkisiz geçiş alanları gönderdiğinde ASSIGNEE_NOT_ALLOWED ve DELIVERABLE_NOT_ALLOWED döner", () => {
+      // admin, assignedCreatorId ile -> approved
+      const submittedBrief: Brief = {
+        ...baseBrief,
+        status: "submitted",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: "https://example.com/v.mp4"
+      };
+      assertRejection(
+        () =>
+          transitionBrief(
+            submittedBrief,
+            "approved",
+            { role: "admin", userId: "admin-001" },
+            { assignedCreatorId: "creator-002" }
+          ),
+        "ASSIGNEE_NOT_ALLOWED",
+        submittedBrief
+      );
+
+      // admin, assignedCreatorId ile -> cancelled
+      const publishedBrief: Brief = { ...baseBrief, status: "published" };
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "cancelled",
+            { role: "admin", userId: "admin-001" },
+            { assignedCreatorId: "creator-002" }
+          ),
+        "ASSIGNEE_NOT_ALLOWED",
+        publishedBrief
+      );
+
+      // admin, deliverableUrl ile -> approved
+      assertRejection(
+        () =>
+          transitionBrief(
+            submittedBrief,
+            "approved",
+            { role: "admin", userId: "admin-001" },
+            { deliverableUrl: "https://example.com/v2.mp4" }
+          ),
+        "DELIVERABLE_NOT_ALLOWED",
+        submittedBrief
+      );
+
+      // admin, deliverableUrl ile -> assigned
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "assigned",
+            { role: "admin", userId: "admin-001" },
+            { assignedCreatorId: "creator-001", deliverableUrl: "https://example.com/v.mp4" }
+          ),
+        "DELIVERABLE_NOT_ALLOWED",
+        publishedBrief
+      );
+    });
+
+    test("F1: Atanmış creator, teslimde KENDİ kimliğini assignedCreatorId olarak gönderirse ASSIGNEE_NOT_ALLOWED döner", () => {
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            {
+              deliverableUrl: "https://example.com/v.mp4",
+              assignedCreatorId: "creator-001"
+            }
+          ),
+        "ASSIGNEE_NOT_ALLOWED",
+        assignedBrief
+      );
+    });
+
+    test("F1: Boşluklu ('', '   ') değerler verilmemiş sayılır; publish ve approve başarılı olur", () => {
+      // draft -> published sırasında boşluklu alanlar görmezden gelinir ve başarılı olur
+      const published = transitionBrief(
+        baseBrief,
+        "published",
+        { role: "brand", userId: "brand-123" },
+        { assignedCreatorId: "   ", deliverableUrl: "" }
+      );
+      assert.equal(published.status, "published");
+      assert.equal(published.assignedCreatorId, undefined);
+      assert.equal(published.deliverableUrl, undefined);
+
+      // submitted -> approved sırasında boşluklu alanlar görmezden gelinir ve başarılı olur
+      const submittedBrief: Brief = {
+        ...baseBrief,
+        status: "submitted",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: "https://example.com/v.mp4"
+      };
+      const approved = transitionBrief(
+        submittedBrief,
+        "approved",
+        { role: "brand", userId: "brand-123" },
+        { assignedCreatorId: "", deliverableUrl: "   " }
+      );
+      assert.equal(approved.status, "approved");
+    });
+
+    test("F1: Teslimatta deliverableUrl '' veya '   ' gönderilirse DELIVERABLE_INVALID_URL döner", () => {
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "" }
+          ),
+        "DELIVERABLE_INVALID_URL",
+        assignedBrief
+      );
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "   " }
+          ),
+        "DELIVERABLE_INVALID_URL",
+        assignedBrief
+      );
+    });
+
+    test("F1: Revizyonda assignedCreatorId '' veya '   ' ise creator korunur", () => {
+      const submittedBrief: Brief = {
+        ...baseBrief,
+        status: "submitted",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: "https://example.com/v.mp4"
+      };
+      const res = transitionBrief(
+        submittedBrief,
+        "assigned",
+        { role: "brand", userId: "brand-123" },
+        { assignedCreatorId: "   " }
+      );
+      assert.equal(res.status, "assigned");
+      assert.equal(res.assignedCreatorId, "creator-001");
+      assert.equal(res.deliverableUrl, undefined);
+    });
+
+    test("F2: assigned'a geçişte creator verilmezse (yok / '' / '   ') ASSIGNEE_REQUIRED döner", () => {
+      const publishedBrief: Brief = { ...baseBrief, status: "published" };
+
+      // payload yok
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "assigned",
+            { role: "brand", userId: "brand-123" }
+          ),
+        "ASSIGNEE_REQUIRED",
+        publishedBrief
+      );
+
+      // payload assignedCreatorId: ""
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "assigned",
+            { role: "brand", userId: "brand-123" },
+            { assignedCreatorId: "" }
+          ),
+        "ASSIGNEE_REQUIRED",
+        publishedBrief
+      );
+
+      // payload assignedCreatorId: "   "
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "assigned",
+            { role: "brand", userId: "brand-123" },
+            { assignedCreatorId: "   " }
+          ),
+        "ASSIGNEE_REQUIRED",
+        publishedBrief
+      );
+    });
+
+    test("F4: submitted durumundaki briefe YENİ linkle submitted isteği SAME_STATUS döner", () => {
+      const submittedBrief: Brief = {
+        ...baseBrief,
+        status: "submitted",
+        assignedCreatorId: "creator-001",
+        deliverableUrl: "https://example.com/old.mp4"
+      };
+      assertRejection(
+        () =>
+          transitionBrief(
+            submittedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "https://example.com/new.mp4" }
+          ),
+        "SAME_STATUS",
+        submittedBrief
+      );
+    });
+
+    test("F5: URL kullanıcı adı/şifre içeriyorsa DELIVERABLE_INVALID_URL döner", () => {
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "https://user:pass@host.com/v" }
+          ),
+        "DELIVERABLE_INVALID_URL",
+        assignedBrief
+      );
+    });
+
+    test("F5: URL normalize edilerek saklanır (href; lowercase host ve newline temizliği)", () => {
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+
+      // HTTPS uppercase scheme/host -> lowercase normalize href
+      const res1 = transitionBrief(
+        assignedBrief,
+        "submitted",
+        { role: "creator", userId: "creator-001" },
+        { deliverableUrl: "HTTPS://X.com/a" }
+      );
+      assert.equal(res1.deliverableUrl, "https://x.com/a");
+
+      // newline içeren URL new URL tarafından temizleniyorsa saklanan linkte newline olmamalıdır
+      const res2 = transitionBrief(
+        assignedBrief,
+        "submitted",
+        { role: "creator", userId: "creator-001" },
+        { deliverableUrl: "https://x.com/\nfoo" }
+      );
+      assert.equal(res2.deliverableUrl?.includes("\n"), false);
+      assert.equal(res2.deliverableUrl, "https://x.com/foo");
+    });
+
+    test("F6: string olmayan payload değerleri (123 vb.) TypeError değil BriefTransitionError fırlatır", () => {
+      const publishedBrief: Brief = { ...baseBrief, status: "published" };
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+
+      // assigned'a geçişte non-string creator -> ASSIGNEE_REQUIRED
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "assigned",
+            { role: "brand", userId: "brand-123" },
+            { assignedCreatorId: 123 as any }
+          ),
+        "ASSIGNEE_REQUIRED",
+        publishedBrief
+      );
+
+      // draft -> published sırasında non-string creator -> ASSIGNEE_NOT_ALLOWED
+      const draftBrief: Brief = { ...baseBrief, status: "draft" };
+      assertRejection(
+        () =>
+          transitionBrief(
+            draftBrief,
+            "published",
+            { role: "brand", userId: "brand-123" },
+            { assignedCreatorId: 123 as any }
+          ),
+        "ASSIGNEE_NOT_ALLOWED",
+        draftBrief
+      );
+
+      // submitted'a geçişte non-string deliverableUrl -> DELIVERABLE_INVALID_URL
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: 123 as any }
+          ),
+        "DELIVERABLE_INVALID_URL",
+        assignedBrief
+      );
+
+      // assigned'a geçişte non-string deliverableUrl -> DELIVERABLE_NOT_ALLOWED
+      assertRejection(
+        () =>
+          transitionBrief(
+            publishedBrief,
+            "assigned",
+            { role: "brand", userId: "brand-123" },
+            { assignedCreatorId: "creator-001", deliverableUrl: 123 as any }
+          ),
+        "DELIVERABLE_NOT_ALLOWED",
+        publishedBrief
+      );
+    });
+
+    test("F7: brief.assignedCreatorId sadece boşluk ('   ') olan briefe teslimat isteği NO_ASSIGNEE ile reddedilir", () => {
+      const whitespaceAssignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "   "
+      };
+
+      // creator denemesi
+      assertRejection(
+        () =>
+          transitionBrief(
+            whitespaceAssignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "https://example.com/v.mp4" }
+          ),
+        "NO_ASSIGNEE",
+        whitespaceAssignedBrief
+      );
+
+      // admin denemesi
+      assertRejection(
+        () =>
+          transitionBrief(
+            whitespaceAssignedBrief,
+            "submitted",
+            { role: "admin", userId: "admin-001" },
+            { deliverableUrl: "https://example.com/v.mp4" }
+          ),
+        "NO_ASSIGNEE",
+        whitespaceAssignedBrief
+      );
+    });
+  });
 });

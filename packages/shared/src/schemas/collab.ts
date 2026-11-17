@@ -77,11 +77,12 @@ export function canTransitionBriefStatus(from: BriefStatus, to: BriefStatus): bo
 }
 
 /**
- * 0006/R-2: Ayırt Edilebilir Brief Geçiş Ret Kodları ve Hata Sınıfı
+ * 0006/R-2 & F2: Ayırt Edilebilir Brief Geçiş Ret Kodları ve Hata Sınıfı
  */
 export const BriefTransitionErrorCodeSchema = z.enum([
   "SAME_STATUS",
   "INVALID_TRANSITION",
+  "ASSIGNEE_REQUIRED",
   "ASSIGNEE_NOT_ALLOWED",
   "ASSIGNEE_CHANGE_ON_REVISION",
   "DELIVERABLE_NOT_ALLOWED",
@@ -110,7 +111,7 @@ export class BriefTransitionError extends Error {
  * (1) Aynı durum (SAME_STATUS)
  * (2) Geçiş matrisi (INVALID_TRANSITION)
  * (3) Rol ve sahiplik (IDOR)
- * (4) Geçişe özgü alan kuralları (ASSIGNEE_NOT_ALLOWED, DELIVERABLE_NOT_ALLOWED, DELIVERABLE_LOCKED)
+ * (4) Geçişe özgü alan kuralları (ASSIGNEE_NOT_ALLOWED, ASSIGNEE_REQUIRED, DELIVERABLE_NOT_ALLOWED, DELIVERABLE_LOCKED)
  * (5) Değer doğrulaması (NO_ASSIGNEE, DELIVERABLE_INVALID_URL)
  * (6) Revizyon kuralı (ASSIGNEE_CHANGE_ON_REVISION)
  */
@@ -137,6 +138,10 @@ export function transitionBrief(
   }
 
   const isAdmin = actor.role === "admin";
+
+  // F7: Brief üzerindeki creator kimliği de trim kontrolünden geçer (boşluklu ise atanmamış sayılır)
+  const rawBriefCreator = typeof brief.assignedCreatorId === "string" ? brief.assignedCreatorId.trim() : undefined;
+  const effectiveBriefCreator = rawBriefCreator && rawBriefCreator.length > 0 ? rawBriefCreator : undefined;
 
   // 3. Rol ve sahiplik (IDOR) kontrolleri (R-1: "brand", "creator", "IDOR" alt dizeleri korunur)
   if (
@@ -167,7 +172,7 @@ export function transitionBrief(
         "Yetkisiz işlem: İçerik teslimatı yalnızca 'creator' tarafından yapılabilir"
       );
     }
-    if (!isAdmin && brief.assignedCreatorId && actor.userId !== brief.assignedCreatorId) {
+    if (!isAdmin && effectiveBriefCreator && actor.userId !== effectiveBriefCreator) {
       throw new BriefTransitionError(
         "IDOR_VIOLATION",
         "Yetkisiz işlem: Bu briefe yalnızca atanan içerik üreticisi teslimat yapabilir (IDOR koruması)"
@@ -175,15 +180,47 @@ export function transitionBrief(
     }
   }
 
-  // Alan normalizasyonu: boş metin = verilmemiş sayılır (Constraints)
-  const rawAssignee = payload?.assignedCreatorId?.trim();
-  const targetCreatorId = rawAssignee && rawAssignee.length > 0 ? rawAssignee : undefined;
+  // F6: Payload tip kontrolleri (typeof !== 'string' durumları TypeError fırlatmadan ele alınır)
+  let targetCreatorId: string | undefined;
+  if (payload?.assignedCreatorId !== undefined) {
+    if (typeof payload.assignedCreatorId !== "string") {
+      if (nextStatus === "assigned") {
+        throw new BriefTransitionError(
+          "ASSIGNEE_REQUIRED",
+          "Atama işlemi için geçerli bir assignedCreatorId zorunludur"
+        );
+      } else {
+        throw new BriefTransitionError(
+          "ASSIGNEE_NOT_ALLOWED",
+          "Atama bilgisi (assignedCreatorId) yalnızca 'assigned' durumuna geçişte belirlenebilir"
+        );
+      }
+    }
+    const trimmed = payload.assignedCreatorId.trim();
+    targetCreatorId = trimmed.length > 0 ? trimmed : undefined;
+  }
 
-  const rawDeliverable = payload?.deliverableUrl?.trim();
-  const targetDeliverable = rawDeliverable && rawDeliverable.length > 0 ? rawDeliverable : undefined;
+  let targetDeliverable: string | undefined;
+  if (payload?.deliverableUrl !== undefined) {
+    if (typeof payload.deliverableUrl !== "string") {
+      if (nextStatus === "submitted") {
+        throw new BriefTransitionError(
+          "DELIVERABLE_INVALID_URL",
+          "İçerik teslimatı için geçerli bir teslimat URL'si zorunludur"
+        );
+      } else {
+        throw new BriefTransitionError(
+          "DELIVERABLE_NOT_ALLOWED",
+          "Teslimat linki (deliverableUrl) yalnızca 'submitted' durumuna geçişte verilebilir"
+        );
+      }
+    }
+    const trimmed = payload.deliverableUrl.trim();
+    targetDeliverable = trimmed.length > 0 ? trimmed : undefined;
+  }
 
-  // 4. Geçişe özgü alan kuralları (CB-2, CB-3)
-  // Atama bilgisi yalnızca 'assigned' durumuna geçişte kabul edilir
+  // 4. Geçişe özgü alan kuralları (CB-2, CB-3, F1, F2, F4)
+  // Atama bilgisi yalnızca 'assigned' durumuna geçişte kabul edilir (admin dahil herkes için geçerli)
   if (nextStatus !== "assigned" && targetCreatorId !== undefined) {
     throw new BriefTransitionError(
       "ASSIGNEE_NOT_ALLOWED",
@@ -191,18 +228,18 @@ export function transitionBrief(
     );
   }
 
-  // 'assigned' durumuna geçerken atanan bir creator zorunludur (yeni atama veya mevcut atama)
+  // F2: 'assigned' durumuna geçerken atanan bir creator zorunludur (yeni atama veya mevcut atama)
   if (nextStatus === "assigned") {
-    const effectiveCreator = targetCreatorId ?? brief.assignedCreatorId;
+    const effectiveCreator = targetCreatorId ?? effectiveBriefCreator;
     if (!effectiveCreator) {
       throw new BriefTransitionError(
-        "ASSIGNEE_NOT_ALLOWED",
+        "ASSIGNEE_REQUIRED",
         "Atama işlemi için geçerli bir assignedCreatorId zorunludur"
       );
     }
   }
 
-  // Teslimat linki yalnızca 'submitted' durumuna geçişte verilebilir
+  // Teslimat linki yalnızca 'submitted' durumuna geçişte verilebilir (admin dahil herkes için geçerli)
   if (nextStatus !== "submitted" && targetDeliverable !== undefined) {
     throw new BriefTransitionError(
       "DELIVERABLE_NOT_ALLOWED",
@@ -210,25 +247,26 @@ export function transitionBrief(
     );
   }
 
-  // 'submitted' durumuna geçerken brief'in teslimat linki zaten tanımlı ve kilitliyse (revizyonsuz tekrar teslimat)
+  // F4: 'submitted' durumuna geçerken brief'in teslimat linki zaten tanımlı ve kilitliyse (revizyonsuz tekrar teslimat)
   if (nextStatus === "submitted" && brief.deliverableUrl) {
     throw new BriefTransitionError(
       "DELIVERABLE_LOCKED",
-      "submitted durumundaki bir briefin teslimat linki kilitlidir, değiştirilemez"
+      "Teslimat linki temizlenmeden yeniden teslim yapılamaz"
     );
   }
 
-  // 5. Değer doğrulaması (CB-4, CB-3)
+  // 5. Değer doğrulaması (CB-4, CB-3, F5, F7)
+  let normalizedDeliverableUrl: string | undefined;
   if (nextStatus === "submitted") {
-    // CB-4: Atanmış creator'ı olmayan briefe teslimat yapılamaz
-    if (!brief.assignedCreatorId) {
+    // CB-4 & F7: Atanmış creator'ı olmayan briefe teslimat yapılamaz
+    if (!effectiveBriefCreator) {
       throw new BriefTransitionError(
         "NO_ASSIGNEE",
         "Atanmış içerik üreticisi bulunmayan bir briefe teslimat yapılamaz"
       );
     }
 
-    // CB-3: Teslimat URL zorunluluğu ve http/https protokol doğrulaması
+    // CB-3 & F1: Teslimat URL zorunluluğu
     if (!targetDeliverable) {
       throw new BriefTransitionError(
         "DELIVERABLE_INVALID_URL",
@@ -236,12 +274,21 @@ export function transitionBrief(
       );
     }
 
+    // F5: new URL ile geçerlilik, http/https protokol ve userinfo (username/password) denetimi
     try {
       const parsedUrl = new URL(targetDeliverable);
       if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
         throw new Error("Invalid protocol");
       }
-    } catch {
+      if (parsedUrl.username || parsedUrl.password) {
+        throw new BriefTransitionError(
+          "DELIVERABLE_INVALID_URL",
+          "Teslimat linki kullanıcı adı veya şifre içeremez"
+        );
+      }
+      normalizedDeliverableUrl = parsedUrl.href;
+    } catch (err) {
+      if (err instanceof BriefTransitionError) throw err;
       throw new BriefTransitionError(
         "DELIVERABLE_INVALID_URL",
         "Teslimat linki geçerli bir http veya https URL'si olmalıdır"
@@ -251,7 +298,7 @@ export function transitionBrief(
 
   // 6. Revizyon kuralı (CB-2 & CB-5)
   if (brief.status === "submitted" && nextStatus === "assigned") {
-    if (targetCreatorId && brief.assignedCreatorId && targetCreatorId !== brief.assignedCreatorId) {
+    if (targetCreatorId && effectiveBriefCreator && targetCreatorId !== effectiveBriefCreator) {
       throw new BriefTransitionError(
         "ASSIGNEE_CHANGE_ON_REVISION",
         "Revizyon sırasında atanan içerik üreticisi değiştirilemez"
@@ -264,17 +311,17 @@ export function transitionBrief(
     ...brief,
     status: nextStatus,
     assignedCreatorId: nextStatus === "assigned"
-      ? (targetCreatorId ?? brief.assignedCreatorId)
-      : brief.assignedCreatorId,
+      ? (targetCreatorId ?? effectiveBriefCreator)
+      : effectiveBriefCreator,
     deliverableUrl: nextStatus === "assigned"
       ? undefined // CB-5: Revizyonda önceki teslimat linki temizlenir
-      : (nextStatus === "submitted" ? targetDeliverable : brief.deliverableUrl),
+      : (nextStatus === "submitted" ? normalizedDeliverableUrl : brief.deliverableUrl),
     updatedAt: now
   };
 }
 
 /**
- * Gelecek Zaman ve Girdi Doğrulayıcısı
+ * Gelecek Zaman ve Girdi Doğrulayıcısı (F3: özgün hata metni korunur)
  */
 export function validateCreateBriefInput(input: unknown): { valid: boolean; errors?: string[] } {
   const result = BriefSchema.safeParse(input);
@@ -287,7 +334,7 @@ export function validateCreateBriefInput(input: unknown): { valid: boolean; erro
   if (deadlineDate.getTime() <= Date.now()) {
     return {
       valid: false,
-      errors: ["deadline: Teslim tarihi gelecekte bir zaman olmalıdır"]
+      errors: ["deadline: Son teslim tarihi gelecekte olmalıdır"]
     };
   }
 
