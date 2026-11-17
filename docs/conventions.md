@@ -44,7 +44,8 @@
 ## Known traps
 <!-- Starts empty. Her triyajda eklenen tuzaklar buraya kaydedilir. -->
 - **Python Araç Çağrısı:** Python araçları her yerde `services/ai-engine/run <tool>` ile çağrılır; `.venv/Scripts` ya da `.venv/bin` doğrudan çağrılmaz.
-- **Ekran görüntüsü kanıtı:** her sekmeye tıklanır ve içerik render olana kadar beklenir; kaydetmeden önce dosyaların hash'leri birbirinden farklı olmalıdır.
+- **Ekran görüntüsü kanıtı:** her sekmeye tıklanır, geçiş animasyonları kapatılır (ya da aktif sekme vurgusu oturana kadar beklenir) ve içerik render olana kadar beklenir; aynı setteki (önce ya da sonra) üç sekmenin hash'leri birbirinden farklı olmalıdır; önce/sonra çiftinin aynı çıkması beklenen sonuçtur.
+- **Dosya modu (Windows):** `core.fileMode=false` olduğu için çalıştırılabilir betikler `git update-index --chmod=+x <yol>` ile işaretlenir; `git ls-files -s` 100755 göstermelidir.
 - **Plan düzenleme:** `## Build evidence` metni düz metinde de geçer; ekleme yalnızca o başlık satırının altına yapılır.
 
 ## Enforced by tooling
