@@ -50,6 +50,8 @@
 - **Hassas alan ve alan yetkisi:** 'herkes için' geçerli alan kurallarının ret testleri admin aktörünü ve boş/boşluk değerleri de kapsar; istisnası olan alanların kabul testleri yeşillikle kanıtlanır.
 - **URL saklama:** URL `new URL` ile doğrulanıyorsa nesneye `parsed.href` saklanır, ham metin değil.
 - **Başarılı geçişin tam doğrulaması:** hassas alanda her başarılı geçiş tek bir yardımcıdan geçer: girdinin kopyası çağrıdan önce alınır; sonuç (updatedAt hariç) beklenen değişikliklerle birlikte çağrıdan sonra kopyaya eşit (yerinde değişiklik yok); updatedAt çağrı öncesi/sonrası aralığında ve ISO biçiminde. Her ret: kod + boş olmayan, koda özgü Türkçe mesaj + girdi değişmez. İzin verilen her değer sınıfı (örn. http ve https, admin ve sahibi) en az bir kabul testiyle denenir; zincirleme başarılı geçiş testlerinde her girdinin updatedAt'i geçmişe sabitlenir, aksi hâlde aralık kontrolü aynı milisaniyede etkisiz kalır.
+- **Sayı kuralı ve söyleyiş kalıpları:** bir sayı kuralı (ör. ondalık yasağı) her söyleyiş kalıbında ayrı ayrı test edilir; `\b\d+` ondalık sayının kesirli kısmıyla da eşleşir.
+- **Türkçe sözcük regex'i ve ekler:** Türkçe sözcük regex'inde `(?:ek1|ek2)?\b` listede olmayan bir ek geldiğinde sessizce eşleşmez; ek kısmı `\w*` ile açık bırakılır ya da kapalı liste testle kanıtlanır.
 
 ## Enforced by tooling
 - Python: `ruff` (linting ve formatting), `mypy` (statik tip kontrolü).
