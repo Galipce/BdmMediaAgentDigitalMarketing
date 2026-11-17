@@ -624,15 +624,25 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         assignedCreatorId: "creator-001",
         deliverableUrl: "https://example.com/v.mp4"
       };
-      const res = transitionBrief(
+      const res1 = transitionBrief(
         submittedBrief,
         "assigned",
         { role: "brand", userId: "brand-123" },
         { assignedCreatorId: "   " }
       );
-      assert.equal(res.status, "assigned");
-      assert.equal(res.assignedCreatorId, "creator-001");
-      assert.equal(res.deliverableUrl, undefined);
+      assert.equal(res1.status, "assigned");
+      assert.equal(res1.assignedCreatorId, "creator-001");
+      assert.equal(res1.deliverableUrl, undefined);
+
+      const res2 = transitionBrief(
+        submittedBrief,
+        "assigned",
+        { role: "brand", userId: "brand-123" },
+        { assignedCreatorId: "" }
+      );
+      assert.equal(res2.status, "assigned");
+      assert.equal(res2.assignedCreatorId, "creator-001");
+      assert.equal(res2.deliverableUrl, undefined);
     });
 
     test("F2: assigned'a geçişte creator verilmezse (yok / '' / '   ') ASSIGNEE_REQUIRED döner", () => {
@@ -837,6 +847,96 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
         "NO_ASSIGNEE",
         whitespaceAssignedBrief
       );
+    });
+  });
+
+  describe("Review round 2 hardening (F1…F3)", () => {
+    test("F1a: Admin, başka bir markanın published briefini 'assigned' durumuna geçirip creator atayabilir", () => {
+      const publishedBrief: Brief = {
+        ...baseBrief,
+        brandId: "brand-other",
+        status: "published"
+      };
+
+      const res = transitionBrief(
+        publishedBrief,
+        "assigned",
+        { role: "admin", userId: "admin-1" },
+        { assignedCreatorId: "creator-001" }
+      );
+
+      assert.equal(res.status, "assigned");
+      assert.equal(res.assignedCreatorId, "creator-001");
+    });
+
+    test("F1b: Admin, başka creator'a atanmış brief için teslimat yapabilir ve link normalize edilir", () => {
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+
+      const res = transitionBrief(
+        assignedBrief,
+        "submitted",
+        { role: "admin", userId: "admin-1" },
+        { deliverableUrl: "HTTPS://Example.com/v.mp4" }
+      );
+
+      assert.equal(res.status, "submitted");
+      assert.equal(res.deliverableUrl, "https://example.com/v.mp4");
+    });
+
+    test("F2: userinfo tek taraflı varyantları ('https://user@host.com/v' ve 'https://:pass@host.com/v') DELIVERABLE_INVALID_URL ile reddedilir", () => {
+      const assignedBrief: Brief = {
+        ...baseBrief,
+        status: "assigned",
+        assignedCreatorId: "creator-001"
+      };
+
+      // Yalnızca kullanıcı adı içeren URL
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "https://user@host.com/v" }
+          ),
+        "DELIVERABLE_INVALID_URL",
+        assignedBrief
+      );
+
+      // Yalnızca şifre içeren URL
+      assertRejection(
+        () =>
+          transitionBrief(
+            assignedBrief,
+            "submitted",
+            { role: "creator", userId: "creator-001" },
+            { deliverableUrl: "https://:pass@host.com/v" }
+          ),
+        "DELIVERABLE_INVALID_URL",
+        assignedBrief
+      );
+    });
+
+    test("F3: Atama dışı geçişlerde (örn. submitted -> approved) assignedCreatorId trim edilerek normalize edilmiş saklanır", () => {
+      const submittedWithSpaces: Brief = {
+        ...baseBrief,
+        status: "submitted",
+        assignedCreatorId: " creator-001 ",
+        deliverableUrl: "https://example.com/v.mp4"
+      };
+
+      const approved = transitionBrief(
+        submittedWithSpaces,
+        "approved",
+        { role: "brand", userId: "brand-123" }
+      );
+
+      assert.equal(approved.status, "approved");
+      assert.equal(approved.assignedCreatorId, "creator-001");
     });
   });
 });

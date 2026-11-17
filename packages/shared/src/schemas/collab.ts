@@ -321,7 +321,7 @@ export function transitionBrief(
 }
 
 /**
- * Gelecek Zaman ve Girdi Doğrulayıcısı (F3: özgün hata metni korunur)
+ * Gelecek Zaman ve Girdi Doğrulayıcısı
  */
 export function validateCreateBriefInput(input: unknown): { valid: boolean; errors?: string[] } {
   const result = BriefSchema.safeParse(input);
@@ -332,10 +332,7 @@ export function validateCreateBriefInput(input: unknown): { valid: boolean; erro
 
   const deadlineDate = new Date(result.data.deadline);
   if (deadlineDate.getTime() <= Date.now()) {
-    return {
-      valid: false,
-      errors: ["deadline: Son teslim tarihi gelecekte olmalıdır"]
-    };
+    return { valid: false, errors: ["deadline: Son teslim tarihi gelecekte olmalıdır"] };
   }
 
   return { valid: true };
