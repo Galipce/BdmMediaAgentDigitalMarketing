@@ -6,4 +6,8 @@ declare module 'react-native' {
   export const View: any;
   export const SafeAreaView: any;
   export const StatusBar: any;
+  export const ScrollView: any;
+  export const TouchableOpacity: any;
+  export const Pressable: any;
+  export const FlatList: any;
 }
