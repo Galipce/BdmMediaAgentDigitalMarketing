@@ -15,3 +15,4 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
 -->
 
 - **B-002** — `docs/testing.md` mobil test katmanını (jest + @testing-library/react-native) hâlâ aktif anlatıyor; mobil 0005'te park edildi — Source: spec 0005, review round 1 (docs/testing.md:13) — Severity: Info — Recommendation: mobil yeniden açılırken testing.md güncellenir — Deferred by: Galip Badem, 2026-11-17, mobil kendi spec'iyle döndüğünde ele alınacak
+- **B-003** — web/mobil kopya iş mantığı (sesli komut ayrıştırıcısı, story üretimi) 0008'de web backend'e bağlanınca silinir — Source: spec 0006, ANALYZE S2 — Severity: Info — Deferred on: 2026-11-17
