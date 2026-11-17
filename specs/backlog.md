@@ -14,4 +14,4 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
   A decision deferred at bootstrap (its REPORT) uses Source: bootstrap <YYYY-MM-DD>.
 -->
 
-- **B-001** — `scripts/check.conf` içinde platforma bağımlı Windows `.exe` ve `Scripts/` yolları — Source: spec 0001, review round 1 (scripts/check.conf:9) — Severity: Info — Recommendation: CI entegrasyonu aşamasında sanal ortam çağrısı çapraz platform uyumlu bir kabuk komutuna dönüştürülmelidir — Deferred by: Galip Badem, 2026-11-17, Yerel Windows geliştirme ortamında sorunsuz çalışıyor; CI entegrasyonu aşamasında çapraz platform kabuk yapısına taşınacak.
+- **B-002** — `docs/testing.md` mobil test katmanını (jest + @testing-library/react-native) hâlâ aktif anlatıyor; mobil 0005'te park edildi — Source: spec 0005, review round 1 (docs/testing.md:13) — Severity: Info — Recommendation: mobil yeniden açılırken testing.md güncellenir — Deferred by: Galip Badem, 2026-11-17, mobil kendi spec'iyle döndüğünde ele alınacak

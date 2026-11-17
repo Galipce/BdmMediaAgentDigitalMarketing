@@ -1,0 +1,31 @@
+#!/bin/sh
+# services/ai-engine/run — platform-independent venv tool runner
+# Usage: services/ai-engine/run <tool> [args...]
+# Finds <tool> inside the venv's Scripts (Windows) or bin (POSIX) directory.
+set -e
+
+[ $# -ge 1 ] || { echo "usage: services/ai-engine/run <tool> [args...]">&2; exit 2; }
+
+VENV_DIR="$(cd "$(dirname "$0")" && pwd)/.venv"
+
+if [ -d "$VENV_DIR/Scripts" ]; then
+  BIN_DIR="$VENV_DIR/Scripts"
+elif [ -d "$VENV_DIR/bin" ]; then
+  BIN_DIR="$VENV_DIR/bin"
+else
+  echo "ERROR: venv not found at $VENV_DIR" >&2
+  exit 1
+fi
+
+TOOL="$1"
+shift
+
+# On Windows (Git Bash / MSYS) the executable may have .exe suffix
+if [ -f "$BIN_DIR/$TOOL" ]; then
+  exec "$BIN_DIR/$TOOL" "$@"
+elif [ -f "$BIN_DIR/$TOOL.exe" ]; then
+  exec "$BIN_DIR/$TOOL.exe" "$@"
+else
+  echo "ERROR: $TOOL not found in $BIN_DIR" >&2
+  exit 1
+fi
