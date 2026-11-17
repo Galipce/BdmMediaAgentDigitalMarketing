@@ -1,6 +1,6 @@
 # Spec 0003 — Günlük İçerik & Story Motoru (Daily Story & Hook Engine)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0003-plan.md`
 - Self-critique: done
@@ -44,13 +44,13 @@ BDM Media platformundaki içerik üreticileri ve markalar için dikey video plat
 - **Boyut Sınırı:** 7 bağımsız test edilebilir kabul kriteri.
 
 ## Acceptance criteria
-- [ ] **AC-1:** `packages/shared` içerisinde `DailyStorySchema`, `GenerateStoryInputSchema`, `NicheEnum`, `HookTypeEnum` Zod modelleri tanımlanır; tam alan ve tip doğrulaması birim testleri ile kanıtlanır.
-- [ ] **AC-2:** Girdi doğrulama kuralları: 300 karakterden uzun konu başlığı, geçersiz niş ve kanca türleri şema düzeyinde reddedilir, geçerli girdiler onaylanır.
-- [ ] **AC-3:** `services/ai-engine` mikroservisinde FastAPI `/api/v1/story/generate` endpointi tanımlanır; OWASP LLM prompt sanitizasyonu ile güvenli JSON çıktısı döner.
-- [ ] **AC-4:** AI Engine deterministik şablon motoru ve fallback desteği: Harici API anahtarı olmaksızın yerel testlerde tutarlı ve zengin kanca/hikaye üretimi birim ve entegrasyon testleriyle doğrulanır.
-- [ ] **AC-5:** `apps/web` Kanca & Hikaye Stüdyosu: `ui-ux-pro-max` tasarım tokenları ile niş seçiciler, sahne akış kartları, boş durum ve yükleme skeletonu render eder; `tsc --noEmit` hatasız geçer.
-- [ ] **AC-6:** `apps/mobile` Creator Günlük İlham Kartı: Günlük kanca önerisini, sahne yönergelerini ve kopyalama aksiyonunu Expo React Native bileşenleriyle listeler; `tsc --noEmit` hatasız geçer.
-- [ ] **AC-7:** `./scripts/check` tüm 8 adımda yeşil tamamlanır; `./scripts/residue` sıfır artık süreç kanıtlar.
+- [x] **AC-1:** `packages/shared` içerisinde `DailyStorySchema`, `GenerateStoryInputSchema`, `NicheEnum`, `HookTypeEnum` Zod modelleri tanımlanır; tam alan ve tip doğrulaması birim testleri ile kanıtlanır.
+- [x] **AC-2:** Girdi doğrulama kuralları: 300 karakterden uzun konu başlığı, geçersiz niş ve kanca türleri şema düzeyinde reddedilir, geçerli girdiler onaylanır.
+- [x] **AC-3:** `services/ai-engine` mikroservisinde FastAPI `/api/v1/story/generate` endpointi tanımlanır; OWASP LLM prompt sanitizasyonu ile güvenli JSON çıktısı döner.
+- [x] **AC-4:** AI Engine deterministik şablon motoru ve fallback desteği: Harici API anahtarı olmaksızın yerel testlerde tutarlı ve zengin kanca/hikaye üretimi birim ve entegrasyon testleriyle doğrulanır.
+- [x] **AC-5:** `apps/web` Kanca & Story Stüdyosu: `ui-ux-pro-max` tasarım tokenları ile niş seçiciler, sahne akış kartları, boş durum ve yükleme skeletonu render eder; `tsc --noEmit` hatasız geçer.
+- [x] **AC-6:** `apps/mobile` Creator Günlük İlham Kartı: Günlük kanca önerisini, sahne yönergelerini ve kopyalama aksiyonunu Expo React Native bileşenleriyle listeler; `tsc --noEmit` hatasız geçer.
+- [x] **AC-7:** `./scripts/check` tüm 8 adımda yeşil tamamlanır; `./scripts/residue` sıfır artık süreç kanıtlar.
 
 ## Self-critique
 - **Soru 1 (Çoklu Sahne Yapısı):** Bir hikayede en az ve en fazla kaç sahne bulunmalıdır?
@@ -61,17 +61,17 @@ BDM Media platformundaki içerik üreticileri ve markalar için dikey video plat
   *Öneri:* Hayır. AI Engine deterministik bir kural ve niş tabanlı şablon motoru ile donatılacak, böylece testler ve CI sıfır ağ çağrısıyla ve deterministik olarak yeşil geçecektir.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 0 |
+| Review findings: real / noise / deferred | 0 / 0 / 0 |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
