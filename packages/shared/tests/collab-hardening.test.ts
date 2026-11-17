@@ -435,11 +435,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(revisedBrief.deliverableUrl, undefined, "Revizyonda önceki teslimat linki temizlenmelidir");
 
       // Creator yeni bir linkle tekrar teslim eder
+      const reSubmittedInput: Brief = {
+        ...revisedBrief,
+        updatedAt: pastUpdatedAt
+      };
       const reSubmitted = assertTransitioned(
-        revisedBrief,
+        reSubmittedInput,
         () =>
           transitionBrief(
-            revisedBrief,
+            reSubmittedInput,
             "submitted",
             { role: "creator", userId: "creator-001" },
             { deliverableUrl: "https://example.com/revize-teslimat.mp4" }
@@ -472,11 +476,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(published.status, "published");
 
       // 2. published -> assigned (brand)
+      const publishedForAssigned: Brief = {
+        ...published,
+        updatedAt: pastUpdatedAt
+      };
       const assigned = assertTransitioned(
-        published,
+        publishedForAssigned,
         () =>
           transitionBrief(
-            published,
+            publishedForAssigned,
             "assigned",
             { role: "brand", userId: "brand-123" },
             { assignedCreatorId: "creator-001" }
@@ -490,11 +498,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(assigned.assignedCreatorId, "creator-001");
 
       // 3. assigned -> submitted (creator)
+      const assignedForSubmitted: Brief = {
+        ...assigned,
+        updatedAt: pastUpdatedAt
+      };
       const submitted = assertTransitioned(
-        assigned,
+        assignedForSubmitted,
         () =>
           transitionBrief(
-            assigned,
+            assignedForSubmitted,
             "submitted",
             { role: "creator", userId: "creator-001" },
             { deliverableUrl: "https://example.com/final-video.mp4" }
@@ -508,11 +520,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(submitted.deliverableUrl, "https://example.com/final-video.mp4");
 
       // 4. submitted -> approved (brand)
+      const submittedForApproved: Brief = {
+        ...submitted,
+        updatedAt: pastUpdatedAt
+      };
       const approved = assertTransitioned(
-        submitted,
+        submittedForApproved,
         () =>
           transitionBrief(
-            submitted,
+            submittedForApproved,
             "approved",
             { role: "brand", userId: "brand-123" }
           ),
@@ -521,11 +537,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(approved.status, "approved");
 
       // 5. approved -> completed (brand)
+      const approvedForCompleted: Brief = {
+        ...approved,
+        updatedAt: pastUpdatedAt
+      };
       const completed = assertTransitioned(
-        approved,
+        approvedForCompleted,
         () =>
           transitionBrief(
-            approved,
+            approvedForCompleted,
             "completed",
             { role: "brand", userId: "brand-123" }
           ),
@@ -559,11 +579,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
           ),
         { status: "published" }
       );
+      const publishedForCancelled: Brief = {
+        ...published,
+        updatedAt: pastUpdatedAt
+      };
       const cancelledPublished = assertTransitioned(
-        published,
+        publishedForCancelled,
         () =>
           transitionBrief(
-            published,
+            publishedForCancelled,
             "cancelled",
             { role: "brand", userId: "brand-123" }
           ),
@@ -572,11 +596,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
       assert.equal(cancelledPublished.status, "cancelled");
 
       // Teslimat öncesi iptal (assigned -> cancelled)
+      const publishedForAssigned2: Brief = {
+        ...published,
+        updatedAt: pastUpdatedAt
+      };
       const assigned = assertTransitioned(
-        published,
+        publishedForAssigned2,
         () =>
           transitionBrief(
-            published,
+            publishedForAssigned2,
             "assigned",
             { role: "brand", userId: "brand-123" },
             { assignedCreatorId: "creator-001" }
@@ -586,11 +614,15 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
           assignedCreatorId: "creator-001"
         }
       );
+      const assignedForCancelled: Brief = {
+        ...assigned,
+        updatedAt: pastUpdatedAt
+      };
       const cancelledAssigned = assertTransitioned(
-        assigned,
+        assignedForCancelled,
         () =>
           transitionBrief(
-            assigned,
+            assignedForCancelled,
             "cancelled",
             { role: "brand", userId: "brand-123" }
           ),
