@@ -7,10 +7,16 @@ import {
   type Brief,
   type BriefStatus,
   transitionBrief,
-  validateCreateBriefInput
+  validateCreateBriefInput,
+  type DailyStory,
+  type Niche,
+  type HookType,
+  validateGenerateStoryInput,
+  sanitizePromptTopic
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
+type ActiveTab = "briefs" | "story-studio";
 
 const INITIAL_BRIEFS: Brief[] = [
   {
@@ -20,7 +26,7 @@ const INITIAL_BRIEFS: Brief[] = [
     title: "Yaz Koleksiyonu TikTok Reels Serisi",
     description: "Yeni spor giyim lansmanımız için 3 adet dinamik dikey video kurgusu.",
     category: "fitness",
-    budgetCents: 1500000, // 15.000 TL
+    budgetCents: 1500000,
     deadline: new Date(Date.now() + 86400000 * 7).toISOString(),
     status: "published",
     guidelines: ["9:16 dikey", "İlk 3 saniye kanca", "Marka müziği"],
@@ -34,7 +40,7 @@ const INITIAL_BRIEFS: Brief[] = [
     title: "SaaS Tanıtım Viral Kanca Videosu",
     description: "Yapay zeka video editörü ürünümüz için problem-çözüm formatında CapCut tarzı edit.",
     category: "saas",
-    budgetCents: 2500000, // 25.000 TL
+    budgetCents: 2500000,
     deadline: new Date(Date.now() + 86400000 * 5).toISOString(),
     status: "submitted",
     assignedCreatorId: "creator-alex",
@@ -50,7 +56,7 @@ const INITIAL_BRIEFS: Brief[] = [
     title: "Organik Cilt Bakımı Günlük Rutin",
     description: "Sabah rutini eşliğinde doğal içerikli krem serisi deneyimi.",
     category: "beauty",
-    budgetCents: 1200000, // 12.000 TL
+    budgetCents: 1200000,
     deadline: new Date(Date.now() + 86400000 * 10).toISOString(),
     status: "approved",
     assignedCreatorId: "creator-selin",
@@ -62,6 +68,7 @@ const INITIAL_BRIEFS: Brief[] = [
 ];
 
 export default function HomePage() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("briefs");
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -75,6 +82,15 @@ export default function HomePage() {
   const [newCategory, setNewCategory] = useState<Brief["category"]>("tech");
   const [newDescription, setNewDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Daily Story & Hook Studio Durumları (Spec 0003)
+  const [storyNiche, setStoryNiche] = useState<Niche>("saas");
+  const [storyHookType, setStoryHookType] = useState<HookType>("pain_point");
+  const [storyTopic, setStoryTopic] = useState("");
+  const [storyState, setStoryState] = useState<"empty" | "loading" | "success" | "error">("empty");
+  const [generatedStory, setGeneratedStory] = useState<DailyStory | null>(null);
+  const [storyError, setStoryError] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -141,6 +157,98 @@ export default function HomePage() {
     setNewDescription("");
   };
 
+  const handleGenerateStory = (e: React.FormEvent) => {
+    e.preventDefault();
+    setStoryError(null);
+
+    const validation = validateGenerateStoryInput({
+      niche: storyNiche,
+      hookType: storyHookType,
+      topic: storyTopic
+    });
+
+    if (!validation.success) {
+      setStoryError(validation.errors?.[0] || "Girdi doğrulama hatası");
+      setStoryState("error");
+      return;
+    }
+
+    setStoryState("loading");
+
+    // Simüle edilmiş AI Motoru Yanıtı
+    setTimeout(() => {
+      const cleanTopic = sanitizePromptTopic(storyTopic);
+      const topicTag = cleanTopic ? ` [${cleanTopic}]` : "";
+
+      const newStory: DailyStory = {
+        id: `story-${Date.now().toString(36)}`,
+        niche: storyNiche,
+        hookType: storyHookType,
+        hookText:
+          storyHookType === "pain_point"
+            ? `Hala manuel iş akışlarıyla zaman mı kaybediyorsunuz?${topicTag}`
+            : storyHookType === "curiosity"
+              ? `Bu stratejiyi deneyen markaların dönüşüm oranı 2 katına çıkıyor!${topicTag}`
+              : `Sektörün %80'i bu basit adımı atladığı için geride kalıyor!${topicTag}`,
+        targetPlatform: "instagram_reels",
+        scenes: [
+          {
+            sceneNumber: 1,
+            durationSeconds: 3,
+            spokenText: "İlk 3 saniye: Dikkat çeken kanca cümlesi ve doğrudan kameraya bakış.",
+            visualCue: "Hızlı zoom efekti ve dikkat çekici yüz ifadesi (B-roll)"
+          },
+          {
+            sceneNumber: 2,
+            durationSeconds: 10,
+            spokenText: "Problem: Hedef kitlenin her gün yaşadığı en büyük zorluğu somutlaştırın.",
+            visualCue: "Uygulama arayüzü veya ürün kullanımından kısa timelapse kesiti"
+          },
+          {
+            sceneNumber: 3,
+            durationSeconds: 12,
+            spokenText: "Çözüm: BDM Media motorunun sağladığı pratik ve kanıtlanmış yaklaşım.",
+            visualCue: "Ekranda beliren 3 maddelik infografik ve vurgu geçişi"
+          },
+          {
+            sceneNumber: 4,
+            durationSeconds: 5,
+            spokenText: "Eyleme Çağrı: Yorumlara 'ŞABLON' yaz, detaylı rehberi DM'den gönderelim!",
+            visualCue: "Dinamik outro kartı, kaydet ve takip et ikonları"
+          }
+        ],
+        callToAction: "Yorumlara 'ŞABLON' yaz, detaylı rehberi DM'den gönderelim!",
+        estimatedDurationSeconds: 30,
+        createdAt: new Date().toISOString()
+      };
+
+      setGeneratedStory(newStory);
+      setStoryState("success");
+    }, 700);
+  };
+
+  const handleCopyScript = () => {
+    if (!generatedStory) return;
+    const script = `--- BDM Media Viral Dikey Senaryo ---
+Niş: ${generatedStory.niche.toUpperCase()} | Kanca Türü: ${generatedStory.hookType}
+Kanca: ${generatedStory.hookText}
+
+${generatedStory.scenes
+  .map(
+    (s) =>
+      `[Sahne ${s.sceneNumber} - ${s.durationSeconds}s]
+Metin: ${s.spokenText}
+Görsel: ${s.visualCue}`
+  )
+  .join("\n\n")}
+
+CTA: ${generatedStory.callToAction}`;
+
+    navigator.clipboard?.writeText(script);
+    setCopyFeedback(true);
+    setTimeout(() => setCopyFeedback(false), 2000);
+  };
+
   const filteredBriefs = briefs.filter((b) => {
     if (activeFilter === "all") return true;
     return b.status === activeFilter;
@@ -179,7 +287,7 @@ export default function HomePage() {
     >
       <div>
         {/* Üst Bilgi Başlığı */}
-        <header style={{ marginBottom: "2.5rem", textAlign: "center" }}>
+        <header style={{ marginBottom: "2rem", textAlign: "center" }}>
           {fetchState === "loading" && (
             <div
               data-testid="loading-state"
@@ -227,7 +335,7 @@ export default function HomePage() {
                 border: "1px solid rgba(16, 185, 129, 0.3)"
               }}
             >
-              <span style={{ color: "#10B981" }}>●</span> Sistem Hazır · BDM Media v0.2.0 (Spec 0002)
+              <span style={{ color: "#10B981" }}>●</span> Sistem Hazır · BDM Media v0.3.0
             </div>
           )}
 
@@ -239,7 +347,7 @@ export default function HomePage() {
               margin: "0 0 0.75rem 0"
             }}
           >
-            BDM Media — Creator x Brand İş Birliği Paneli
+            BDM Media — Dijital Pazarlama & AI İçerik Platformu
           </h1>
           <p
             style={{
@@ -250,491 +358,631 @@ export default function HomePage() {
               lineHeight: 1.6
             }}
           >
-            Marka briefleri, içerik üretici eşleşmesi ve güvenli onay akışı.
+            Marka-Creator iş birlikleri, viral dikey hikaye kancaları ve ses kontrollü kurgu motoru.
           </p>
-        </header>
 
-        {/* Aksiyon Barı & Filtre Sekmeleri */}
-        <section
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "1rem",
-            marginBottom: "2rem",
-            paddingBottom: "1rem",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.08)"
-          }}
-        >
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            {[
-              { id: "all", label: "Tüm Briefler" },
-              { id: "published", label: "Açık (Başvuruya Hazır)" },
-              { id: "submitted", label: "İncelemede (Teslim Edilen)" },
-              { id: "approved", label: "Onaylananlar" }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                data-testid={`filter-${tab.id}`}
-                onClick={() => setActiveFilter(tab.id as typeof activeFilter)}
-                style={{
-                  padding: "0.4rem 0.85rem",
-                  borderRadius: "0.5rem",
-                  fontSize: "0.875rem",
-                  fontWeight: 600,
-                  backgroundColor: activeFilter === tab.id ? "#6366F1" : "rgba(255, 255, 255, 0.05)",
-                  color: activeFilter === tab.id ? "#FFFFFF" : "#9CA3AF",
-                  border: "none",
-                  cursor: "pointer",
-                  transition: "all 0.15s ease"
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            data-testid="create-brief-btn"
-            onClick={() => setShowCreateModal(true)}
+          {/* Modül Sekme Seçici */}
+          <div
             style={{
               display: "inline-flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              padding: "0.5rem 1rem",
-              borderRadius: "0.5rem",
-              backgroundColor: "#10B981",
-              color: "#FFFFFF",
-              fontSize: "0.875rem",
-              fontWeight: 700,
-              border: "none",
-              cursor: "pointer",
-              boxShadow: "0 4px 12px rgba(16, 185, 129, 0.25)"
-            }}
-          >
-            + Yeni Brief Oluştur
-          </button>
-        </section>
-
-        {/* Brief Kartları Grid */}
-        {fetchState === "loading" ? (
-          <div
-            data-testid="skeleton-container"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-              gap: "1.5rem"
-            }}
-          >
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                style={{
-                  backgroundColor: "rgba(17, 24, 39, 0.4)",
-                  border: "1px solid rgba(255, 255, 255, 0.05)",
-                  borderRadius: "1rem",
-                  padding: "1.5rem",
-                  minHeight: "180px"
-                }}
-              >
-                <div style={{ width: "60px", height: "16px", backgroundColor: "rgba(255,255,255,0.06)", marginBottom: "1rem", borderRadius: "4px" }} />
-                <div style={{ width: "80%", height: "24px", backgroundColor: "rgba(255,255,255,0.08)", marginBottom: "0.5rem", borderRadius: "4px" }} />
-                <div style={{ width: "100%", height: "16px", backgroundColor: "rgba(255,255,255,0.05)", borderRadius: "4px" }} />
-              </div>
-            ))}
-          </div>
-        ) : filteredBriefs.length === 0 ? (
-          /* Boş Durum (Empty State) */
-          <div
-            data-testid="empty-briefs"
-            style={{
-              textAlign: "center",
-              padding: "4rem 2rem",
-              backgroundColor: "rgba(17, 24, 39, 0.5)",
+              backgroundColor: "rgba(31, 41, 55, 0.6)",
+              padding: "0.35rem",
               borderRadius: "1rem",
-              border: "1px dashed rgba(255, 255, 255, 0.15)"
+              gap: "0.5rem",
+              marginTop: "1.5rem",
+              border: "1px solid rgba(255, 255, 255, 0.08)"
             }}
           >
-            <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }}>📋</div>
-            <h3 style={{ fontSize: "1.25rem", fontWeight: 700, margin: "0 0 0.5rem 0", color: "#F9FAFB" }}>
-              Bu filtrede brief bulunamadı
-            </h3>
-            <p style={{ color: "#9CA3AF", fontSize: "0.95rem", margin: "0 0 1.5rem 0" }}>
-              Yeni bir kreatif kampanya briefi oluşturarak içerik üreticileriyle iş birliğine başlayabilirsiniz.
-            </p>
             <button
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => setActiveTab("briefs")}
               style={{
                 padding: "0.5rem 1.25rem",
-                borderRadius: "0.5rem",
-                backgroundColor: "#6366F1",
-                color: "#FFFFFF",
-                fontSize: "0.875rem",
-                fontWeight: 600,
+                borderRadius: "0.75rem",
                 border: "none",
-                cursor: "pointer"
+                fontWeight: 600,
+                fontSize: "0.95rem",
+                cursor: "pointer",
+                transition: "all 0.2s",
+                backgroundColor: activeTab === "briefs" ? "#6366F1" : "transparent",
+                color: activeTab === "briefs" ? "#FFFFFF" : "#9CA3AF"
               }}
             >
-              Hemen Brief Oluştur
+              🤝 Marka Brief Paneli
+            </button>
+            <button
+              onClick={() => setActiveTab("story-studio")}
+              style={{
+                padding: "0.5rem 1.25rem",
+                borderRadius: "0.75rem",
+                border: "none",
+                fontWeight: 600,
+                fontSize: "0.95rem",
+                cursor: "pointer",
+                transition: "all 0.2s",
+                backgroundColor: activeTab === "story-studio" ? "#6366F1" : "transparent",
+                color: activeTab === "story-studio" ? "#FFFFFF" : "#9CA3AF"
+              }}
+            >
+              ⚡ AI Kanca & Story Stüdyosu
             </button>
           </div>
-        ) : (
-          /* Brief Listesi */
-          <div
-            data-testid="briefs-grid"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-              gap: "1.5rem"
-            }}
-          >
-            {filteredBriefs.map((brief) => {
-              const badge = getStatusBadge(brief.status);
-              return (
-                <div
-                  key={brief.id}
-                  data-testid={`brief-card-${brief.id}`}
-                  style={{
-                    backgroundColor: "rgba(17, 24, 39, 0.75)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    borderRadius: "1rem",
-                    padding: "1.5rem",
-                    backdropFilter: "blur(12px)",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between"
-                  }}
-                >
-                  <div>
-                    {/* Kart Üst Bilgisi */}
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: "1rem"
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "0.75rem",
-                          fontWeight: 700,
-                          textTransform: "uppercase",
-                          padding: "0.2rem 0.5rem",
-                          borderRadius: "0.375rem",
-                          backgroundColor: "rgba(99, 102, 241, 0.15)",
-                          color: "#818CF8"
-                        }}
-                      >
-                        #{brief.category}
-                      </span>
-                      <span
-                        data-testid={`status-badge-${brief.id}`}
-                        style={{
-                          fontSize: "0.75rem",
-                          fontWeight: 600,
-                          padding: "0.25rem 0.6rem",
-                          borderRadius: "9999px",
-                          backgroundColor: badge.bg,
-                          color: badge.text,
-                          border: `1px solid ${badge.border}44`
-                        }}
-                      >
-                        {badge.label}
-                      </span>
-                    </div>
+        </header>
 
-                    <h2
-                      style={{
-                        fontSize: "1.2rem",
-                        fontWeight: 700,
-                        margin: "0 0 0.5rem 0",
-                        color: "#F9FAFB"
-                      }}
-                    >
-                      {brief.title}
-                    </h2>
-                    <p
-                      style={{
-                        fontSize: "0.9rem",
-                        color: "#9CA3AF",
-                        lineHeight: 1.5,
-                        margin: "0 0 1rem 0"
-                      }}
-                    >
-                      {brief.description}
-                    </p>
-
-                    {/* Yönergeler */}
-                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "1.25rem" }}>
-                      {brief.guidelines.map((g, idx) => (
-                        <span
-                          key={idx}
-                          style={{
-                            fontSize: "0.75rem",
-                            color: "#D1D5DB",
-                            backgroundColor: "rgba(255, 255, 255, 0.05)",
-                            padding: "0.15rem 0.45rem",
-                            borderRadius: "0.25rem"
-                          }}
-                        >
-                          ✓ {g}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Kart Altı: Bütçe ve Aksiyon */}
-                  <div
+        {/* SEKME 1: BRIEFS PANELI */}
+        {activeTab === "briefs" && (
+          <section>
+            {/* Üst Eylemler & Filtreler */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "1rem",
+                marginBottom: "1.5rem"
+              }}
+            >
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                {(["all", "published", "assigned", "submitted", "approved"] as const).map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => setActiveFilter(st)}
                     style={{
-                      borderTop: "1px solid rgba(255, 255, 255, 0.06)",
-                      paddingTop: "1rem",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center"
+                      padding: "0.45rem 1rem",
+                      borderRadius: "0.5rem",
+                      border: "1px solid",
+                      borderColor: activeFilter === st ? "#6366F1" : "rgba(255, 255, 255, 0.1)",
+                      backgroundColor: activeFilter === st ? "rgba(99, 102, 241, 0.2)" : "rgba(17, 24, 39, 0.5)",
+                      color: activeFilter === st ? "#A5B4FC" : "#9CA3AF",
+                      fontSize: "0.875rem",
+                      fontWeight: 600,
+                      cursor: "pointer"
                     }}
                   >
-                    <div>
-                      <span style={{ fontSize: "0.75rem", color: "#6B7280", display: "block" }}>Bütçe</span>
-                      <strong style={{ fontSize: "1.1rem", color: "#10B981" }}>
-                        {(brief.budgetCents / 100).toLocaleString("tr-TR")} ₺
-                      </strong>
-                    </div>
+                    {st === "all" ? "Tüm Briefler" : getStatusBadge(st).label}
+                  </button>
+                ))}
+              </div>
 
-                    {/* Duruma göre aksiyon butonu */}
-                    {brief.status === "submitted" && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                style={{
+                  padding: "0.6rem 1.25rem",
+                  borderRadius: "0.5rem",
+                  backgroundColor: "#6366F1",
+                  color: "#FFFFFF",
+                  border: "none",
+                  fontWeight: 600,
+                  fontSize: "0.9rem",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem"
+                }}
+              >
+                <span>+</span> Yeni Brief Oluştur
+              </button>
+            </div>
+
+            {/* Brief Listesi */}
+            {filteredBriefs.length === 0 ? (
+              <div
+                data-testid="briefs-empty-state"
+                style={{
+                  textAlign: "center",
+                  padding: "4rem 2rem",
+                  backgroundColor: "rgba(17, 24, 39, 0.6)",
+                  borderRadius: "1rem",
+                  border: "1px dashed rgba(255, 255, 255, 0.15)"
+                }}
+              >
+                <div style={{ fontSize: "2.5rem", marginBottom: "1rem" }}>📋</div>
+                <h3 style={{ fontSize: "1.25rem", fontWeight: 700, margin: "0 0 0.5rem 0" }}>
+                  Bu Kriterde Brief Bulunamadı
+                </h3>
+                <p style={{ color: "#9CA3AF", maxWidth: "400px", margin: "0 auto 1.5rem auto", fontSize: "0.95rem" }}>
+                  Farklı bir durum filtresi seçebilir veya yeni bir kampanya briefi oluşturarak içerik üreticilerini davet edebilirsiniz.
+                </p>
+                <button
+                  onClick={() => setShowCreateModal(true)}
+                  style={{
+                    padding: "0.5rem 1.25rem",
+                    borderRadius: "0.5rem",
+                    backgroundColor: "#6366F1",
+                    color: "#FFFFFF",
+                    border: "none",
+                    fontWeight: 600,
+                    cursor: "pointer"
+                  }}
+                >
+                  İlk Briefinizi Oluşturun
+                </button>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))",
+                  gap: "1.5rem"
+                }}
+              >
+                {filteredBriefs.map((brief) => {
+                  const badge = getStatusBadge(brief.status);
+                  return (
+                    <article
+                      key={brief.id}
+                      data-testid={`brief-card-${brief.id}`}
+                      style={{
+                        backgroundColor: "rgba(17, 24, 39, 0.75)",
+                        borderRadius: "1rem",
+                        padding: "1.5rem",
+                        border: "1px solid rgba(255, 255, 255, 0.08)",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between"
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+                          <span
+                            style={{
+                              padding: "0.25rem 0.6rem",
+                              borderRadius: "9999px",
+                              backgroundColor: badge.bg,
+                              color: badge.text,
+                              fontSize: "0.75rem",
+                              fontWeight: 700,
+                              border: `1px solid ${badge.border}`
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                          <span style={{ fontSize: "0.85rem", color: "#9CA3AF", textTransform: "uppercase" }}>
+                            {brief.category}
+                          </span>
+                        </div>
+
+                        <h3 style={{ fontSize: "1.15rem", fontWeight: 700, margin: "0 0 0.5rem 0" }}>
+                          {brief.title}
+                        </h3>
+                        <p style={{ fontSize: "0.9rem", color: "#9CA3AF", lineHeight: 1.5, marginBottom: "1rem" }}>
+                          {brief.description}
+                        </p>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            fontSize: "0.875rem",
+                            padding: "0.75rem 0",
+                            borderTop: "1px solid rgba(255, 255, 255, 0.06)",
+                            marginBottom: "0.75rem"
+                          }}
+                        >
+                          <span style={{ color: "#9CA3AF" }}>Bütçe:</span>
+                          <span style={{ fontWeight: 700, color: "#10B981" }}>
+                            ₺{(brief.budgetCents / 100).toLocaleString("tr-TR")}
+                          </span>
+                        </div>
+                      </div>
+
+                      {brief.status === "submitted" && (
+                        <div style={{ marginTop: "1rem", paddingTop: "0.75rem", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                          <div style={{ fontSize: "0.8rem", color: "#FBBF24", marginBottom: "0.5rem" }}>
+                            İçerik teslim edildi. Onay bekliyor:
+                          </div>
+                          <button
+                            data-testid={`approve-btn-${brief.id}`}
+                            onClick={() => handleApprove(brief)}
+                            style={{
+                              width: "100%",
+                              padding: "0.5rem",
+                              borderRadius: "0.5rem",
+                              backgroundColor: "#10B981",
+                              color: "#FFFFFF",
+                              border: "none",
+                              fontWeight: 600,
+                              cursor: "pointer"
+                            }}
+                          >
+                            İçeriği Onayla & Ödemeyi Tamamla
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SEKME 2: AI KANCA & STORY STÜDYOSU (SPEC 0003) */}
+        {activeTab === "story-studio" && (
+          <section data-testid="story-studio-section">
+            <div
+              style={{
+                backgroundColor: "rgba(17, 24, 39, 0.75)",
+                borderRadius: "1.25rem",
+                padding: "2rem",
+                border: "1px solid rgba(255, 255, 255, 0.08)",
+                marginBottom: "2rem"
+              }}
+            >
+              <h2 style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "0.5rem" }}>
+                Viral Dikey Kanca & Hikaye Oluşturucu
+              </h2>
+              <p style={{ color: "#9CA3AF", fontSize: "0.95rem", marginBottom: "1.5rem" }}>
+                Hedef sektörünüzü ve kanca türünüzü seçin; yapay zeka 15-60 saniyelik 9:16 sahne çekim planını hazırlasın.
+              </p>
+
+              <form onSubmit={handleGenerateStory}>
+                {/* Niş Seçici */}
+                <div style={{ marginBottom: "1.25rem" }}>
+                  <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, color: "#D1D5DB", marginBottom: "0.5rem" }}>
+                    Sektör / Niş:
+                  </label>
+                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                    {(["saas", "ecommerce", "fitness", "realestate", "general"] as const).map((n) => (
                       <button
-                        data-testid={`approve-btn-${brief.id}`}
-                        onClick={() => handleApprove(brief)}
+                        type="button"
+                        key={n}
+                        onClick={() => setStoryNiche(n)}
                         style={{
-                          padding: "0.4rem 0.85rem",
+                          padding: "0.5rem 1rem",
                           borderRadius: "0.5rem",
-                          backgroundColor: "#10B981",
-                          color: "#FFFFFF",
-                          fontSize: "0.8rem",
-                          fontWeight: 700,
-                          border: "none",
+                          border: "1px solid",
+                          borderColor: storyNiche === n ? "#6366F1" : "rgba(255, 255, 255, 0.1)",
+                          backgroundColor: storyNiche === n ? "rgba(99, 102, 241, 0.25)" : "rgba(31, 41, 55, 0.5)",
+                          color: storyNiche === n ? "#FFFFFF" : "#9CA3AF",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          textTransform: "capitalize"
+                        }}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Kanca Türü Seçici */}
+                <div style={{ marginBottom: "1.25rem" }}>
+                  <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, color: "#D1D5DB", marginBottom: "0.5rem" }}>
+                    Kanca (Hook) Tonu:
+                  </label>
+                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                    {(["pain_point", "curiosity", "statistic", "controversial", "story"] as const).map((h) => (
+                      <button
+                        type="button"
+                        key={h}
+                        onClick={() => setStoryHookType(h)}
+                        style={{
+                          padding: "0.5rem 1rem",
+                          borderRadius: "0.5rem",
+                          border: "1px solid",
+                          borderColor: storyHookType === h ? "#EC4899" : "rgba(255, 255, 255, 0.1)",
+                          backgroundColor: storyHookType === h ? "rgba(236, 72, 153, 0.25)" : "rgba(31, 41, 55, 0.5)",
+                          color: storyHookType === h ? "#FFFFFF" : "#9CA3AF",
+                          fontWeight: 600,
                           cursor: "pointer"
                         }}
                       >
-                        ✓ Teslimatı Onayla
+                        {h.replace("_", " ")}
                       </button>
-                    )}
-
-                    {brief.status === "published" && (
-                      <span style={{ fontSize: "0.8rem", color: "#818CF8", fontWeight: 600 }}>
-                        Başvuruya Açık
-                      </span>
-                    )}
-
-                    {brief.status === "approved" && (
-                      <span style={{ fontSize: "0.8rem", color: "#34D399", fontWeight: 600 }}>
-                        ✓ Onaylandı
-                      </span>
-                    )}
+                    ))}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
 
-        {/* Modal: Yeni Brief Oluştur */}
-        {showCreateModal && (
-          <div
-            data-testid="create-brief-modal"
-            style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.75)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "1rem",
-              zIndex: 100
-            }}
-          >
-            <div
-              style={{
-                backgroundColor: "#111827",
-                border: "1px solid rgba(255, 255, 255, 0.12)",
-                borderRadius: "1rem",
-                padding: "2rem",
-                width: "100%",
-                maxWidth: "500px"
-              }}
-            >
-              <h2 style={{ fontSize: "1.35rem", fontWeight: 800, margin: "0 0 1.25rem 0", color: "#F9FAFB" }}>
-                Yeni Kampanya Briefi Tanımla
-              </h2>
-
-              {formError && (
-                <div
-                  data-testid="form-error"
-                  style={{
-                    backgroundColor: "rgba(239, 68, 68, 0.15)",
-                    border: "1px solid rgba(239, 68, 68, 0.3)",
-                    color: "#FCA5A5",
-                    padding: "0.5rem 0.75rem",
-                    borderRadius: "0.5rem",
-                    fontSize: "0.85rem",
-                    marginBottom: "1rem"
-                  }}
-                >
-                  {formError}
-                </div>
-              )}
-
-              <form onSubmit={handleCreateBrief}>
-                <div style={{ marginBottom: "1rem" }}>
-                  <label style={{ display: "block", fontSize: "0.85rem", color: "#9CA3AF", marginBottom: "0.35rem" }}>
-                    Brief Başlığı
+                {/* İsteğe Bağlı Odak Konusu */}
+                <div style={{ marginBottom: "1.5rem" }}>
+                  <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, color: "#D1D5DB", marginBottom: "0.5rem" }}>
+                    Odak Konusu (İsteğe Bağlı, max 300 karakter):
                   </label>
                   <input
-                    data-testid="input-title"
-                    required
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Örn: E-ticaret Ürün Tanıtım Reels"
+                    type="text"
+                    maxLength={300}
+                    value={storyTopic}
+                    onChange={(e) => setStoryTopic(e.target.value)}
+                    placeholder="Örn. Yeni yapay zeka video editörü lansmanı"
                     style={{
                       width: "100%",
-                      padding: "0.5rem 0.75rem",
+                      padding: "0.75rem 1rem",
                       borderRadius: "0.5rem",
-                      backgroundColor: "rgba(255, 255, 255, 0.05)",
-                      border: "1px solid rgba(255, 255, 255, 0.1)",
+                      backgroundColor: "rgba(15, 23, 42, 0.6)",
+                      border: "1px solid rgba(255, 255, 255, 0.12)",
                       color: "#FFFFFF",
-                      fontSize: "0.9rem"
+                      fontSize: "0.95rem"
                     }}
                   />
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
-                  <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "#9CA3AF", marginBottom: "0.35rem" }}>
-                      Kategori
-                    </label>
-                    <select
-                      data-testid="select-category"
-                      value={newCategory}
-                      onChange={(e) => setNewCategory(e.target.value as Brief["category"])}
-                      style={{
-                        width: "100%",
-                        padding: "0.5rem",
-                        borderRadius: "0.5rem",
-                        backgroundColor: "#1F2937",
-                        border: "1px solid rgba(255, 255, 255, 0.1)",
-                        color: "#FFFFFF",
-                        fontSize: "0.9rem"
-                      }}
-                    >
-                      <option value="fashion">Fashion</option>
-                      <option value="tech">Tech</option>
-                      <option value="fitness">Fitness</option>
-                      <option value="saas">SaaS</option>
-                      <option value="beauty">Beauty</option>
-                    </select>
+                {storyError && (
+                  <div
+                    data-testid="story-error-card"
+                    style={{
+                      padding: "0.75rem 1rem",
+                      borderRadius: "0.5rem",
+                      backgroundColor: "rgba(239, 68, 68, 0.15)",
+                      color: "#F87171",
+                      marginBottom: "1rem",
+                      border: "1px solid rgba(239, 68, 68, 0.3)",
+                      fontSize: "0.875rem"
+                    }}
+                  >
+                    ⚠️ {storyError}
                   </div>
+                )}
 
-                  <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "#9CA3AF", marginBottom: "0.35rem" }}>
-                      Bütçe (₺)
-                    </label>
-                    <input
-                      data-testid="input-budget"
-                      type="number"
-                      required
-                      value={newBudget}
-                      onChange={(e) => setNewBudget(e.target.value)}
+                <button
+                  type="submit"
+                  disabled={storyState === "loading"}
+                  style={{
+                    padding: "0.75rem 1.75rem",
+                    borderRadius: "0.5rem",
+                    backgroundColor: storyState === "loading" ? "#4B5563" : "#6366F1",
+                    color: "#FFFFFF",
+                    border: "none",
+                    fontWeight: 700,
+                    fontSize: "1rem",
+                    cursor: storyState === "loading" ? "not-allowed" : "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.5rem"
+                  }}
+                >
+                  {storyState === "loading" ? "AI Kurgu Hazırlanıyor..." : "⚡ AI Hikaye & Kanca Üret"}
+                </button>
+              </form>
+            </div>
+
+            {/* Durumlar: Empty, Loading, Success */}
+            {storyState === "empty" && (
+              <div
+                data-testid="story-empty-state"
+                style={{
+                  textAlign: "center",
+                  padding: "3rem",
+                  backgroundColor: "rgba(17, 24, 39, 0.4)",
+                  borderRadius: "1rem",
+                  border: "1px dashed rgba(255, 255, 255, 0.1)"
+                }}
+              >
+                <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>💡</div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 600, color: "#E5E7EB" }}>
+                  Henüz bir senaryo üretilmedi
+                </h3>
+                <p style={{ color: "#9CA3AF", fontSize: "0.9rem" }}>
+                  Yukarıdaki seçenekleri belirleyip butona basarak viral video planınızı anında alın.
+                </p>
+              </div>
+            )}
+
+            {storyState === "loading" && (
+              <div
+                data-testid="story-loading-skeleton"
+                style={{
+                  padding: "2rem",
+                  backgroundColor: "rgba(17, 24, 39, 0.6)",
+                  borderRadius: "1rem",
+                  border: "1px solid rgba(255, 255, 255, 0.08)"
+                }}
+              >
+                <div
+                  style={{
+                    height: "24px",
+                    width: "60%",
+                    backgroundColor: "rgba(255, 255, 255, 0.1)",
+                    borderRadius: "4px",
+                    marginBottom: "1.5rem"
+                  }}
+                />
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem" }}>
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
                       style={{
-                        width: "100%",
-                        padding: "0.5rem 0.75rem",
-                        borderRadius: "0.5rem",
+                        height: "120px",
                         backgroundColor: "rgba(255, 255, 255, 0.05)",
-                        border: "1px solid rgba(255, 255, 255, 0.1)",
-                        color: "#FFFFFF",
-                        fontSize: "0.9rem"
+                        borderRadius: "8px"
                       }}
                     />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {storyState === "success" && generatedStory && (
+              <div
+                data-testid="generated-story-card"
+                style={{
+                  backgroundColor: "rgba(17, 24, 39, 0.8)",
+                  borderRadius: "1.25rem",
+                  padding: "2rem",
+                  border: "1px solid rgba(99, 102, 241, 0.3)"
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
+                  <div>
+                    <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                      <span style={{ padding: "0.2rem 0.6rem", borderRadius: "9999px", backgroundColor: "rgba(99, 102, 241, 0.2)", color: "#A5B4FC", fontSize: "0.75rem", fontWeight: 700 }}>
+                        {generatedStory.niche.toUpperCase()}
+                      </span>
+                      <span style={{ padding: "0.2rem 0.6rem", borderRadius: "9999px", backgroundColor: "rgba(236, 72, 153, 0.2)", color: "#F472B6", fontSize: "0.75rem", fontWeight: 700 }}>
+                        {generatedStory.hookType.replace("_", " ")}
+                      </span>
+                      <span style={{ padding: "0.2rem 0.6rem", borderRadius: "9999px", backgroundColor: "rgba(16, 185, 129, 0.2)", color: "#34D399", fontSize: "0.75rem", fontWeight: 700 }}>
+                        ⏱ {generatedStory.estimatedDurationSeconds}s
+                      </span>
+                    </div>
+                    <h3 style={{ fontSize: "1.35rem", fontWeight: 800, color: "#FFFFFF", margin: 0 }}>
+                      "{generatedStory.hookText}"
+                    </h3>
                   </div>
-                </div>
 
-                <div style={{ marginBottom: "1.5rem" }}>
-                  <label style={{ display: "block", fontSize: "0.85rem", color: "#9CA3AF", marginBottom: "0.35rem" }}>
-                    Kreatif Açıklama
-                  </label>
-                  <textarea
-                    data-testid="input-description"
-                    required
-                    rows={3}
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    placeholder="İçerik üreticisinden beklenen kurgu ve detaylar..."
-                    style={{
-                      width: "100%",
-                      padding: "0.5rem 0.75rem",
-                      borderRadius: "0.5rem",
-                      backgroundColor: "rgba(255, 255, 255, 0.05)",
-                      border: "1px solid rgba(255, 255, 255, 0.1)",
-                      color: "#FFFFFF",
-                      fontSize: "0.9rem"
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
                   <button
-                    type="button"
-                    onClick={() => setShowCreateModal(false)}
+                    onClick={handleCopyScript}
                     style={{
                       padding: "0.5rem 1rem",
                       borderRadius: "0.5rem",
-                      backgroundColor: "transparent",
-                      color: "#9CA3AF",
-                      border: "1px solid rgba(255, 255, 255, 0.1)",
-                      fontSize: "0.875rem",
-                      cursor: "pointer"
-                    }}
-                  >
-                    Vazgeç
-                  </button>
-                  <button
-                    data-testid="submit-brief-btn"
-                    type="submit"
-                    style={{
-                      padding: "0.5rem 1.25rem",
-                      borderRadius: "0.5rem",
-                      backgroundColor: "#6366F1",
+                      backgroundColor: copyFeedback ? "#10B981" : "rgba(255, 255, 255, 0.1)",
                       color: "#FFFFFF",
-                      fontSize: "0.875rem",
-                      fontWeight: 600,
                       border: "none",
+                      fontWeight: 600,
+                      fontSize: "0.85rem",
                       cursor: "pointer"
                     }}
                   >
-                    Yayınla
+                    {copyFeedback ? "✓ Kopyalandı!" : "📋 Senaryoyu Kopyala"}
                   </button>
                 </div>
-              </form>
-            </div>
-          </div>
+
+                {/* Sahne Kartları */}
+                <h4 style={{ fontSize: "1rem", fontWeight: 700, color: "#D1D5DB", marginBottom: "0.75rem" }}>
+                  9:16 Video Çekim & Kurgu Planı:
+                </h4>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
+                  {generatedStory.scenes.map((s) => (
+                    <div
+                      key={s.sceneNumber}
+                      style={{
+                        backgroundColor: "rgba(31, 41, 55, 0.5)",
+                        padding: "1rem",
+                        borderRadius: "0.75rem",
+                        border: "1px solid rgba(255, 255, 255, 0.05)"
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", color: "#818CF8", fontWeight: 700, marginBottom: "0.35rem" }}>
+                        <span>SAHNE {s.sceneNumber}</span>
+                        <span>{s.durationSeconds} saniye</span>
+                      </div>
+                      <p style={{ fontSize: "0.85rem", color: "#F3F4F6", lineHeight: 1.4, marginBottom: "0.5rem" }}>
+                        "{s.spokenText}"
+                      </p>
+                      <div style={{ fontSize: "0.75rem", color: "#9CA3AF", backgroundColor: "rgba(0,0,0,0.25)", padding: "0.4rem", borderRadius: "4px" }}>
+                        🎬 <strong>Görsel / B-roll:</strong> {s.visualCue}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div
+                  style={{
+                    padding: "0.75rem 1rem",
+                    backgroundColor: "rgba(99, 102, 241, 0.1)",
+                    borderRadius: "0.5rem",
+                    border: "1px solid rgba(99, 102, 241, 0.25)",
+                    fontSize: "0.875rem",
+                    color: "#A5B4FC"
+                  }}
+                >
+                  📢 <strong>CTA (Eyleme Çağrı):</strong> {generatedStory.callToAction}
+                </div>
+              </div>
+            )}
+          </section>
         )}
       </div>
 
+      {/* Modal - Yeni Brief Oluşturma */}
+      {showCreateModal && (
+        <div
+          data-testid="create-brief-modal"
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.75)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+            zIndex: 50
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#111827",
+              border: "1px solid rgba(255, 255, 255, 0.1)",
+              borderRadius: "1rem",
+              padding: "2rem",
+              width: "100%",
+              maxWidth: "500px"
+            }}
+          >
+            <h2 style={{ fontSize: "1.25rem", fontWeight: 700, margin: "0 0 1rem 0" }}>Yeni Kampanya Briefi</h2>
+            {formError && (
+              <div style={{ padding: "0.5rem", backgroundColor: "rgba(239, 68, 68, 0.2)", color: "#F87171", borderRadius: "0.5rem", marginBottom: "1rem", fontSize: "0.875rem" }}>
+                {formError}
+              </div>
+            )}
+            <form onSubmit={handleCreateBrief}>
+              <div style={{ marginBottom: "1rem" }}>
+                <label style={{ display: "block", fontSize: "0.875rem", marginBottom: "0.25rem", color: "#9CA3AF" }}>Başlık</label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", backgroundColor: "#1F2937", border: "1px solid #374151", color: "#FFF" }}
+                />
+              </div>
+              <div style={{ marginBottom: "1rem" }}>
+                <label style={{ display: "block", fontSize: "0.875rem", marginBottom: "0.25rem", color: "#9CA3AF" }}>Bütçe (TL)</label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={newBudget}
+                  onChange={(e) => setNewBudget(e.target.value)}
+                  style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", backgroundColor: "#1F2937", border: "1px solid #374151", color: "#FFF" }}
+                />
+              </div>
+              <div style={{ marginBottom: "1.5rem" }}>
+                <label style={{ display: "block", fontSize: "0.875rem", marginBottom: "0.25rem", color: "#9CA3AF" }}>Açıklama</label>
+                <textarea
+                  required
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  rows={3}
+                  style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", backgroundColor: "#1F2937", border: "1px solid #374151", color: "#FFF" }}
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  style={{ padding: "0.5rem 1rem", borderRadius: "0.375rem", backgroundColor: "transparent", border: "1px solid #4B5563", color: "#9CA3AF", cursor: "pointer" }}
+                >
+                  İptal
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: "0.5rem 1rem", borderRadius: "0.375rem", backgroundColor: "#6366F1", border: "none", color: "#FFF", fontWeight: 600, cursor: "pointer" }}
+                >
+                  Yayınla
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Alt Bilgi */}
       <footer
         style={{
-          textAlign: "center",
+          marginTop: "3rem",
+          paddingTop: "1.5rem",
           borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-          paddingTop: "2rem",
+          textAlign: "center",
           color: "#6B7280",
           fontSize: "0.875rem"
         }}
       >
-        OWASP Top 10 ve Karpathy Mühendislik İlkeleri ile ANEW çerçevesinde geliştirilmektedir.
+        BDM Media Platformu — Creator x Brand İş Birliği & AI Story Motoru
       </footer>
     </main>
   );
