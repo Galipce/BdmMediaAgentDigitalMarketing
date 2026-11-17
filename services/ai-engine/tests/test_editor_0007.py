@@ -119,6 +119,47 @@ def test_cb1_quoted_action_word_not_counted_as_action():
     assert data["interpretedOp"]["params"]["text"] == "Hemen kes ve izle"
 
 
+def test_f2_second_inflections():
+    """F-2: FIRST_N_RE ve SINGLE_SEC_RE saniye\\w* eklerini tanır."""
+    # 1. "ilk 3 saniyede 'X' altyazısı göster" -> caption 0–3000 ms
+    r1 = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "ilk 3 saniyede 'X' altyazısı göster"},
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["status"] == "interpreted"
+    assert d1["interpretedOp"]["type"] == "caption"
+    assert d1["interpretedOp"]["startTimeMs"] == 0
+    assert d1["interpretedOp"]["endTimeMs"] == 3000
+    assert d1["interpretedOp"]["params"]["text"] == "X"
+
+    # 2. "ilk 5 saniyenin hızını 2x yap" -> speed 0–5000 ms, 2.0
+    r2 = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "ilk 5 saniyenin hızını 2x yap"},
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["status"] == "interpreted"
+    assert d2["interpretedOp"]["type"] == "speed"
+    assert d2["interpretedOp"]["startTimeMs"] == 0
+    assert d2["interpretedOp"]["endTimeMs"] == 5000
+    assert d2["interpretedOp"]["params"]["speedFactor"] == 2.0
+
+    # 3. "ilk 3 saniyesini kes" -> trim 0–3000 ms
+    r3 = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "ilk 3 saniyesini kes"},
+    )
+    assert r3.status_code == 200
+    d3 = r3.json()
+    assert d3["status"] == "interpreted"
+    assert d3["interpretedOp"]["type"] == "trim"
+    assert d3["interpretedOp"]["startTimeMs"] == 0
+    assert d3["interpretedOp"]["endTimeMs"] == 3000
+
+
 # ==============================================================================
 # CB-2: Çakışan eylemler, eylemsiz komut ve sebep kodları
 # ==============================================================================

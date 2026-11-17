@@ -390,7 +390,7 @@ DECIMAL_RANGE_RE = re.compile(
     re.IGNORECASE,
 )
 FIRST_N_RE = re.compile(
-    r"\b(?:ilk|first)\s+(?<![\d,.])(\d+)(?![,.]\d)\s+saniye(?:yi|deki|ye)?\b",
+    r"\b(?:ilk|first)\s+(?<![\d,.])(\d+)(?![,.]\d)\s+saniye\w*\b",
     re.IGNORECASE,
 )
 RANGE_SEC_RE = re.compile(
@@ -406,7 +406,7 @@ RANGE_ILE_RE = re.compile(
     re.IGNORECASE,
 )
 SINGLE_SEC_RE = re.compile(
-    r"(?<![\d,.])(\d+)(?![,.]\d)\s*\.?\s*saniye(?:ye|de|yi)?\b",
+    r"(?<![\d,.])(\d+)(?![,.]\d)\s*\.?\s*saniye\w*\b",
     re.IGNORECASE,
 )
 
