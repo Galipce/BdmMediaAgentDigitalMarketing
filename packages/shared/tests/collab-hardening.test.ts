@@ -37,7 +37,7 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
     DELIVERABLE_NOT_ALLOWED: "yalnızca 'submitted' durumuna geçişte verilebilir",
     DELIVERABLE_LOCKED: "temizlenmeden yeniden teslim yapılamaz",
     NO_ASSIGNEE: "Atanmış içerik üreticisi bulunmayan",
-    DELIVERABLE_INVALID_URL: /[Tt]eslimat/
+    DELIVERABLE_INVALID_URL: "zorunludur"
   };
 
   function assertTransitioned(input: Brief, fn: () => Brief, expected: Partial<Brief>): Brief {
@@ -1040,7 +1040,8 @@ describe("Shared Collab Hardening — Brief Transition Rules (Spec 0006)", () =>
             { deliverableUrl: 123 as any }
           ),
         "DELIVERABLE_INVALID_URL",
-        assignedBrief
+        assignedBrief,
+        "zorunludur"
       );
 
       // assigned'a geçişte non-string deliverableUrl -> DELIVERABLE_NOT_ALLOWED
