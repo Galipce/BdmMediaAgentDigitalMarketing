@@ -380,27 +380,33 @@ ACTION_TRIM_WORDS = {
 }
 
 DECIMAL_RANGE_RE = re.compile(
-    r"(?:\b\d+[,.]\d+\s*(?:ile|-)\s*\d+(?:[,.]\d+)?|\b\d+\s*(?:ile|-)\s*\d+[,.]\d+)(?:\s*(?:arası|arasını))?\b",
+    r"(?:"
+    r"\b(?:ilk|first)\s+\d+[,.]\d+\s*saniye\w*"
+    r"|(?:\d+[,.]\d+\s*\.?\s*saniyeden\s+\d+(?:[,.]\d+)?\s*\.?\s*saniyeye|\d+\s*\.?\s*saniyeden\s+\d+[,.]\d+\s*\.?\s*saniyeye)"
+    r"|(?:\d+[,.]\d+\s*'?\s*(?:den|dan|ten|tan)\s+\d+(?:[,.]\d+)?\s*'?\s*(?:ye|ya|e|a)|\d+\s*'?\s*(?:den|dan|ten|tan)\s+\d+[,.]\d+\s*'?\s*(?:ye|ya|e|a))"
+    r"|(?:\d+[,.]\d+\s*(?:ile|-)\s*\d+(?:[,.]\d+)?|\d+\s*(?:ile|-)\s*\d+[,.]\d+)(?:\s*(?:saniye\s+)?(?:arası|arasını))?"
+    r"|(?<![\d,.])\d+[,.]\d+\s*\.?\s*saniye\w*"
+    r")",
     re.IGNORECASE,
 )
 FIRST_N_RE = re.compile(
-    r"\b(?:ilk|first)\s+(\d+)\s+saniye(?:yi|deki|ye)?\b",
+    r"\b(?:ilk|first)\s+(?<![\d,.])(\d+)(?![,.]\d)\s+saniye(?:yi|deki|ye)?\b",
     re.IGNORECASE,
 )
 RANGE_SEC_RE = re.compile(
-    r"\b(\d+)\s*\.?\s*saniyeden\s+(\d+)\s*\.?\s*saniyeye(?:\s+kadar)?\b",
+    r"(?<![\d,.])(\d+)(?![,.]\d)\s*\.?\s*saniyeden\s+(?<![\d,.])(\d+)(?![,.]\d)\s*\.?\s*saniyeye(?:\s+kadar)?\b",
     re.IGNORECASE,
 )
 RANGE_SUFFIX_RE = re.compile(
-    r"\b(\d+)\s*'?\s*(?:den|dan|ten|tan)\s+(\d+)\s*'?\s*(?:ye|ya|e|a)(?:\s+kadar)?\b",
+    r"(?<![\d,.])(\d+)(?![,.]\d)\s*'?\s*(?:den|dan|ten|tan)\s+(?<![\d,.])(\d+)(?![,.]\d)\s*'?\s*(?:ye|ya|e|a)(?:\s+kadar)?\b",
     re.IGNORECASE,
 )
 RANGE_ILE_RE = re.compile(
-    r"\b(\d+)\s*(?:ile|-)\s*(\d+)(?:\s*(?:saniye\s+)?(?:arası|arasını))?\b",
+    r"(?<![\d,.])(\d+)(?![,.]\d)\s*(?:ile|-)\s*(?<![\d,.])(\d+)(?![,.]\d)(?:\s*(?:saniye\s+)?(?:arası|arasını))?\b",
     re.IGNORECASE,
 )
 SINGLE_SEC_RE = re.compile(
-    r"\b(\d+)\s*\.?\s*saniye(?:ye|de|yi)?\b",
+    r"(?<![\d,.])(\d+)(?![,.]\d)\s*\.?\s*saniye(?:ye|de|yi)?\b",
     re.IGNORECASE,
 )
 

@@ -195,16 +195,22 @@ def test_cb3_range_phrases_parametric(phrase: str, action_suffix: str, expected_
 
 def test_cb3_decimal_range_rejected():
     """CB-3: Ondalıklı aralıklar yanlış okunmaz, DECIMAL_RANGE ile reddedilir."""
-    for transcript in ["1,5 ile 3 arası kırp", "1.5-3 arasını kes"]:
+    for transcript in [
+        "1,5 ile 3 arası kırp",
+        "1.5-3 arasını kes",
+        "1,5'ten 7'ye kadar kes",
+        "1,5. saniyeden 7. saniyeye kadar kes",
+        "ilk 1,5 saniyeye 'X' altyazısı ekle",
+    ]:
         response = client.post(
             "/api/v1/editor/voice-command",
             json={"rawTranscript": transcript},
         )
-        assert response.status_code == 200
+        assert response.status_code == 200, f"Failed on: {transcript}"
         data = response.json()
-        assert data["status"] == "failed"
+        assert data["status"] == "failed", f"Failed on: {transcript}"
         assert data["interpretedOp"] is None
-        assert data["failureCode"] == "DECIMAL_RANGE"
+        assert data["failureCode"] == "DECIMAL_RANGE", f"Expected DECIMAL_RANGE on: {transcript}, got {data.get('failureCode')}"
         assert isinstance(data["failureReason"], str)
         assert len(data["failureReason"]) > 0
 
