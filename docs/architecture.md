@@ -12,7 +12,7 @@ olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikme
 
 | Module | Single responsibility | Owns |
 |---|---|---|
-| `apps/mobile` | İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
+| `apps/mobile` | (Ertelendi — kendi spec'iyle döner) İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
 | `apps/web` | Marka/Ajans paneli: kampanya yönetimi, creator briefleri, video revizyonları ve onay süreçleri. | Web UI oturumu, kampanya arayüz durumu. |
 | `services/ai-engine` | Ses/STT (Whisper), LLM ajan mantığı (Claude/Gemini), video kurgu motoru (FFmpeg) ve niş şablon render. | Video render işleri, transkriptler, şablon kütüphanesi, AI istemleri. |
 | `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator mesajlaşması ve iş birliği sözleşmeleri. | Kullanıcılar, markalar, projeler, bildirimler, veritabanı kayıtları. |
