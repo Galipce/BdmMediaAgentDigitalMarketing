@@ -1,6 +1,6 @@
 # Spec 0002 — Creator x Brand İş Birliği & Kampanya Brief Yönetimi
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0002-plan.md`
 - Self-critique: done
@@ -49,13 +49,13 @@ BDM Media platformunda Marka (Brand) ile İçerik Üreticileri (Creator) arasın
 - **Boyut Sınırı:** 7 bağımsız test edilebilir kabul kriteri.
 
 ## Acceptance criteria
-- [ ] **AC-1:** `packages/shared` içerisinde `BriefSchema`, `CampaignSchema` ve `BriefStatusSchema` Zod modelleri tanımlanır; tam alan ve tip doğrulaması birim testleri ile kanıtlanır.
-- [ ] **AC-2:** Brief doğrulama kuralları: Negatif bütçe, geçmiş son teslim tarihi ve boş başlıklar şema düzeyinde reddedilir, geçerli veriler onaylanır.
-- [ ] **AC-3:** Brief durum makinesi kuralları: Geçersiz durum atlamaları (örn. `draft` -> `completed` veya `submitted` olmadan `approved`) açıkça engellenir ve testle kanıtlanır.
-- [ ] **AC-4:** Rol bazlı yetkilendirme doğrulayıcısı: `creator` rolünün brief oluşturması veya `brand` harici bir rolün brief onaylaması engellenir.
-- [ ] **AC-5:** `apps/web` Marka Brief Paneli: `ui-ux-pro-max` standartlarında brief listesi, boş durum, yükleme skeletonu ve durum kartlarını render eder; `tsc --noEmit` hatasız geçer.
-- [ ] **AC-6:** `apps/mobile` Creator Brief Görünümü: Açık brief listesini ve durum rozetlerini Expo React Native bileşenleriyle listeler; `tsc --noEmit` hatasız geçer.
-- [ ] **AC-7:** `./scripts/check` tüm 8 adımda (Python + TypeScript + Lint + Test + Güvenlik) yeşil tamamlanır; `./scripts/residue` sıfır artık süreç kanıtlar.
+- [x] **AC-1:** `packages/shared` içerisinde `BriefSchema`, `CampaignSchema` ve `BriefStatusSchema` Zod modelleri tanımlanır; tam alan ve tip doğrulaması birim testleri ile kanıtlanır.
+- [x] **AC-2:** Brief doğrulama kuralları: Negatif bütçe, geçmiş son teslim tarihi ve boş başlıklar şema düzeyinde reddedilir, geçerli veriler onaylanır.
+- [x] **AC-3:** Brief durum makinesi kuralları: Geçersiz durum atlamaları (örn. `draft` -> `completed` veya `submitted` olmadan `approved`) açıkça engellenir ve testle kanıtlanır.
+- [x] **AC-4:** Rol bazlı yetkilendirme doğrulayıcısı: `creator` rolünün brief oluşturması veya `brand` harici bir rolün brief onaylaması engellenir.
+- [x] **AC-5:** `apps/web` Marka Brief Paneli: `ui-ux-pro-max` standartlarında brief listesi, boş durum, yükleme skeletonu ve durum kartlarını render eder; `tsc --noEmit` hatasız geçer.
+- [x] **AC-6:** `apps/mobile` Creator Brief Görünümü: Açık brief listesini ve durum rozetlerini Expo React Native bileşenleriyle listeler; `tsc --noEmit` hatasız geçer.
+- [x] **AC-7:** `./scripts/check` tüm 8 adımda (Python + TypeScript + Lint + Test + Güvenlik) yeşil tamamlanır; `./scripts/residue` sıfır artık süreç kanıtlar.
 
 ## Self-critique
 - **Soru 1 (Çoklu Başvuru):** Bir briefe birden fazla creator başvurduğunda süreç nasıl işler?
@@ -66,17 +66,17 @@ BDM Media platformunda Marka (Brand) ile İçerik Üreticileri (Creator) arasın
   *Öneri:* Antigravity Artifacts ve Generative UI ile zengin interaktif brief yönetim paneli ve durum akışı bileşeni oluşturulacaktır.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 1 |
+| Review findings: real / noise / deferred | 5 / 0 / 0 |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
