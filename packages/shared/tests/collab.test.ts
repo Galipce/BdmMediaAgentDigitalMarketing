@@ -76,6 +76,9 @@ describe("Shared Collab — Schemas, Validation & State Machine", () => {
     assert.equal(canTransitionBriefStatus("published", "completed"), false);
     assert.equal(canTransitionBriefStatus("completed", "draft"), false);
     assert.equal(canTransitionBriefStatus("cancelled", "published"), false);
+
+    // Teslimat sonrası iptal yasağı (Finding 2)
+    assert.equal(canTransitionBriefStatus("submitted", "cancelled"), false);
   });
 
   test("AC-4: Role authorization blocks unauthorized operations (OWASP)", () => {
@@ -95,6 +98,16 @@ describe("Shared Collab — Schemas, Validation & State Machine", () => {
       userId: "brand-123"
     });
     assert.equal(published.status, "published");
+
+    // Atama için assignedCreatorId zorunludur (Finding 4)
+    assert.throws(
+      () =>
+        transitionBrief(published, "assigned", {
+          role: "brand",
+          userId: "brand-123"
+        }),
+      /assignedCreatorId/
+    );
 
     // Brand, brief'i creator'a atayabilir
     const assigned = transitionBrief(
@@ -152,5 +165,68 @@ describe("Shared Collab — Schemas, Validation & State Machine", () => {
       userId: "brand-123"
     });
     assert.equal(approved.status, "approved");
+  });
+
+  test("AC-4 (IDOR Koruması & Sınır Güvenliği - OWASP API1:2023)", () => {
+    const published = transitionBrief(validBrief, "published", {
+      role: "brand",
+      userId: "brand-123"
+    });
+
+    // Başka bir marka (brand-999) briefi iptal edemez veya atayamaz (IDOR)
+    assert.throws(
+      () =>
+        transitionBrief(published, "cancelled", {
+          role: "brand",
+          userId: "brand-999"
+        }),
+      /IDOR/
+    );
+
+    // İptal yetkisi yalnızca brief sahibi markaya aittir (Finding 3)
+    assert.throws(
+      () =>
+        transitionBrief(published, "cancelled", {
+          role: "creator",
+          userId: "creator-001"
+        }),
+      /brand/
+    );
+
+    // Atanan üretici dışında başka bir üretici teslimat yapamaz (IDOR)
+    const assigned = transitionBrief(
+      published,
+      "assigned",
+      { role: "brand", userId: "brand-123" },
+      { assignedCreatorId: "creator-001" }
+    );
+
+    assert.throws(
+      () =>
+        transitionBrief(
+          assigned,
+          "submitted",
+          { role: "creator", userId: "creator-hacker" },
+          { deliverableUrl: "https://bad.com/hack.mp4" }
+        ),
+      /IDOR/
+    );
+
+    // Teslimat yapıldıktan sonra iptal edilemez (Finding 2)
+    const submitted = transitionBrief(
+      assigned,
+      "submitted",
+      { role: "creator", userId: "creator-001" },
+      { deliverableUrl: "https://storage.bdmmedia.com/videos/valid.mp4" }
+    );
+
+    assert.throws(
+      () =>
+        transitionBrief(submitted, "cancelled", {
+          role: "brand",
+          userId: "brand-123"
+        }),
+      /Geçersiz durum geçişi/
+    );
   });
 });

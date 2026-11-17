@@ -61,7 +61,7 @@ const ALLOWED_TRANSITIONS: Record<BriefStatus, BriefStatus[]> = {
   draft: ["published", "cancelled"],
   published: ["assigned", "cancelled"],
   assigned: ["submitted", "cancelled"],
-  submitted: ["approved", "assigned", "cancelled"],
+  submitted: ["approved", "assigned"],
   approved: ["completed"],
   completed: [],
   cancelled: []
@@ -74,7 +74,7 @@ export function canTransitionBriefStatus(from: BriefStatus, to: BriefStatus): bo
 }
 
 /**
- * İş Kuralları ve Rol Yetkilendirme Motoru
+ * İş Kuralları ve Rol Yetkilendirme Motoru (OWASP IDOR & Authz Korumalı)
  */
 export function transitionBrief(
   brief: Brief,
@@ -87,16 +87,39 @@ export function transitionBrief(
     throw new Error(`Geçersiz durum geçişi: '${brief.status}' -> '${nextStatus}'`);
   }
 
-  // 2. Rol bazlı yetkilendirme (OWASP Authz)
-  if (nextStatus === "published" || nextStatus === "assigned" || nextStatus === "approved" || nextStatus === "completed") {
-    if (actor.role !== "brand" && actor.role !== "admin") {
+  const isAdmin = actor.role === "admin";
+
+  // 2. Marka işlemleri yetkilendirme ve IDOR denetimi (published, assigned, approved, completed, cancelled)
+  if (
+    nextStatus === "published" ||
+    nextStatus === "assigned" ||
+    nextStatus === "approved" ||
+    nextStatus === "completed" ||
+    nextStatus === "cancelled"
+  ) {
+    if (actor.role !== "brand" && !isAdmin) {
       throw new Error(`Yetkisiz işlem: '${nextStatus}' durumu için 'brand' rolü zorunludur`);
+    }
+    if (!isAdmin && actor.userId !== brief.brandId) {
+      throw new Error("Yetkisiz işlem: Bu brief başka bir markaya aittir (IDOR koruması)");
     }
   }
 
+  // 3. Atama zorunluluğu doğrulaması
+  if (nextStatus === "assigned") {
+    const targetCreatorId = payload?.assignedCreatorId ?? brief.assignedCreatorId;
+    if (!targetCreatorId) {
+      throw new Error("Atama işlemi için geçerli bir assignedCreatorId zorunludur");
+    }
+  }
+
+  // 4. Creator teslimat işlemi yetkilendirme ve IDOR denetimi (submitted)
   if (nextStatus === "submitted") {
-    if (actor.role !== "creator" && actor.role !== "admin") {
+    if (actor.role !== "creator" && !isAdmin) {
       throw new Error("Yetkisiz işlem: İçerik teslimatı yalnızca 'creator' tarafından yapılabilir");
+    }
+    if (!isAdmin && brief.assignedCreatorId && actor.userId !== brief.assignedCreatorId) {
+      throw new Error("Yetkisiz işlem: Bu briefe yalnızca atanan içerik üreticisi teslimat yapabilir (IDOR koruması)");
     }
     if (!payload?.deliverableUrl) {
       throw new Error("İçerik teslimatı için geçerli bir teslimat URL'si zorunludur");
