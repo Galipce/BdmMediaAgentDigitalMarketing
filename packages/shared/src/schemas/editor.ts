@@ -28,12 +28,25 @@ export type TimelineOp = z.infer<typeof TimelineOpSchema>;
 export const VoiceCommandStatusEnum = z.enum(["pending", "interpreted", "failed"]);
 export type VoiceCommandStatus = z.infer<typeof VoiceCommandStatusEnum>;
 
+export const VoiceCommandFailureCodeEnum = z.enum([
+  "NO_ACTION",
+  "MULTIPLE_ACTIONS",
+  "INVALID_RANGE",
+  "DECIMAL_RANGE",
+  "SPEED_OUT_OF_RANGE",
+  "SPEED_AMBIGUOUS",
+  "MISSING_RANGE"
+]);
+export type VoiceCommandFailureCode = z.infer<typeof VoiceCommandFailureCodeEnum>;
+
 export const VoiceCommandSchema = z.object({
   id: z.string().min(1),
   rawTranscript: z.string().min(2).max(500),
   interpretedOp: TimelineOpSchema.optional(),
   confidenceScore: z.number().min(0).max(1),
-  status: VoiceCommandStatusEnum
+  status: VoiceCommandStatusEnum,
+  failureCode: VoiceCommandFailureCodeEnum.nullable().optional(),
+  failureReason: z.string().nullable().optional()
 });
 export type VoiceCommand = z.infer<typeof VoiceCommandSchema>;
 
@@ -72,12 +85,14 @@ export const VideoExportJobSchema = z.object({
 export type VideoExportJob = z.infer<typeof VideoExportJobSchema>;
 
 /**
- * BR-2: Yerel Geri Alma / Yineleme (Undo / Redo) Motoru
+ * BR-2: Yerel Geri Alma / Yineleme (Undo / Redo) Motoru (Spec 0007 / CB-6)
  */
 export function applyTimelineOp(state: TimelineState, op: TimelineOp): TimelineState {
+  const nextOps = [...state.operations, op];
   return {
     ...state,
-    operations: [...state.operations, op],
+    operations: nextOps,
+    undoStack: nextOps,
     redoStack: [] // Yeni işlem eklendiğinde redo geçmişi sıfırlanır
   };
 }
@@ -87,10 +102,11 @@ export function undoTimelineOp(state: TimelineState): TimelineState {
     return state;
   }
   const lastOp = state.operations[state.operations.length - 1];
+  const nextOps = state.operations.slice(0, -1);
   return {
     ...state,
-    operations: state.operations.slice(0, -1),
-    undoStack: [...state.undoStack, lastOp],
+    operations: nextOps,
+    undoStack: nextOps,
     redoStack: [...state.redoStack, lastOp]
   };
 }
@@ -100,9 +116,11 @@ export function redoTimelineOp(state: TimelineState): TimelineState {
     return state;
   }
   const opToRestore = state.redoStack[state.redoStack.length - 1];
+  const nextOps = [...state.operations, opToRestore];
   return {
     ...state,
-    operations: [...state.operations, opToRestore],
+    operations: nextOps,
+    undoStack: nextOps,
     redoStack: state.redoStack.slice(0, -1)
   };
 }
