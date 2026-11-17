@@ -66,10 +66,8 @@ async function main() {
 
     let earlyExitError = null;
     globalChild.on('exit', (code, signal) => {
-      if (code !== 0 && code !== null) {
-        earlyExitError = new Error(`Next.js process exited unexpectedly with code ${code}`);
-      } else if (signal) {
-        earlyExitError = new Error(`Next.js process was killed with signal ${signal}`);
+      if (code !== null || signal) {
+        earlyExitError = new Error(`Next.js process exited unexpectedly with code ${code ?? signal}`);
       }
     });
 
