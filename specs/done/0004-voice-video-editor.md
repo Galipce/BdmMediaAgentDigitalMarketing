@@ -1,6 +1,6 @@
 # Spec 0004 — Ses Kontrollü AI Video Editörü (Voice AI Video Editor)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0004-plan.md`
 - Self-critique: done
@@ -45,13 +45,13 @@ BDM Media platformundaki içerik üreticileri için CapCut benzeri 9:16 dikey vi
 - **Boyut Sınırı:** 7 bağımsız test edilebilir kabul kriteri.
 
 ## Acceptance criteria
-- [ ] **AC-1:** `packages/shared` içerisinde `TimelineOpSchema`, `VoiceCommandSchema`, `TimelineStateSchema` ve `VideoExportJobSchema` Zod modelleri tanımlanır; tam alan ve tip doğrulaması birim testleri ile kanıtlanır.
-- [ ] **AC-2:** İstemci yerel geri alma motoru (BR-2): `applyTimelineOp`, `undoTimelineOp`, `redoTimelineOp` saf fonksiyonları durum güncellemelerini tutarlı şekilde yürütür ve birim testleriyle kanıtlanır.
-- [ ] **AC-3:** İş kuralları (BR-3 & BR-4): Video export zaman aşımı (max 10 dakika / 600.000 ms) ve süreli presigned URL sınırı (max 1 saat / 3600 sn) şema ve validatör düzeyinde doğrulanır.
-- [ ] **AC-4:** `services/ai-engine` mikroservisinde FastAPI `/api/v1/editor/voice-command` endpointi tanımlanır; doğal dil kurgu talimatlarını atomik `TimelineOp` nesnelerine dönüştürdüğü pytest süiti ile kanıtlanır.
-- [ ] **AC-5:** `apps/web` Ses Kontrollü Editör Stüdyosu: `ui-ux-pro-max` tasarım tokenları ile 9:16 dikey oynatıcı, zaman çizelgesi izleri, Undo/Redo aksiyonları ve boş/yükleme durumlarını render eder; `tsc --noEmit` hatasız geçer.
-- [ ] **AC-6:** `apps/mobile` Creator Hızlı Sesli Kurgu Ekranı: Sesli komut kartı, son işlem geri alma butonu ve zaman çizelgesi rozetlerini listeler; `tsc --noEmit` hatasız geçer.
-- [ ] **AC-7:** `./scripts/check` tüm 8 adımda yeşil tamamlanır; `./scripts/residue` sıfır artık süreç kanıtlar.
+- [x] **AC-1:** `packages/shared` içerisinde `TimelineOpSchema`, `VoiceCommandSchema`, `TimelineStateSchema` ve `VideoExportJobSchema` Zod modelleri tanımlanır; tam alan ve tip doğrulaması birim testleri ile kanıtlanır.
+- [x] **AC-2:** İstemci yerel geri alma motoru (BR-2): `applyTimelineOp`, `undoTimelineOp`, `redoTimelineOp` saf fonksiyonları durum güncellemelerini tutarlı şekilde yürütür ve birim testleriyle kanıtlanır.
+- [x] **AC-3:** İş kuralları (BR-3 & BR-4): Video export zaman aşımı (max 10 dakika / 600.000 ms) ve süreli presigned URL sınırı (max 1 saat / 3600 sn) şema ve validatör düzeyinde doğrulanır.
+- [x] **AC-4:** `services/ai-engine` mikroservisinde FastAPI `/api/v1/editor/voice-command` endpointi tanımlanır; doğal dil kurgu talimatlarını atomik `TimelineOp` nesnelerine dönüştürdüğü pytest süiti ile kanıtlanır.
+- [x] **AC-5:** `apps/web` Ses Kontrollü Editör Stüdyosu: `ui-ux-pro-max` tasarım tokenları ile 9:16 dikey oynatıcı, zaman çizelgesi izleri, Undo/Redo aksiyonları ve boş/yükleme durumlarını render eder; `tsc --noEmit` hatasız geçer.
+- [x] **AC-6:** `apps/mobile` Creator Hızlı Sesli Kurgu Ekranı: Sesli komut kartı, son işlem geri alma butonu ve zaman çizelgesi rozetlerini listeler; `tsc --noEmit` hatasız geçer.
+- [x] **AC-7:** `./scripts/check` tüm 8 adımda yeşil tamamlanır; `./scripts/residue` sıfır artık süreç kanıtlar.
 
 ## Self-critique
 - **Soru 1 (Zaman Formatı ve Hassasiyet):** Kurgu zaman aralıkları saniye mi yoksa milisaniye cinsinden mi tutulmalı?
@@ -62,17 +62,17 @@ BDM Media platformundaki içerik üreticileri için CapCut benzeri 9:16 dikey vi
   *Öneri:* Düşük güven skorunda (`confidenceScore < 0.5`) hata dönülmeli ve durum `failed` olarak işaretlenip kullanıcıya öneri sunulmalıdır.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 0 |
+| Review findings: real / noise / deferred | 0 / 0 / 0 |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
