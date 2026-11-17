@@ -12,11 +12,17 @@ import {
   type Niche,
   type HookType,
   validateGenerateStoryInput,
-  sanitizePromptTopic
+  sanitizePromptTopic,
+  type TimelineOp,
+  type TimelineState,
+  applyTimelineOp,
+  undoTimelineOp,
+  redoTimelineOp,
+  type VideoExportJob
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
-type ActiveTab = "briefs" | "story-studio";
+type ActiveTab = "briefs" | "story-studio" | "video-editor";
 
 const INITIAL_BRIEFS: Brief[] = [
   {
@@ -67,6 +73,31 @@ const INITIAL_BRIEFS: Brief[] = [
   }
 ];
 
+const INITIAL_TIMELINE: TimelineState = {
+  trackId: "track-main-01",
+  totalDurationMs: 30000,
+  operations: [
+    {
+      id: "op-init-1",
+      type: "trim",
+      startTimeMs: 0,
+      endTimeMs: 2500,
+      params: { action: "silence_removal" },
+      appliedAt: new Date().toISOString()
+    },
+    {
+      id: "op-init-2",
+      type: "caption",
+      startTimeMs: 2500,
+      endTimeMs: 7000,
+      params: { text: "Yapay Zeka ile 3 Saniyede Kurgu" },
+      appliedAt: new Date().toISOString()
+    }
+  ],
+  undoStack: [],
+  redoStack: []
+};
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("briefs");
   const [fetchState, setFetchState] = useState<FetchState>("loading");
@@ -91,6 +122,13 @@ export default function HomePage() {
   const [generatedStory, setGeneratedStory] = useState<DailyStory | null>(null);
   const [storyError, setStoryError] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
+
+  // Voice AI Video Editor Durumları (Spec 0004)
+  const [timeline, setTimeline] = useState<TimelineState>(INITIAL_TIMELINE);
+  const [voiceInput, setVoiceInput] = useState("");
+  const [editorState, setEditorState] = useState<"ready" | "processing" | "rendering" | "error">("ready");
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [renderJob, setRenderJob] = useState<VideoExportJob | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -175,7 +213,6 @@ export default function HomePage() {
 
     setStoryState("loading");
 
-    // Simüle edilmiş AI Motoru Yanıtı
     setTimeout(() => {
       const cleanTopic = sanitizePromptTopic(storyTopic);
       const topicTag = cleanTopic ? ` [${cleanTopic}]` : "";
@@ -249,6 +286,93 @@ CTA: ${generatedStory.callToAction}`;
     setTimeout(() => setCopyFeedback(false), 2000);
   };
 
+  // Video Editör Sesli Komut & İşlem Yönetimi (Spec 0004)
+  const handleExecuteVoiceCommand = (cmdText: string) => {
+    if (!cmdText.trim()) return;
+    setEditorError(null);
+    setEditorState("processing");
+
+    setTimeout(() => {
+      const lower = cmdText.toLowerCase();
+      let newOp: TimelineOp | null = null;
+      const opId = `op-${Date.now().toString(36)}`;
+      const now = new Date().toISOString();
+
+      if (lower.includes("ilk 3") || lower.includes("sessizliği") || lower.includes("kes") || lower.includes("kırp")) {
+        newOp = {
+          id: opId,
+          type: "trim",
+          startTimeMs: 0,
+          endTimeMs: 3000,
+          params: { action: "silence_removal" },
+          appliedAt: now
+        };
+      } else if (lower.includes("altyazı") || lower.includes("caption")) {
+        newOp = {
+          id: opId,
+          type: "caption",
+          startTimeMs: 3000,
+          endTimeMs: 8000,
+          params: { text: "Viral Kanca: Bu Fırsatı Kaçırma!" },
+          appliedAt: now
+        };
+      } else if (lower.includes("b-roll") || lower.includes("broll")) {
+        newOp = {
+          id: opId,
+          type: "b_roll",
+          startTimeMs: 5000,
+          endTimeMs: 12000,
+          params: { assetKey: "broll-saas-dashboard" },
+          appliedAt: now
+        };
+      } else if (lower.includes("hız") || lower.includes("speed")) {
+        newOp = {
+          id: opId,
+          type: "speed",
+          startTimeMs: 0,
+          endTimeMs: 15000,
+          params: { speedFactor: 1.25 },
+          appliedAt: now
+        };
+      }
+
+      if (newOp) {
+        setTimeline((prev) => applyTimelineOp(prev, newOp!));
+        setVoiceInput("");
+        setEditorState("ready");
+      } else {
+        setEditorError("Ses komutu anlaşılamadı. Lütfen 'İlk 3 saniyeyi kes' veya 'Altyazı ekle' gibi net bir kurgu komutu verin.");
+        setEditorState("error");
+      }
+    }, 600);
+  };
+
+  const handleUndo = () => {
+    setTimeline((prev) => undoTimelineOp(prev));
+  };
+
+  const handleRedo = () => {
+    setTimeline((prev) => redoTimelineOp(prev));
+  };
+
+  const handleExport = () => {
+    setEditorState("rendering");
+    setTimeout(() => {
+      const job: VideoExportJob = {
+        jobId: `job-${Date.now().toString(36)}`,
+        timelineTrackId: timeline.trackId,
+        status: "completed",
+        timeoutMs: 600000, // 10 dakika (BR-3)
+        outputMediaKey: `export-uuid7-${Date.now()}`,
+        presignedUrl: "https://storage.bdmmedia.com/exports/final-9-16.mp4",
+        expiresInSeconds: 3600, // 1 saat (BR-4)
+        createdAt: new Date().toISOString()
+      };
+      setRenderJob(job);
+      setEditorState("ready");
+    }, 1200);
+  };
+
   const filteredBriefs = briefs.filter((b) => {
     if (activeFilter === "all") return true;
     return b.status === activeFilter;
@@ -270,6 +394,24 @@ CTA: ${generatedStory.callToAction}`;
         return { label: "İptal", bg: "rgba(239, 68, 68, 0.15)", text: "#F87171", border: "#EF4444" };
       default:
         return { label: status, bg: "rgba(255,255,255,0.1)", text: "#FFF", border: "#555" };
+    }
+  };
+
+  const getOpBadge = (type: TimelineOp["type"]) => {
+    switch (type) {
+      case "trim":
+      case "cut":
+        return { label: "✂️ Kırpma", bg: "rgba(245, 158, 11, 0.2)", text: "#FBBF24", border: "#F59E0B" };
+      case "caption":
+        return { label: "💬 Altyazı", bg: "rgba(6, 182, 212, 0.2)", text: "#22D3EE", border: "#06B6D4" };
+      case "b_roll":
+        return { label: "🎬 B-Roll", bg: "rgba(16, 185, 129, 0.2)", text: "#34D399", border: "#10B981" };
+      case "speed":
+        return { label: "⚡ Hız", bg: "rgba(236, 72, 153, 0.2)", text: "#F472B6", border: "#EC4899" };
+      case "filter":
+        return { label: "🎨 Filtre", bg: "rgba(139, 92, 246, 0.2)", text: "#C084FC", border: "#8B5CF6" };
+      default:
+        return { label: type, bg: "rgba(255,255,255,0.1)", text: "#FFF", border: "#555" };
     }
   };
 
@@ -335,7 +477,7 @@ CTA: ${generatedStory.callToAction}`;
                 border: "1px solid rgba(16, 185, 129, 0.3)"
               }}
             >
-              <span style={{ color: "#10B981" }}>●</span> Sistem Hazır · BDM Media v0.3.0
+              <span style={{ color: "#10B981" }}>●</span> Sistem Hazır · BDM Media v0.4.0
             </div>
           )}
 
@@ -347,7 +489,7 @@ CTA: ${generatedStory.callToAction}`;
               margin: "0 0 0.75rem 0"
             }}
           >
-            BDM Media — Dijital Pazarlama & AI İçerik Platformu
+            BDM Media — AI Pazarlama & Kurgu Stüdyosu
           </h1>
           <p
             style={{
@@ -358,7 +500,7 @@ CTA: ${generatedStory.callToAction}`;
               lineHeight: 1.6
             }}
           >
-            Marka-Creator iş birlikleri, viral dikey hikaye kancaları ve ses kontrollü kurgu motoru.
+            Marka-Creator iş birlikleri, viral dikey hikaye kancaları ve ses kontrollü AI video editörü.
           </p>
 
           {/* Modül Sekme Seçici */}
@@ -405,13 +547,28 @@ CTA: ${generatedStory.callToAction}`;
             >
               ⚡ AI Kanca & Story Stüdyosu
             </button>
+            <button
+              onClick={() => setActiveTab("video-editor")}
+              style={{
+                padding: "0.5rem 1.25rem",
+                borderRadius: "0.75rem",
+                border: "none",
+                fontWeight: 600,
+                fontSize: "0.95rem",
+                cursor: "pointer",
+                transition: "all 0.2s",
+                backgroundColor: activeTab === "video-editor" ? "#8B5CF6" : "transparent",
+                color: activeTab === "video-editor" ? "#FFFFFF" : "#9CA3AF"
+              }}
+            >
+              🎬 Ses Kontrollü Video Editörü
+            </button>
           </div>
         </header>
 
         {/* SEKME 1: BRIEFS PANELI */}
         {activeTab === "briefs" && (
           <section>
-            {/* Üst Eylemler & Filtreler */}
             <div
               style={{
                 display: "flex",
@@ -464,7 +621,6 @@ CTA: ${generatedStory.callToAction}`;
               </button>
             </div>
 
-            {/* Brief Listesi */}
             {filteredBriefs.length === 0 ? (
               <div
                 data-testid="briefs-empty-state"
@@ -617,7 +773,6 @@ CTA: ${generatedStory.callToAction}`;
               </p>
 
               <form onSubmit={handleGenerateStory}>
-                {/* Niş Seçici */}
                 <div style={{ marginBottom: "1.25rem" }}>
                   <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, color: "#D1D5DB", marginBottom: "0.5rem" }}>
                     Sektör / Niş:
@@ -646,7 +801,6 @@ CTA: ${generatedStory.callToAction}`;
                   </div>
                 </div>
 
-                {/* Kanca Türü Seçici */}
                 <div style={{ marginBottom: "1.25rem" }}>
                   <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, color: "#D1D5DB", marginBottom: "0.5rem" }}>
                     Kanca (Hook) Tonu:
@@ -674,7 +828,6 @@ CTA: ${generatedStory.callToAction}`;
                   </div>
                 </div>
 
-                {/* İsteğe Bağlı Odak Konusu */}
                 <div style={{ marginBottom: "1.5rem" }}>
                   <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, color: "#D1D5DB", marginBottom: "0.5rem" }}>
                     Odak Konusu (İsteğe Bağlı, max 300 karakter):
@@ -725,10 +878,7 @@ CTA: ${generatedStory.callToAction}`;
                     border: "none",
                     fontWeight: 700,
                     fontSize: "1rem",
-                    cursor: storyState === "loading" ? "not-allowed" : "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.5rem"
+                    cursor: storyState === "loading" ? "not-allowed" : "pointer"
                   }}
                 >
                   {storyState === "loading" ? "AI Kurgu Hazırlanıyor..." : "⚡ AI Hikaye & Kanca Üret"}
@@ -736,7 +886,6 @@ CTA: ${generatedStory.callToAction}`;
               </form>
             </div>
 
-            {/* Durumlar: Empty, Loading, Success */}
             {storyState === "empty" && (
               <div
                 data-testid="story-empty-state"
@@ -768,25 +917,10 @@ CTA: ${generatedStory.callToAction}`;
                   border: "1px solid rgba(255, 255, 255, 0.08)"
                 }}
               >
-                <div
-                  style={{
-                    height: "24px",
-                    width: "60%",
-                    backgroundColor: "rgba(255, 255, 255, 0.1)",
-                    borderRadius: "4px",
-                    marginBottom: "1.5rem"
-                  }}
-                />
+                <div style={{ height: "24px", width: "60%", backgroundColor: "rgba(255, 255, 255, 0.1)", borderRadius: "4px", marginBottom: "1.5rem" }} />
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem" }}>
                   {[1, 2, 3, 4].map((i) => (
-                    <div
-                      key={i}
-                      style={{
-                        height: "120px",
-                        backgroundColor: "rgba(255, 255, 255, 0.05)",
-                        borderRadius: "8px"
-                      }}
-                    />
+                    <div key={i} style={{ height: "120px", backgroundColor: "rgba(255, 255, 255, 0.05)", borderRadius: "8px" }} />
                   ))}
                 </div>
               </div>
@@ -837,7 +971,6 @@ CTA: ${generatedStory.callToAction}`;
                   </button>
                 </div>
 
-                {/* Sahne Kartları */}
                 <h4 style={{ fontSize: "1rem", fontWeight: 700, color: "#D1D5DB", marginBottom: "0.75rem" }}>
                   9:16 Video Çekim & Kurgu Planı:
                 </h4>
@@ -880,6 +1013,389 @@ CTA: ${generatedStory.callToAction}`;
                 </div>
               </div>
             )}
+          </section>
+        )}
+
+        {/* SEKME 3: SES KONTROLLÜ AI VİDEO EDİTÖRÜ (SPEC 0004) */}
+        {activeTab === "video-editor" && (
+          <section data-testid="video-editor-section">
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(300px, 360px) 1fr",
+                gap: "2rem",
+                marginBottom: "2rem"
+              }}
+            >
+              {/* Sol: 9:16 Dikey Önizleme Oynatıcısı */}
+              <div
+                style={{
+                  backgroundColor: "#030712",
+                  borderRadius: "1.25rem",
+                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                  padding: "1.25rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  minHeight: "520px",
+                  position: "relative",
+                  overflow: "hidden"
+                }}
+              >
+                <div style={{ width: "100%", display: "flex", justifyContent: "space-between", fontSize: "0.8rem", color: "#9CA3AF" }}>
+                  <span>9:16 Reels / Shorts</span>
+                  <span style={{ color: "#34D399" }}>● 1080x1920</span>
+                </div>
+
+                {/* Önizleme Ortası / Mock Video Katmanı */}
+                <div
+                  style={{
+                    textAlign: "center",
+                    padding: "2rem 1rem",
+                    width: "100%"
+                  }}
+                >
+                  <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>🎬</div>
+                  <div style={{ fontSize: "1.1rem", fontWeight: 700, color: "#FFFFFF", marginBottom: "0.5rem" }}>
+                    Önizleme Akışı
+                  </div>
+                  <div style={{ fontSize: "0.85rem", color: "#9CA3AF" }}>
+                    Toplam Süre: {(timeline.totalDurationMs / 1000).toFixed(1)} sn
+                  </div>
+
+                  {/* Aktif Altyazı Bindirmesi */}
+                  {timeline.operations.some((o) => o.type === "caption") && (
+                    <div
+                      style={{
+                        marginTop: "1.5rem",
+                        padding: "0.5rem 1rem",
+                        backgroundColor: "rgba(6, 182, 212, 0.3)",
+                        border: "1px solid #06B6D4",
+                        borderRadius: "0.5rem",
+                        color: "#E0F2FE",
+                        fontSize: "0.9rem",
+                        fontWeight: 700
+                      }}
+                    >
+                      💬 "Viral Kanca: Bu Fırsatı Kaçırma!"
+                    </div>
+                  )}
+
+                  {/* B-roll Bindirmesi */}
+                  {timeline.operations.some((o) => o.type === "b_roll") && (
+                    <div
+                      style={{
+                        marginTop: "0.5rem",
+                        padding: "0.4rem 0.8rem",
+                        backgroundColor: "rgba(16, 185, 129, 0.2)",
+                        border: "1px solid #10B981",
+                        borderRadius: "0.5rem",
+                        color: "#D1FAE5",
+                        fontSize: "0.8rem",
+                        fontWeight: 600
+                      }}
+                    >
+                      🎥 B-Roll: SaaS Dashboard
+                    </div>
+                  )}
+                </div>
+
+                {/* Oynatıcı Kontrolleri */}
+                <div
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    paddingTop: "1rem",
+                    borderTop: "1px solid rgba(255, 255, 255, 0.1)"
+                  }}
+                >
+                  <span style={{ fontSize: "0.85rem", color: "#818CF8", fontWeight: 700 }}>
+                    ▶ 00:04.250 / 00:30.000
+                  </span>
+                  <span style={{ fontSize: "0.75rem", color: "#6B7280" }}>
+                    {timeline.operations.length} İşlem Aktif
+                  </span>
+                </div>
+              </div>
+
+              {/* Sağ: Sesli Komut & Stüdyo Kontrolü */}
+              <div
+                style={{
+                  backgroundColor: "rgba(17, 24, 39, 0.75)",
+                  borderRadius: "1.25rem",
+                  padding: "1.5rem",
+                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between"
+                }}
+              >
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+                    <h2 style={{ fontSize: "1.35rem", fontWeight: 800, margin: 0, color: "#FFFFFF" }}>
+                      🎙️ Sesli Kurgu Kontrol Merkezi
+                    </h2>
+                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <button
+                        onClick={handleUndo}
+                        disabled={timeline.operations.length === 0}
+                        style={{
+                          padding: "0.4rem 0.8rem",
+                          borderRadius: "0.5rem",
+                          backgroundColor: timeline.operations.length === 0 ? "rgba(255,255,255,0.05)" : "rgba(99, 102, 241, 0.2)",
+                          color: timeline.operations.length === 0 ? "#6B7280" : "#A5B4FC",
+                          border: "1px solid rgba(255, 255, 255, 0.1)",
+                          cursor: timeline.operations.length === 0 ? "not-allowed" : "pointer",
+                          fontWeight: 600,
+                          fontSize: "0.85rem"
+                        }}
+                      >
+                        ↩ Geri Al (Undo)
+                      </button>
+                      <button
+                        onClick={handleRedo}
+                        disabled={timeline.redoStack.length === 0}
+                        style={{
+                          padding: "0.4rem 0.8rem",
+                          borderRadius: "0.5rem",
+                          backgroundColor: timeline.redoStack.length === 0 ? "rgba(255,255,255,0.05)" : "rgba(99, 102, 241, 0.2)",
+                          color: timeline.redoStack.length === 0 ? "#6B7280" : "#A5B4FC",
+                          border: "1px solid rgba(255, 255, 255, 0.1)",
+                          cursor: timeline.redoStack.length === 0 ? "not-allowed" : "pointer",
+                          fontWeight: 600,
+                          fontSize: "0.85rem"
+                        }}
+                      >
+                        ↪ Yinele (Redo)
+                      </button>
+                    </div>
+                  </div>
+
+                  <p style={{ color: "#9CA3AF", fontSize: "0.9rem", marginBottom: "1.25rem" }}>
+                    Doğal dildeki sesli komutlarınızı yazın veya örnek komutlara tıklayarak zaman çizelgesine anında TimelineOp ekleyin.
+                  </p>
+
+                  {/* Hızlı Komut Butonları */}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.25rem" }}>
+                    {[
+                      "İlk 3 saniyedeki sessizliği at",
+                      "Altyazı ekle: 'Viral Fırsat'",
+                      "Arkaya SaaS b-roll videosu ekle",
+                      "Hızı 1.25x yap"
+                    ].map((cmd) => (
+                      <button
+                        key={cmd}
+                        onClick={() => handleExecuteVoiceCommand(cmd)}
+                        style={{
+                          padding: "0.4rem 0.8rem",
+                          borderRadius: "9999px",
+                          backgroundColor: "rgba(139, 92, 246, 0.15)",
+                          border: "1px solid rgba(139, 92, 246, 0.3)",
+                          color: "#C4B5FD",
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        🎤 {cmd}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Sesli Komut Giriş Alanı */}
+                  <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+                    <input
+                      type="text"
+                      value={voiceInput}
+                      onChange={(e) => setVoiceInput(e.target.value)}
+                      placeholder="Örn. 'İlk 3 saniyeyi kes' veya 'Altyazı ekle'..."
+                      style={{
+                        flex: 1,
+                        padding: "0.75rem 1rem",
+                        borderRadius: "0.5rem",
+                        backgroundColor: "rgba(15, 23, 42, 0.6)",
+                        border: "1px solid rgba(255, 255, 255, 0.12)",
+                        color: "#FFFFFF",
+                        fontSize: "0.95rem"
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          handleExecuteVoiceCommand(voiceInput);
+                        }
+                      }}
+                    />
+                    <button
+                      onClick={() => handleExecuteVoiceCommand(voiceInput)}
+                      disabled={editorState === "processing"}
+                      style={{
+                        padding: "0.75rem 1.25rem",
+                        borderRadius: "0.5rem",
+                        backgroundColor: "#8B5CF6",
+                        color: "#FFFFFF",
+                        border: "none",
+                        fontWeight: 700,
+                        cursor: editorState === "processing" ? "not-allowed" : "pointer"
+                      }}
+                    >
+                      {editorState === "processing" ? "İşleniyor..." : "Komutu İşle"}
+                    </button>
+                  </div>
+
+                  {editorError && (
+                    <div
+                      data-testid="editor-error-alert"
+                      style={{
+                        padding: "0.75rem 1rem",
+                        borderRadius: "0.5rem",
+                        backgroundColor: "rgba(239, 68, 68, 0.15)",
+                        color: "#F87171",
+                        marginBottom: "1rem",
+                        border: "1px solid rgba(239, 68, 68, 0.3)",
+                        fontSize: "0.875rem"
+                      }}
+                    >
+                      ⚠️ {editorError}
+                    </div>
+                  )}
+                </div>
+
+                {/* Alt Eylemler & Export */}
+                <div style={{ paddingTop: "1rem", borderTop: "1px solid rgba(255, 255, 255, 0.08)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ fontSize: "0.85rem", color: "#9CA3AF" }}>
+                    ⏱ Timeout: 10 dk (BR-3) · 🔒 Presigned: 1 saat (BR-4)
+                  </div>
+                  <button
+                    onClick={handleExport}
+                    disabled={editorState === "rendering"}
+                    style={{
+                      padding: "0.6rem 1.25rem",
+                      borderRadius: "0.5rem",
+                      backgroundColor: "#10B981",
+                      color: "#FFFFFF",
+                      border: "none",
+                      fontWeight: 700,
+                      cursor: editorState === "rendering" ? "not-allowed" : "pointer"
+                    }}
+                  >
+                    {editorState === "rendering" ? "Render Alınıyor..." : "🚀 Render & Export Al"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Alt Bölüm: Çok Kanallı Zaman Çizelgesi (Multi-track Timeline) */}
+            <div
+              style={{
+                backgroundColor: "rgba(17, 24, 39, 0.85)",
+                borderRadius: "1.25rem",
+                padding: "1.5rem",
+                border: "1px solid rgba(255, 255, 255, 0.08)"
+              }}
+            >
+              <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#E5E7EB", marginBottom: "1rem" }}>
+                Zaman Çizelgesi Kanalları (Timeline Tracks):
+              </h3>
+
+              {timeline.operations.length === 0 ? (
+                <div
+                  data-testid="timeline-empty-state"
+                  style={{
+                    padding: "2rem",
+                    textAlign: "center",
+                    backgroundColor: "rgba(0,0,0,0.2)",
+                    borderRadius: "0.75rem",
+                    border: "1px dashed rgba(255,255,255,0.1)",
+                    color: "#9CA3AF"
+                  }}
+                >
+                  Henüz bir kurgu işlemi uygulanmadı. Sesli komut vererek başlayın.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                  {timeline.operations.map((op, idx) => {
+                    const badge = getOpBadge(op.type);
+                    return (
+                      <div
+                        key={op.id}
+                        data-testid={`timeline-op-${op.id}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "0.75rem 1rem",
+                          backgroundColor: badge.bg,
+                          border: `1px solid ${badge.border}`,
+                          borderRadius: "0.75rem"
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+                          <span style={{ fontSize: "0.8rem", color: "#9CA3AF", fontWeight: 700 }}>
+                            #{idx + 1}
+                          </span>
+                          <span style={{ fontWeight: 700, color: badge.text, fontSize: "0.9rem" }}>
+                            {badge.label}
+                          </span>
+                          <span style={{ fontSize: "0.85rem", color: "#F3F4F6" }}>
+                            {op.params?.text
+                              ? `Metin: "${op.params.text}"`
+                              : op.params?.speedFactor
+                                ? `Hız: ${op.params.speedFactor}x`
+                                : op.params?.action || "İşlem"}
+                          </span>
+                        </div>
+
+                        <div style={{ fontSize: "0.8rem", color: "#9CA3AF" }}>
+                          {(op.startTimeMs / 1000).toFixed(1)}s ➔ {(op.endTimeMs / 1000).toFixed(1)}s (
+                          {((op.endTimeMs - op.startTimeMs) / 1000).toFixed(1)}s)
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {renderJob && (
+                <div
+                  data-testid="render-job-banner"
+                  style={{
+                    marginTop: "1.5rem",
+                    padding: "1rem",
+                    backgroundColor: "rgba(16, 185, 129, 0.15)",
+                    border: "1px solid #10B981",
+                    borderRadius: "0.75rem",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}
+                >
+                  <div>
+                    <span style={{ color: "#34D399", fontWeight: 700 }}>✓ Render Tamamlandı!</span>
+                    <span style={{ marginLeft: "0.5rem", fontSize: "0.85rem", color: "#9CA3AF" }}>
+                      Key: {renderJob.outputMediaKey} (1 saat geçerli)
+                    </span>
+                  </div>
+                  <a
+                    href={renderJob.presignedUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      padding: "0.4rem 0.8rem",
+                      borderRadius: "0.5rem",
+                      backgroundColor: "#10B981",
+                      color: "#FFFFFF",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      textDecoration: "none"
+                    }}
+                  >
+                    İndir (MP4)
+                  </a>
+                </div>
+              )}
+            </div>
           </section>
         )}
       </div>
@@ -982,7 +1498,7 @@ CTA: ${generatedStory.callToAction}`;
           fontSize: "0.875rem"
         }}
       >
-        BDM Media Platformu — Creator x Brand İş Birliği & AI Story Motoru
+        BDM Media Platformu — Creator x Brand İş Birliği, AI Story & Ses Kontrollü Video Editörü
       </footer>
     </main>
   );
