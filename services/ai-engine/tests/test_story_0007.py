@@ -74,6 +74,41 @@ def test_cb7_short_topic_not_truncated():
     assert "…" not in data["hookText"]
 
 
+def test_cb7_topic_boundary_128_129():
+    """CB-7: Sınıra tam sığan 128 karakterlik konu kısaltılmadan geçer; 129 karakterlik konu '…' ile biter."""
+    # 128 karakterlik konu: tam 200 karakterlik kancaya sığar, '…' içermez
+    topic_128 = "K" * 128
+    res_128 = client.post(
+        "/api/v1/story/generate",
+        json={
+            "niche": "saas",
+            "hookType": "pain_point",
+            "topic": topic_128,
+        },
+    )
+    assert res_128.status_code == 200
+    d_128 = res_128.json()
+    assert topic_128 in d_128["hookText"]
+    assert "…" not in d_128["hookText"]
+    assert utf16_len(d_128["hookText"]) == 200
+
+    # 129 karakterlik konu: sığmaz, kısaltılır ve '…' ile biter
+    topic_129 = "K" * 129
+    res_129 = client.post(
+        "/api/v1/story/generate",
+        json={
+            "niche": "saas",
+            "hookType": "pain_point",
+            "topic": topic_129,
+        },
+    )
+    assert res_129.status_code == 200
+    d_129 = res_129.json()
+    assert "…" in d_129["hookText"]
+    assert d_129["hookText"].endswith("…]")
+    assert utf16_len(d_129["hookText"]) <= 200
+
+
 # ==============================================================================
 # PB-3: 301 karakter reddi (422), injection koruması ve şablonların korunması
 # ==============================================================================
@@ -118,6 +153,19 @@ def test_pb3_existing_templates_preserved():
     assert r1.status_code == 200
     d1 = r1.json()
     assert "Günde en az 2 saatinizi alan manuel işleri hala elle mi yapıyorsunuz?" in d1["hookText"]
+    assert len(d1["scenes"]) == 4
+    assert d1["scenes"][0]["sceneNumber"] == 1
+    assert d1["scenes"][0]["spokenText"] == "Günde en az 2 saatinizi alan manuel işleri hala elle mi yapıyorsunuz?"
+    assert d1["scenes"][0]["visualCue"] == "Bilgisayar başında yorgun bir kullanıcı, hızlı klavye vuruşları (B-roll)"
+    assert d1["scenes"][1]["sceneNumber"] == 2
+    assert d1["scenes"][1]["spokenText"] == "Yapay zeka araçları artık iş akışınızı arka planda tamamen otomatikleştiriyor."
+    assert d1["scenes"][1]["visualCue"] == "SaaS otomasyon panosu arayüzü ve akıcı geçişler"
+    assert d1["scenes"][2]["sceneNumber"] == 3
+    assert d1["scenes"][2]["spokenText"] == "Tek satır kod yazmadan bu sistemi kurmanın 3 püf noktası var."
+    assert d1["scenes"][2]["visualCue"] == "Adım adım kurulum ekranı ve ekranda beliren vurgu okları"
+    assert d1["scenes"][3]["sceneNumber"] == 4
+    assert d1["scenes"][3]["spokenText"] == "Ücretsiz şablon için yoruma 'OTOMASYON' yazın!"
+    assert d1["scenes"][3]["visualCue"] == "Ekranda beliren CTA animasyonu ve profil bağlantısı"
 
     # 2. E-commerce - curiosity
     r2 = client.post(
@@ -127,6 +175,19 @@ def test_pb3_existing_templates_preserved():
     assert r2.status_code == 200
     d2 = r2.json()
     assert "E-ticarette bu gizli taktiği deneyenlerin sepet terk oranı %40 düşüyor!" in d2["hookText"]
+    assert len(d2["scenes"]) == 4
+    assert d2["scenes"][0]["sceneNumber"] == 1
+    assert d2["scenes"][0]["spokenText"] == "E-ticarette bu gizli taktiği deneyenlerin sepet terk oranı %40 düşüyor!"
+    assert d2["scenes"][0]["visualCue"] == "Şaşırmış bir mağaza sahibi, kargo kutuları önünde (B-roll)"
+    assert d2["scenes"][1]["sceneNumber"] == 2
+    assert d2["scenes"][1]["spokenText"] == "Müşterilerinizin ödeme sayfasında takıldığı asıl nedeni biliyor musunuz?"
+    assert d2["scenes"][1]["visualCue"] == "Mobil checkout ekranı ve terk edilen sepet analitiği grafiği"
+    assert d2["scenes"][2]["sceneNumber"] == 3
+    assert d2["scenes"][2]["spokenText"] == "Tek adımlı mikro teklif ekleyerek dönüşüm oranınızı hemen katlayın."
+    assert d2["scenes"][2]["visualCue"] == "Ürün paketleme demonstrasyonu ve hızlı sipariş tamamlama"
+    assert d2["scenes"][3]["sceneNumber"] == 4
+    assert d2["scenes"][3]["spokenText"] == "Daha fazla e-ticaret tüyosu için takip etmeyi unutmayın!"
+    assert d2["scenes"][3]["visualCue"] == "Mağaza logosu ve 'Takip Et' butonu animasyonu"
 
     # 3. Fitness - statistic
     r3 = client.post(
@@ -136,3 +197,16 @@ def test_pb3_existing_templates_preserved():
     assert r3.status_code == 200
     d3 = r3.json()
     assert "İnsanların %80'i spor salonunda ilk 3 haftada yanlış çalışma yüzünden pes ediyor." in d3["hookText"]
+    assert len(d3["scenes"]) == 4
+    assert d3["scenes"][0]["sceneNumber"] == 1
+    assert d3["scenes"][0]["spokenText"] == "İnsanların %80'i ilk 3 haftada yanlış çalışma yüzünden pes ediyor."
+    assert d3["scenes"][0]["visualCue"] == "Ağır dambıllara bakan kararsız sporcu (B-roll)"
+    assert d3["scenes"][1]["sceneNumber"] == 2
+    assert d3["scenes"][1]["spokenText"] == "Haftada 6 gün tükenene kadar çalışmak yerine haftalık hacmi optimize edin."
+    assert d3["scenes"][1]["visualCue"] == "Dambıl kaldırma formu ve doğru postür yakın çekimi"
+    assert d3["scenes"][2]["sceneNumber"] == 3
+    assert d3["scenes"][2]["spokenText"] == "Bu 3 bileşik hareketle haftada 3 günde maksimum kas hipertrofisi sağlayabilirsiniz."
+    assert d3["scenes"][2]["visualCue"] == "Squat ve deadlift form kontrolü yan açı kaydı"
+    assert d3["scenes"][3]["sceneNumber"] == 4
+    assert d3["scenes"][3]["spokenText"] == "Program şablonu biodaki linkte, kaydetmeyi unutma!"
+    assert d3["scenes"][3]["visualCue"] == "Telefonda antrenman takip uygulaması görünümü"

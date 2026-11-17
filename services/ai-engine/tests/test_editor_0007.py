@@ -194,6 +194,7 @@ def test_cb2_multiple_actions_conflict():
     assert data["failureCode"] == "MULTIPLE_ACTIONS"
     assert isinstance(data["failureReason"], str)
     assert len(data["failureReason"]) > 0
+    assert "Birden fazla eylem" in data["failureReason"]
 
 
 def test_cb2_no_action_fails_with_code():
@@ -209,6 +210,7 @@ def test_cb2_no_action_fails_with_code():
     assert data["failureCode"] == "NO_ACTION"
     assert isinstance(data["failureReason"], str)
     assert len(data["failureReason"]) > 0
+    assert "eylem sözcüğü" in data["failureReason"]
 
 
 # ==============================================================================
@@ -270,6 +272,7 @@ def test_cb3_decimal_range_rejected():
         assert data["failureCode"] == "DECIMAL_RANGE", f"Expected DECIMAL_RANGE on: {transcript}, got {data.get('failureCode')}"
         assert isinstance(data["failureReason"], str)
         assert len(data["failureReason"]) > 0
+        assert "Ondalıklı zaman aralıkları" in data["failureReason"]
 
 
 # ==============================================================================
@@ -298,6 +301,34 @@ def test_cb4_invalid_range_rejected(transcript: str):
     assert data["failureCode"] == "INVALID_RANGE"
     assert isinstance(data["failureReason"], str)
     assert len(data["failureReason"]) > 0
+    assert "Geçersiz zaman aralığı" in data["failureReason"]
+
+
+def test_f6_speed_ambiguous_and_missing_range():
+    """F-6: SPEED_AMBIGUOUS ve MISSING_RANGE durumları koda özgü mesajlarla test edilir."""
+    # 1. SPEED_AMBIGUOUS: birden fazla hız katsayısı
+    res_speed = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "hızı 2x ve 3 kat yap"},
+    )
+    assert res_speed.status_code == 200
+    d_speed = res_speed.json()
+    assert d_speed["status"] == "failed"
+    assert d_speed["interpretedOp"] is None
+    assert d_speed["failureCode"] == "SPEED_AMBIGUOUS"
+    assert "Birden fazla hız katsayısı" in d_speed["failureReason"]
+
+    # 2. MISSING_RANGE: kesme işleminde aralık yok
+    res_trim = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "videoyu kes"},
+    )
+    assert res_trim.status_code == 200
+    d_trim = res_trim.json()
+    assert d_trim["status"] == "failed"
+    assert d_trim["interpretedOp"] is None
+    assert d_trim["failureCode"] == "MISSING_RANGE"
+    assert "zaman aralığı belirtilmelidir" in d_trim["failureReason"]
 
 
 # ==============================================================================
