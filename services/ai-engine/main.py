@@ -418,11 +418,23 @@ def parse_voice_command(
     now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     op_id = f"op-{uuid.uuid4().hex[:8]}"
 
-    # 1. Decimal range check
-    t_lower = norm.replace("İ", "i").replace("I", "ı").lower()
+    # 1. Neutralize apostrophes attached to digits to safely find caption quotes (A-1)
+    norm_quote_safe = re.sub(r"(?<=\d)'(?=\w)", " ", norm)
+
+    # 2. Extract quote (caption text) and determine outside text
+    caption_text: str | None = None
+    quote_m = re.search(r"['\"](.*?)['\"]", norm_quote_safe)
+    if quote_m:
+        q_start, q_end = quote_m.span()
+        caption_text = norm[q_start + 1 : q_end - 1]
+        text_outside = norm[:q_start] + " " * (q_end - q_start) + norm[q_end:]
+    else:
+        text_outside = norm
+
+    # 3. Search time expressions & decimals ONLY outside quotes
+    t_lower = text_outside.replace("İ", "i").replace("I", "ı").lower()
     is_decimal_range = bool(DECIMAL_RANGE_RE.search(t_lower))
 
-    # 2. Extract time expression & its span
     start_ms: int | None = None
     end_ms: int | None = None
     single_sec: int | None = None
@@ -457,21 +469,11 @@ def parse_voice_command(
         single_sec = int(m_single.group(1))
         time_span = m_single.span()
 
-    # 3. Clean time expression so its apostrophes don't interfere with quotes
+    # 4. Clean text for actions and speed (mask time_span if present)
     if time_span:
-        clean_for_quotes = norm[:time_span[0]] + " " * (time_span[1] - time_span[0]) + norm[time_span[1]:]
+        clean_text = text_outside[:time_span[0]] + " " * (time_span[1] - time_span[0]) + text_outside[time_span[1]:]
     else:
-        clean_for_quotes = norm
-
-    # 4. Extract quote (caption text) and mask it
-    caption_text: str | None = None
-    quote_m = re.search(r"['\"](.*?)['\"]", clean_for_quotes)
-    if quote_m:
-        caption_text = quote_m.group(1)
-        q_start, q_end = quote_m.span()
-        clean_text = clean_for_quotes[:q_start] + " " * (q_end - q_start) + clean_for_quotes[q_end:]
-    else:
-        clean_text = clean_for_quotes
+        clean_text = text_outside
 
     # 5. Tokenize clean_text to find action words
     t_clean = clean_text.replace("İ", "i").replace("I", "ı").lower()

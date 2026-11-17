@@ -160,6 +160,22 @@ def test_f2_second_inflections():
     assert d3["interpretedOp"]["endTimeMs"] == 3000
 
 
+def test_f3_caption_quotes_decoupled_from_range():
+    """F-3 / A-1: Tırnak içindeki sayılar zaman aralığı sayılmaz, metin korunur."""
+    response = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "'3 ile 5 arası indirim' altyazısı ekle"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "interpreted"
+    assert data["interpretedOp"]["type"] == "caption"
+    assert data["interpretedOp"]["params"]["text"] == "3 ile 5 arası indirim"
+    # Aralık tırnak içinden okunmamalı (varsayılan 2000-6000 ms kalmalı, 3000-5000 DEĞİL)
+    assert data["interpretedOp"]["startTimeMs"] == 2000
+    assert data["interpretedOp"]["endTimeMs"] == 6000
+
+
 # ==============================================================================
 # CB-2: Çakışan eylemler, eylemsiz komut ve sebep kodları
 # ==============================================================================
