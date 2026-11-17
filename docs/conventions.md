@@ -47,6 +47,8 @@
 - **Ekran görüntüsü kanıtı:** her sekmeye tıklanır, geçiş animasyonları kapatılır (ya da aktif sekme vurgusu oturana kadar beklenir) ve içerik render olana kadar beklenir; aynı setteki (önce ya da sonra) üç sekmenin hash'leri birbirinden farklı olmalıdır; önce/sonra çiftinin aynı çıkması beklenen sonuçtur.
 - **Dosya modu (Windows):** `core.fileMode=false` olduğu için çalıştırılabilir betikler `git update-index --chmod=+x <yol>` ile işaretlenir; `git ls-files -s` 100755 göstermelidir.
 - **Plan düzenleme:** `## Build evidence` metni düz metinde de geçer; ekleme yalnızca o başlık satırının altına yapılır.
+- **Hassas alan ve alan yetkisi:** 'herkes için' geçerli alan kurallarının ret testleri admin aktörünü ve boş/boşluk değerleri de kapsar; istisnası olan alanların kabul testleri yeşillikle kanıtlanır.
+- **URL saklama:** URL `new URL` ile doğrulanıyorsa nesneye `parsed.href` saklanır, ham metin değil.
 
 ## Enforced by tooling
 - Python: `ruff` (linting ve formatting), `mypy` (statik tip kontrolü).
