@@ -309,114 +309,345 @@ class VoiceCommandResponse(BaseModel):
     interpretedOp: TimelineOpModel | None = None
     confidenceScore: float = Field(..., ge=0.0, le=1.0)
     status: str  # "interpreted" | "failed"
+    failureCode: str | None = None
+    failureReason: str | None = None
+
+
+ACTION_CAPTION_WORDS = {
+    "altyazı",
+    "altyazısı",
+    "altyazıyı",
+    "altyazılar",
+    "altyazıları",
+    "caption",
+    "captions",
+}
+ACTION_BROLL_WORDS = {"b-roll", "broll"}
+ACTION_SPEED_WORDS = {
+    "hız",
+    "hızı",
+    "hızını",
+    "hızlandır",
+    "hızlandırın",
+    "speed",
+}
+ACTION_TRIM_WORDS = {
+    "kes",
+    "kesin",
+    "kesiniz",
+    "kesip",
+    "kırp",
+    "kırpın",
+    "at",
+    "atın",
+    "cut",
+    "trim",
+}
+
+DECIMAL_RANGE_RE = re.compile(
+    r"(?:\b\d+[,.]\d+\s*(?:ile|-)\s*\d+(?:[,.]\d+)?|\b\d+\s*(?:ile|-)\s*\d+[,.]\d+)(?:\s*(?:arası|arasını))?\b",
+    re.IGNORECASE,
+)
+FIRST_N_RE = re.compile(
+    r"\b(?:ilk|first)\s+(\d+)\s+saniye(?:yi|deki|ye)?\b",
+    re.IGNORECASE,
+)
+RANGE_SEC_RE = re.compile(
+    r"\b(\d+)\s*\.?\s*saniyeden\s+(\d+)\s*\.?\s*saniyeye(?:\s+kadar)?\b",
+    re.IGNORECASE,
+)
+RANGE_SUFFIX_RE = re.compile(
+    r"\b(\d+)\s*'?\s*(?:den|dan|ten|tan)\s+(\d+)\s*'?\s*(?:ye|ya|e|a)(?:\s+kadar)?\b",
+    re.IGNORECASE,
+)
+RANGE_ILE_RE = re.compile(
+    r"\b(\d+)\s*(?:ile|-)\s*(\d+)(?:\s*(?:saniye\s+)?(?:arası|arasını))?\b",
+    re.IGNORECASE,
+)
+SINGLE_SEC_RE = re.compile(
+    r"\b(\d+)\s*\.?\s*saniye(?:ye|de|yi)?\b",
+    re.IGNORECASE,
+)
 
 
 def parse_voice_command(
     transcript: str,
-) -> tuple[TimelineOpModel | None, float, str]:
-    t = transcript.replace("İ", "i").replace("I", "ı").strip().lower()
+) -> tuple[TimelineOpModel | None, float, str, str | None, str | None]:
+    norm = transcript.replace("’", "'").replace("`", "'")
     now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     op_id = f"op-{uuid.uuid4().hex[:8]}"
 
-    # 1. Trim / Cut
-    # "ilk 3 saniyedeki sessizliği at", "ilk 3 saniyeyi kes"
-    trim_match = re.search(r"(?:ilk|first)\s+(\d+)\s+saniye", t)
-    if trim_match:
-        sec = int(trim_match.group(1))
+    # 1. Decimal range check
+    t_lower = norm.replace("İ", "i").replace("I", "ı").lower()
+    is_decimal_range = bool(DECIMAL_RANGE_RE.search(t_lower))
+
+    # 2. Extract time expression & its span
+    start_ms: int | None = None
+    end_ms: int | None = None
+    single_sec: int | None = None
+    is_first_n = False
+    time_span: tuple[int, int] | None = None
+
+    m_first = FIRST_N_RE.search(t_lower)
+    m_sec = RANGE_SEC_RE.search(t_lower)
+    m_suf = RANGE_SUFFIX_RE.search(t_lower)
+    m_ile = RANGE_ILE_RE.search(t_lower)
+    m_single = SINGLE_SEC_RE.search(t_lower)
+
+    if m_first:
+        sec = int(m_first.group(1))
+        start_ms = 0
+        end_ms = sec * 1000
+        is_first_n = True
+        time_span = m_first.span()
+    elif m_sec:
+        start_ms = int(m_sec.group(1)) * 1000
+        end_ms = int(m_sec.group(2)) * 1000
+        time_span = m_sec.span()
+    elif m_suf:
+        start_ms = int(m_suf.group(1)) * 1000
+        end_ms = int(m_suf.group(2)) * 1000
+        time_span = m_suf.span()
+    elif m_ile:
+        start_ms = int(m_ile.group(1)) * 1000
+        end_ms = int(m_ile.group(2)) * 1000
+        time_span = m_ile.span()
+    elif m_single:
+        single_sec = int(m_single.group(1))
+        time_span = m_single.span()
+
+    # 3. Clean time expression so its apostrophes don't interfere with quotes
+    if time_span:
+        clean_for_quotes = norm[:time_span[0]] + " " * (time_span[1] - time_span[0]) + norm[time_span[1]:]
+    else:
+        clean_for_quotes = norm
+
+    # 4. Extract quote (caption text) and mask it
+    caption_text: str | None = None
+    quote_m = re.search(r"['\"](.*?)['\"]", clean_for_quotes)
+    if quote_m:
+        caption_text = quote_m.group(1)
+        q_start, q_end = quote_m.span()
+        clean_text = clean_for_quotes[:q_start] + " " * (q_end - q_start) + clean_for_quotes[q_end:]
+    else:
+        clean_text = clean_for_quotes
+
+    # 5. Tokenize clean_text to find action words
+    t_clean = clean_text.replace("İ", "i").replace("I", "ı").lower()
+    t_clean = re.sub(r"\bb-roll\b", "__broll__", t_clean)
+    t_clean = re.sub(r"[^\w_]", " ", t_clean)
+    tokens = [t.replace("__broll__", "b-roll") for t in t_clean.split()]
+
+    actions_found: set[str] = set()
+    for tok in tokens:
+        if tok in ACTION_CAPTION_WORDS:
+            actions_found.add("caption")
+        if tok in ACTION_BROLL_WORDS:
+            actions_found.add("b_roll")
+        if tok in ACTION_SPEED_WORDS:
+            actions_found.add("speed")
+        if tok in ACTION_TRIM_WORDS:
+            actions_found.add("trim")
+
+    # 6. Action category validations
+    if not actions_found:
+        return (None, 0.3, "failed", "NO_ACTION", "Herhangi bir eylem sözcüğü tespit edilemedi.")
+
+    if len(actions_found) > 1:
+        return (
+            None,
+            0.3,
+            "failed",
+            "MULTIPLE_ACTIONS",
+            "Birden fazla eylem tespit edildi. Lütfen tek bir işlem belirtin.",
+        )
+
+    action = next(iter(actions_found))
+
+    # 7. Check decimal range or invalid range
+    if is_decimal_range:
+        return (
+            None,
+            0.3,
+            "failed",
+            "DECIMAL_RANGE",
+            "Ondalıklı zaman aralıkları desteklenmemektedir; tam saniye belirtiniz.",
+        )
+
+    if start_ms is not None and end_ms is not None and end_ms <= start_ms:
+        return (
+            None,
+            0.3,
+            "failed",
+            "INVALID_RANGE",
+            "Geçersiz zaman aralığı: bitiş süresi başlangıç süresinden büyük olmalıdır.",
+        )
+
+    # 8. Action specific logic
+    if action == "trim":
+        if single_sec is not None and start_ms is None:
+            return (
+                None,
+                0.3,
+                "failed",
+                "MISSING_RANGE",
+                "Kesme işlemi için bir zaman aralığı belirtilmelidir.",
+            )
+        if start_ms is None or end_ms is None:
+            return (
+                None,
+                0.3,
+                "failed",
+                "MISSING_RANGE",
+                "Kesme işlemi için geçerli bir zaman aralığı belirtilmelidir.",
+            )
+        trim_params: dict[str, object] = {"action": "silence_removal"} if is_first_n else {}
+        confidence = 0.95 if is_first_n else 0.90
         return (
             TimelineOpModel(
                 id=op_id,
                 type=TimelineOpType.trim,
-                startTimeMs=0,
-                endTimeMs=sec * 1000,
-                params={"action": "silence_removal"},
+                startTimeMs=start_ms,
+                endTimeMs=end_ms,
+                params=trim_params,
                 appliedAt=now_iso,
             ),
-            0.95,
+            confidence,
             "interpreted",
+            None,
+            None,
         )
 
-    range_match = re.search(r"(\d+)\s*(?:ile|-|den)\s*(\d+)", t)
-    if range_match and any(w in t for w in ["kes", "kırp", "cut", "trim"]):
-        start_sec = int(range_match.group(1))
-        end_sec = int(range_match.group(2))
-        if end_sec > start_sec:
-            return (
-                TimelineOpModel(
-                    id=op_id,
-                    type=TimelineOpType.trim,
-                    startTimeMs=start_sec * 1000,
-                    endTimeMs=end_sec * 1000,
-                    params={},
-                    appliedAt=now_iso,
-                ),
-                0.90,
-                "interpreted",
-            )
-
-    # 2. Caption
-    if "altyazı" in t or "caption" in t:
-        text_match = re.search(r"['\"](.*?)['\"]", transcript)
-        caption_text = (
-            text_match.group(1) if text_match else "Viral Pazarlama Taktikleri"
-        )
-        time_match = re.search(r"(\d+)\s*\.?\s*saniye", t)
-        start_ms = int(time_match.group(1)) * 1000 if time_match else 2000
+    if action == "caption":
+        if caption_text is None:
+            caption_text = "Viral Pazarlama Taktikleri"
+        if start_ms is not None and end_ms is not None:
+            op_start = start_ms
+            op_end = end_ms
+        elif single_sec is not None:
+            op_start = single_sec * 1000
+            op_end = (single_sec + 4) * 1000
+        else:
+            op_start = 2000
+            op_end = 6000
         return (
             TimelineOpModel(
                 id=op_id,
                 type=TimelineOpType.caption,
-                startTimeMs=start_ms,
-                endTimeMs=start_ms + 4000,
+                startTimeMs=op_start,
+                endTimeMs=op_end,
                 params={"text": caption_text},
                 appliedAt=now_iso,
             ),
             0.92,
             "interpreted",
+            None,
+            None,
         )
 
-    # 3. B-Roll
-    if "b-roll" in t or "broll" in t or "ekran görüntüsü" in t:
+    if action == "b_roll":
+        if single_sec is not None and start_ms is None:
+            return (
+                None,
+                0.3,
+                "failed",
+                "MISSING_RANGE",
+                "B-roll işlemi için bir zaman aralığı belirtilmelidir.",
+            )
+        if start_ms is not None and end_ms is not None:
+            op_start = start_ms
+            op_end = end_ms
+        else:
+            op_start = 3000
+            op_end = 7000
         return (
             TimelineOpModel(
                 id=op_id,
                 type=TimelineOpType.b_roll,
-                startTimeMs=3000,
-                endTimeMs=7000,
+                startTimeMs=op_start,
+                endTimeMs=op_end,
                 params={"assetKey": "broll-stock-01"},
                 appliedAt=now_iso,
             ),
             0.88,
             "interpreted",
+            None,
+            None,
         )
 
-    # 4. Speed
-    if "hız" in t or "speed" in t or "hızlandır" in t:
-        speed_match = re.search(r"(\d+(?:\.\d+)?)\s*x?", t)
-        factor = float(speed_match.group(1)) if speed_match else 1.5
+    if action == "speed":
+        if single_sec is not None and start_ms is None:
+            return (
+                None,
+                0.3,
+                "failed",
+                "MISSING_RANGE",
+                "Hız işlemi için bir zaman aralığı belirtilmelidir.",
+            )
+        # Search speed factor numbers in clean_text
+        x_candidates = list(re.finditer(r"\b(\d+(?:[,.]\d+)?)\s*(?:x|kat)\b", clean_text, re.IGNORECASE))
+        if x_candidates:
+            raw_factors = [m.group(1) for m in x_candidates]
+        else:
+            num_candidates = list(re.finditer(r"\b(\d+(?:[,.]\d+)?)\b", clean_text))
+            raw_factors = [m.group(1) for m in num_candidates]
+
+        if len(raw_factors) > 1:
+            return (
+                None,
+                0.3,
+                "failed",
+                "SPEED_AMBIGUOUS",
+                "Birden fazla hız katsayısı tespit edildi.",
+            )
+        if len(raw_factors) == 1:
+            factor = float(raw_factors[0].replace(",", "."))
+        else:
+            factor = 1.5
+
+        if factor < 0.25 or factor > 4.0:
+            return (
+                None,
+                0.3,
+                "failed",
+                "SPEED_OUT_OF_RANGE",
+                "Hız katsayısı 0,25 ile 4 arasında olmalıdır.",
+            )
+
+        if start_ms is not None and end_ms is not None:
+            op_start = start_ms
+            op_end = end_ms
+        else:
+            op_start = 0
+            op_end = 15000
+
         return (
             TimelineOpModel(
                 id=op_id,
                 type=TimelineOpType.speed,
-                startTimeMs=0,
-                endTimeMs=15000,
+                startTimeMs=op_start,
+                endTimeMs=op_end,
                 params={"speedFactor": factor},
                 appliedAt=now_iso,
             ),
             0.85,
             "interpreted",
+            None,
+            None,
         )
 
-    return (None, 0.3, "failed")
+    return (None, 0.3, "failed", "NO_ACTION", "Herhangi bir eylem sözcüğü tespit edilemedi.")
 
 
 @app.post("/api/v1/editor/voice-command", response_model=VoiceCommandResponse)
 def interpret_voice_command(req: VoiceCommandRequest) -> VoiceCommandResponse:
-    op, confidence, status = parse_voice_command(req.rawTranscript)
+    op, confidence, status, failure_code, failure_reason = parse_voice_command(req.rawTranscript)
     return VoiceCommandResponse(
         id=f"cmd-{uuid.uuid4().hex[:8]}",
         rawTranscript=req.rawTranscript,
         interpretedOp=op,
         confidenceScore=confidence,
         status=status,
+        failureCode=failure_code,
+        failureReason=failure_reason,
     )
