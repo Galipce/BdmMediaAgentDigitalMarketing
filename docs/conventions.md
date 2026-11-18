@@ -52,6 +52,11 @@
 - **Başarılı geçişin tam doğrulaması:** hassas alanda her başarılı geçiş tek bir yardımcıdan geçer: girdinin kopyası çağrıdan önce alınır; sonuç (updatedAt hariç) beklenen değişikliklerle birlikte çağrıdan sonra kopyaya eşit (yerinde değişiklik yok); updatedAt çağrı öncesi/sonrası aralığında ve ISO biçiminde. Her ret: kod + boş olmayan, koda özgü Türkçe mesaj + girdi değişmez. İzin verilen her değer sınıfı (örn. http ve https, admin ve sahibi) en az bir kabul testiyle denenir; zincirleme başarılı geçiş testlerinde her girdinin updatedAt'i geçmişe sabitlenir, aksi hâlde aralık kontrolü aynı milisaniyede etkisiz kalır.
 - **Sayı kuralı ve söyleyiş kalıpları:** bir sayı kuralı (ör. ondalık yasağı) her söyleyiş kalıbında ayrı ayrı test edilir; `\b\d+` ondalık sayının kesirli kısmıyla da eşleşir.
 - **Türkçe sözcük regex'i ve ekler:** Türkçe sözcük regex'inde `(?:ek1|ek2)?\b` listede olmayan bir ek geldiğinde sessizce eşleşmez; ek kısmı `\w*` ile açık bırakılır ya da kapalı liste testle kanıtlanır.
+- **Next 15 dış rewrite ve X-Forwarded-For:** Next 15'te dış rewrite `X-Forwarded-For` eklemez ve üzerine yazmaz, istemcinin başlığı olduğu gibi geçer; en soldaki XFF değeri istemcinin kontrolündedir.
+- **Erişim çerezi Max-Age ve yenileme:** Erişim çerezinin `Max-Age` değeri JWT `exp` ile aynıysa, çerezin varlığına bakan middleware yenilenebilir bir oturumu dışarı atar.
+- **location.href atamaları:** Aynı görevde `location.href`'e iki atama yapılırsa sonuncusu kazanır.
+- **jsdom ve axe-core renk kontrastı:** jsdom'da axe-core `color-contrast` kuralını değerlendiremez; kontrast kanıtı gerçek tarayıcı ister.
+- **Next rewrite hedefi kapalıysa:** Next rewrite hedefi kapalıysa tarayıcı ağ hatası değil 500 alır.
 
 ## Enforced by tooling
 - Python: `ruff` (linting ve formatting), `mypy` (statik tip kontrolü).
