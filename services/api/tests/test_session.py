@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -227,8 +228,12 @@ def test_absolute_7_day_session_cap(client: TestClient, db_session: Session):
     assert ref_expired.json()["error"]["code"] == "SESSION_EXPIRED"
 
 
-def test_refresh_concurrency_atomic_rotation(client: TestClient):
+def test_refresh_concurrency_atomic_rotation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
     import concurrent.futures
+    import threading
+    from sqlalchemy.orm import Session as SASession
 
     reg = client.post(
         "/api/auth/register",
@@ -237,6 +242,19 @@ def test_refresh_concurrency_atomic_rotation(client: TestClient):
     assert reg.status_code == 201
     raw_refresh = reg.cookies.get("refresh_token")
     assert raw_refresh is not None
+
+    barrier = threading.Barrier(2)
+    orig_execute = SASession.execute
+
+    def barrier_execute(self, *args, **kwargs):
+        if args and "UPDATE sessions" in str(args[0]):
+            try:
+                barrier.wait(timeout=5)
+            except Exception:
+                pass
+        return orig_execute(self, *args, **kwargs)
+
+    monkeypatch.setattr(SASession, "execute", barrier_execute)
 
     def call_refresh():
         c = TestClient(client.app, base_url="https://testserver")
@@ -250,8 +268,10 @@ def test_refresh_concurrency_atomic_rotation(client: TestClient):
         r2 = f2.result()
 
     statuses = [r1.status_code, r2.status_code]
-    # Exactly one must succeed with 200, the concurrent one cannot also rotate the same session
+    # Exactly one must succeed with 200; the concurrent one gets 401 SESSION_REVOKED
     assert 200 in statuses
-    assert (statuses.count(200) == 1)
+    assert statuses.count(200) == 1
+    assert 401 in statuses
+    assert any(r.json().get("error", {}).get("code") == "SESSION_REVOKED" for r in (r1, r2))
 
 
