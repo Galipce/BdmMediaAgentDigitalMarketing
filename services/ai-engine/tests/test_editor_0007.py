@@ -399,6 +399,48 @@ def test_cb5_ranged_speed_command():
     assert data["interpretedOp"]["params"]["speedFactor"] == 2.0
 
 
+def test_cb5_range_numbers_not_speed_factor():
+    """CB-5 / G-1: Zaman aralığı sayıları hız katsayısıyla karışmaz."""
+    # 1. "3 ile 7 arası hızı 2 yap" ("x" yok) -> 3000-7000, 2.0
+    r1 = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "3 ile 7 arası hızı 2 yap"},
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["status"] == "interpreted"
+    assert d1["interpretedOp"]["type"] == "speed"
+    assert d1["interpretedOp"]["startTimeMs"] == 3000
+    assert d1["interpretedOp"]["endTimeMs"] == 7000
+    assert d1["interpretedOp"]["params"]["speedFactor"] == 2.0
+
+    # 2. "ilk 10 saniyeyi hızlandır" (kat/x/sayı yok) -> 0-10000, 1.5
+    r2 = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "ilk 10 saniyeyi hızlandır"},
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["status"] == "interpreted"
+    assert d2["interpretedOp"]["type"] == "speed"
+    assert d2["interpretedOp"]["startTimeMs"] == 0
+    assert d2["interpretedOp"]["endTimeMs"] == 10000
+    assert d2["interpretedOp"]["params"]["speedFactor"] == 1.5
+
+    # 3. "20. saniyeden 25. saniyeye kadar hızı 2 yap" ("x" yok) -> 20000-25000, 2.0
+    r3 = client.post(
+        "/api/v1/editor/voice-command",
+        json={"rawTranscript": "20. saniyeden 25. saniyeye kadar hızı 2 yap"},
+    )
+    assert r3.status_code == 200
+    d3 = r3.json()
+    assert d3["status"] == "interpreted"
+    assert d3["interpretedOp"]["type"] == "speed"
+    assert d3["interpretedOp"]["startTimeMs"] == 20000
+    assert d3["interpretedOp"]["endTimeMs"] == 25000
+    assert d3["interpretedOp"]["params"]["speedFactor"] == 2.0
+
+
 # ==============================================================================
 # PB-2: Mevcut doğru çalışan 6 komut ve geriye uyumluluk
 # ==============================================================================
