@@ -4,7 +4,7 @@
 - Mode: lite
 - Plan: `specs/plans/0008-plan.md`
 - Self-critique: done
-- Source: ANALYZE 2026-11-18 — netleştirme kararları 0008 S1–S7, bölme (0008–0011) ve self-critique G-1–G-8, Galip Badem, 2026-11-18
+- Source: ANALYZE 2026-11-18 — netleştirme kararları 0008 S1–S7, bölme (0008–0011) ve self-critique G-1–G-8, Galip Badem, 2026-11-18; PLAN R-10 revizyonu (AC-15 ↔ AC-12 çelişkisi: web smoke AC-17'ye taşındı), Galip Badem, 2026-11-18, re-approved
 - Design: https://claude.ai/artifact/YWZuotTwcHeTqjLuqoT5fD — sürüm 12 (version id `1794988315-baa0`), 2026-11-18, ui-ux-pro-max ile
 
 ## Intent
@@ -148,11 +148,14 @@ hesabı, mobil, panel içeriğinin kalıcı hale gelmesi (0009).
   mesajları alanla ilişkili ve ekran okuyucuya duyurulur, metin kontrastı WCAG AA (otomatik
   erişilebilirlik denetimi + ekran görüntüsü).
 - [ ] AC-15 — Web derleme çıktısında ve web çalışma zamanı ortamında oturum imzalama anahtarı ve
-  veritabanı parolası bulunmaz; mevcut testlerin tamamı (`packages/shared`, `services/ai-engine`,
-  web smoke) değiştirilmeden geçer.
+  veritabanı parolası bulunmaz; mevcut testlerin tamamı (`packages/shared`, `services/ai-engine`)
+  değiştirilmeden geçer. Web smoke testi yalnızca AC-17'nin gerektirdiği kadar değişir.
 - [ ] AC-16 — Aynı ağ adresinden 1 saat içinde 10. kayıt denemesi işlenir, 11. deneme reddedilir:
   hesap oluşmaz ve yanıt sabit bir sebep koduyla ne zaman tekrar denenebileceğini söyler; 1 saat
   sonra kayıt yeniden mümkündür. Başka bir ağ adresi bu sınırdan etkilenmez.
+- [ ] AC-17 — Web smoke testi, girişsiz `/` isteğinin giriş ekranına (`/giris`) yönlendiğini ve giriş
+  ekranının metinlerini ("Giriş yap", "E-posta", "Parola") içerdiğini doğrular; panel sekmelerinin
+  (Briefler, Story, Editör) oturum açıkken render edildiği bir web bileşen testiyle kanıtlanır.
 
 ## Definition of Done
 - [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
