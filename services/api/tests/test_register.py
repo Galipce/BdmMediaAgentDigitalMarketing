@@ -145,27 +145,24 @@ def test_startup_fails_without_jwt_secret(monkeypatch: pytest.MonkeyPatch):
     from app.main import app
 
     monkeypatch.delenv("JWT_SECRET", raising=False)
-    with pytest.raises(RuntimeError, match="JWT_SECRET"):
-        with TestClient(app):
-            pass
+    with pytest.raises(RuntimeError, match="JWT_SECRET"), TestClient(app):
+        pass
 
 
 def test_startup_fails_with_short_jwt_secret(monkeypatch: pytest.MonkeyPatch):
     from app.main import app
 
     monkeypatch.setenv("JWT_SECRET", "too-short-secret-less-than-32")
-    with pytest.raises(ValueError, match="32"):
-        with TestClient(app):
-            pass
+    with pytest.raises(ValueError, match="32"), TestClient(app):
+        pass
 
 
 def test_startup_fails_without_database_url(monkeypatch: pytest.MonkeyPatch):
     from app.main import app
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    with pytest.raises(RuntimeError, match="DATABASE_URL"):
-        with TestClient(app):
-            pass
+    with pytest.raises(RuntimeError, match="DATABASE_URL"), TestClient(app):
+        pass
 
 
 def test_turkish_route_aliases_removed(client: TestClient):

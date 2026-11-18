@@ -250,7 +250,7 @@ def test_refresh_concurrency_atomic_rotation(
         if args and "UPDATE sessions" in str(args[0]):
             try:
                 barrier.wait(timeout=5)
-            except Exception:
+            except (threading.BrokenBarrierError, TimeoutError):
                 pass
         return orig_execute(self, *args, **kwargs)
 
