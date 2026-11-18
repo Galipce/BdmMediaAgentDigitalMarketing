@@ -76,13 +76,14 @@ async function main() {
 
     const url = `http://127.0.0.1:${port}/`;
     const requiredTexts = [
-      '🤝 Marka Brief Paneli',
-      '⚡ AI Kanca & Story Stüdyosu',
-      '🎬 Ses Kontrollü Video Editörü'
+      'Giriş yap',
+      'E-posta',
+      'Parola'
     ];
 
     const startTime = Date.now();
     const timeoutMs = 60000;
+    let redirected = false;
     let html = null;
 
     while (Date.now() - startTime < timeoutMs) {
@@ -94,7 +95,23 @@ async function main() {
       const reqTimeout = Math.min(5000, remainingMs);
 
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(reqTimeout) });
+        // First check: Unauthenticated GET / must redirect to /giris (AC-12 / AC-17)
+        const redirectRes = await fetch(url, {
+          redirect: 'manual',
+          signal: AbortSignal.timeout(reqTimeout)
+        });
+        if (redirectRes.status === 307 || redirectRes.status === 302 || redirectRes.status === 308) {
+          const location = redirectRes.headers.get('location') || '';
+          if (location.includes('/giris')) {
+            redirected = true;
+          }
+        }
+
+        // Follow redirect or fetch /giris to verify login page texts
+        const res = await fetch(url, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(reqTimeout)
+        });
         if (res.status === 200) {
           html = await res.text();
           break;
@@ -105,12 +122,17 @@ async function main() {
       await sleep(500);
     }
 
+    if (!redirected) {
+      throw new Error(`Smoke verification failed: Unauthenticated request to ${url} did not redirect to /giris.`);
+    }
+    console.log('✔ Unauthenticated / redirects to /giris');
+
     if (!html) {
       if (earlyExitError) throw earlyExitError;
       throw new Error(`Smoke test timed out waiting for ${url} (60s)`);
     }
 
-    console.log('Home page returned 200 OK. Verifying tabs...');
+    console.log('Login page returned 200 OK. Verifying form elements...');
     const decodedHtml = html.replace(/&amp;/g, '&');
     for (const text of requiredTexts) {
       if (!decodedHtml.includes(text)) {

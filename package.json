@@ -11,6 +11,7 @@
     "test": "npm run test --workspaces --if-present"
   },
   "overrides": {
-    "postcss": "^8.5.23"
+    "postcss": "^8.5.23",
+    "picomatch": "^4.0.2"
   }
 }

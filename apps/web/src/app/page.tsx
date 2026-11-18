@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { PanelHeader } from "../components/panel-header";
+import { fetchWithSession } from "../lib/session-client";
 import {
   HealthStatusSchema,
   type HealthStatus,
@@ -99,6 +101,29 @@ const INITIAL_TIMELINE: TimelineState = {
 };
 
 export default function HomePage() {
+  const [currentUser, setCurrentUser] = useState<{
+    email: string;
+    role: "brand" | "creator" | "admin";
+  } | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    fetchWithSession("/api/auth/me")
+      .then((res) => {
+        if (res.ok) return res.json();
+        throw new Error("unauthenticated");
+      })
+      .then((data) => {
+        setCurrentUser(data);
+        setAuthLoading(false);
+      })
+      .catch(() => {
+        if (typeof window !== "undefined") {
+          window.location.href = "/giris";
+        }
+      });
+  }, []);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>("briefs");
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
@@ -415,8 +440,33 @@ CTA: ${generatedStory.callToAction}`;
     }
   };
 
+  if (authLoading || !currentUser) {
+    return null;
+  }
+
+  const panelTab =
+    activeTab === "briefs"
+      ? "briefler"
+      : activeTab === "story-studio"
+      ? "story"
+      : "editor";
+
   return (
-    <main
+    <div style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+      <PanelHeader
+        activeTab={panelTab}
+        onTabChange={(tab) =>
+          setActiveTab(
+            tab === "briefler"
+              ? "briefs"
+              : tab === "story"
+              ? "story-studio"
+              : "video-editor"
+          )
+        }
+        user={currentUser}
+      />
+      <main
       style={{
         maxWidth: "1200px",
         margin: "0 auto",
@@ -1501,5 +1551,6 @@ CTA: ${generatedStory.callToAction}`;
         BDM Media Platformu — Creator x Brand İş Birliği, AI Story & Ses Kontrollü Video Editörü
       </footer>
     </main>
+    </div>
   );
 }
