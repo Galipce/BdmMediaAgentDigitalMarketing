@@ -577,12 +577,6 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
             onSubmit={handleSubmit}
             style={{ display: "flex", flexDirection: "column", gap: "18px" }}
           >
-            <style
-              dangerouslySetInnerHTML={{
-                __html: ":focus-visible { outline: 3px solid #A5B4FC; outline-offset: 2px; }",
-              }}
-            />
-
             {/* Accessible Live Region for Field Errors (M-5) */}
             <div
               role="status"
