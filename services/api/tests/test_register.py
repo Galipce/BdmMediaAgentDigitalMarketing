@@ -90,6 +90,11 @@ def test_register_success_boundaries(client: TestClient, db_session: Session):
             "role",
             "ROLE_INVALID",
         ),
+        (
+            {"email": "a" * 245 + "@example.com", "password": "validPass123", "role": "brand"},
+            "email",
+            "EMAIL_INVALID",
+        ),
     ],
 )
 def test_register_rejections(
@@ -164,4 +169,48 @@ def test_turkish_route_aliases_removed(client: TestClient):
     for path in ["/api/auth/kayit", "/api/auth/giris", "/api/auth/yenile", "/api/auth/cikis"]:
         resp = client.post(path, json={})
         assert resp.status_code == 404
+
+
+def test_password_short_message_includes_current_length(client: TestClient):
+    resp = client.post(
+        "/api/auth/register",
+        json={"email": "shortpw@example.com", "password": "12345", "role": "creator"},
+    )
+    assert resp.status_code == 422
+    details = resp.json()["error"]["details"]
+    pw_detail = next(d for d in details if d["field"] == "password")
+    assert pw_detail["message"] == "Parola en az 10 karakter olmalı (şu an 5)."
+
+
+def test_register_db_integrity_error_returns_409(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    from sqlalchemy.orm import Query
+
+    # Pre-create user in database
+    u = User(email="integrity@example.com", password_hash="hash", role="brand")
+    db_session.add(u)
+    db_session.commit()
+
+    # Mock the pre-check query to return None (simulating race condition before insert)
+    orig_first = Query.first
+
+    def mock_first(self):
+        # If querying for existing user during register, simulate None to hit db.commit()
+        if hasattr(self, "column_descriptions") and any(
+            d.get("type") == User for d in self.column_descriptions
+        ):
+            return None
+        return orig_first(self)
+
+    monkeypatch.setattr(Query, "first", mock_first)
+
+    resp = client.post(
+        "/api/auth/register",
+        json={"email": "integrity@example.com", "password": "validPassword123", "role": "creator"},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "EMAIL_TAKEN"
+    assert "zaten kullanımda" in resp.json()["error"]["message"]
+
 

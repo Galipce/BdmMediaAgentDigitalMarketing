@@ -34,6 +34,14 @@ def test_argon2id_and_no_plaintext(
     # Assert response JSON does not contain plaintext password
     assert secret_pw not in resp.text
 
+    # Test login response also does not contain plaintext password
+    resp_login = client.post(
+        "/api/auth/login",
+        json={"email": "argon2user@example.com", "password": secret_pw},
+    )
+    assert resp_login.status_code == 200
+    assert secret_pw not in resp_login.text
+
     # Assert pytest caplog does not contain plaintext password
     for record in caplog.records:
         assert secret_pw not in record.getMessage()

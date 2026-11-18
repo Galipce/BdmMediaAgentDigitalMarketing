@@ -49,7 +49,7 @@ fi
 
 # Run migrations if migrations directory and alembic.ini exist
 if [ -f "services/api/alembic.ini" ] && [ -d "services/api/migrations" ]; then
-  services/api/run alembic -c services/api/alembic.ini upgrade head >/dev/null 2>&1 || true
+  services/api/run alembic -c services/api/alembic.ini upgrade head
 fi
 
 "$@"

@@ -3,6 +3,7 @@ from typing import Any
 
 import jwt
 from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .clock import now_utc
@@ -48,7 +49,7 @@ def validate_register_payload(payload: dict[str, Any]) -> tuple[str, str, str]:
         })
     else:
         email = raw_email.strip().lower()
-        if not EMAIL_REGEX.match(email):
+        if len(email) > 254 or not EMAIL_REGEX.match(email):
             details.append({
                 "field": "email",
                 "code": "EMAIL_INVALID",
@@ -61,7 +62,7 @@ def validate_register_payload(payload: dict[str, Any]) -> tuple[str, str, str]:
         details.append({
             "field": "password",
             "code": "PASSWORD_LENGTH",
-            "message": "Parola en az 10 karakter olmalı.",
+            "message": "Parola en az 10 karakter olmalı (şu an 0).",
         })
     else:
         password = raw_password
@@ -69,7 +70,7 @@ def validate_register_payload(payload: dict[str, Any]) -> tuple[str, str, str]:
             details.append({
                 "field": "password",
                 "code": "PASSWORD_LENGTH",
-                "message": "Parola en az 10 karakter olmalı.",
+                "message": f"Parola en az 10 karakter olmalı (şu an {len(password)}).",
             })
         elif len(password) > 128:
             details.append({
@@ -137,7 +138,15 @@ async def register(
         updated_at=now,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise APIError(
+            status_code=409,
+            code="EMAIL_TAKEN",
+            message="Bu e-posta adresi zaten kullanımda.",
+        ) from None
     db.refresh(user)
 
     # 6. Create session
