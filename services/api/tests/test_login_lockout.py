@@ -174,3 +174,50 @@ def test_lockout_does_not_revoke_existing_sessions(
     sessions_after = db_session.query(SessionModel).filter_by(user_id=user.id, is_revoked=False).all()
     assert len(sessions_after) == 1
     assert sessions_after[0].id == sessions_before[0].id
+
+
+def test_lockout_scattered_attempts_and_exact_duration(client: TestClient):
+    client.post(
+        "/api/auth/register",
+        json={"email": "scattered@example.com", "password": "correctPassword123", "role": "creator"},
+    )
+
+    # 4 attempts spread over 14 minutes:
+    # t=0, t=3m (180s), t=7m (420s), t=11m (660s)
+    client.post("/api/auth/login", json={"email": "scattered@example.com", "password": "wrong"})
+    advance_clock(180)
+    client.post("/api/auth/login", json={"email": "scattered@example.com", "password": "wrong"})
+    advance_clock(240)
+    client.post("/api/auth/login", json={"email": "scattered@example.com", "password": "wrong"})
+    advance_clock(240)
+    client.post("/api/auth/login", json={"email": "scattered@example.com", "password": "wrong"})
+    advance_clock(180)
+
+    # 5th attempt at t=14m (840s total): this triggers lockout
+    r5 = client.post("/api/auth/login", json={"email": "scattered@example.com", "password": "wrong"})
+    assert r5.status_code == 429
+    assert r5.json()["error"]["code"] == "ACCOUNT_LOCKED"
+    retry_after_initial = int(r5.headers["Retry-After"])
+    assert 895 <= retry_after_initial <= 900
+
+    # Advance 14 minutes and 59 seconds (899s):
+    # Attempt 1 (t=0) is now 840 + 899 = 1739s ago (> 15 minutes).
+    # BUT the lockout was triggered at t=840s and lasts 15 min, so at +899s it MUST STILL BE LOCKED!
+    advance_clock(899)
+    r_still_locked = client.post(
+        "/api/auth/login",
+        json={"email": "scattered@example.com", "password": "correctPassword123"},
+    )
+    assert r_still_locked.status_code == 429
+    assert r_still_locked.json()["error"]["code"] == "ACCOUNT_LOCKED"
+    retry_after_remaining = int(r_still_locked.headers["Retry-After"])
+    assert retry_after_remaining == 1
+
+    # Advance 2 seconds (now 15 minutes and 1 second since lockout began)
+    advance_clock(2)
+    r_unlocked = client.post(
+        "/api/auth/login",
+        json={"email": "scattered@example.com", "password": "correctPassword123"},
+    )
+    assert r_unlocked.status_code == 200
+

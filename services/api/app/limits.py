@@ -78,52 +78,71 @@ def check_and_record_register_attempt(db: Session, ip: str, now: datetime) -> No
 
 def check_login_lockout(db: Session, email: str, now: datetime) -> None:
     """Check if email is currently locked due to failed attempts."""
-    cutoff = now - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
+    active_lock = (
+        db.query(LoginAttempt)
+        .filter(
+            LoginAttempt.email == email,
+            LoginAttempt.locked_until.isnot(None),
+            LoginAttempt.locked_until > now,
+        )
+        .order_by(LoginAttempt.locked_until.desc())
+        .first()
+    )
 
-    failed_attempts = (
+    if active_lock and active_lock.locked_until:
+        retry_after = max(1, int((active_lock.locked_until - now).total_seconds()))
+        minutes = max(1, (retry_after + 59) // 60)
+        raise APIError(
+            status_code=429,
+            code="ACCOUNT_LOCKED",
+            message=f"Çok fazla hatalı deneme. Bu adresle giriş 15 dakika kilitlendi. Yaklaşık {minutes} dakika sonra tekrar deneyebilirsiniz.",
+            details=[{"retryAfterSeconds": retry_after}],
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def record_login_attempt(
+    db: Session, email: str, is_successful: bool, ip: str, now: datetime
+) -> None:
+    """Record a login attempt and update lockout status if threshold is reached."""
+    if is_successful:
+        # Successful login resets the failure counter for this email
+        db.query(LoginAttempt).filter(LoginAttempt.email == email).delete()
+        db.commit()
+        return
+
+    # Failed attempt: check recent failed attempts to see if this triggers a lockout
+    last_lock = (
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.email == email, LoginAttempt.locked_until.isnot(None))
+        .order_by(LoginAttempt.locked_until.desc())
+        .first()
+    )
+
+    cutoff = now - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
+    if last_lock and last_lock.locked_until and last_lock.locked_until > cutoff:
+        cutoff = last_lock.attempted_at
+
+    recent_failures = (
         db.query(LoginAttempt)
         .filter(
             LoginAttempt.email == email,
             LoginAttempt.is_successful.is_(False),
             LoginAttempt.attempted_at >= cutoff,
         )
-
-
-        .order_by(LoginAttempt.attempted_at.asc())
-        .all()
+        .count()
     )
 
-    if len(failed_attempts) >= LOCKOUT_THRESHOLD:
-        # Lockout starts at the 5th failed attempt and lasts LOCKOUT_DURATION_SECONDS
-        fifth_attempt = failed_attempts[LOCKOUT_THRESHOLD - 1]
-        lockout_end = fifth_attempt.attempted_at + timedelta(seconds=LOCKOUT_DURATION_SECONDS)
+    lock_until = None
+    if (recent_failures + 1) >= LOCKOUT_THRESHOLD:
+        lock_until = now + timedelta(seconds=LOCKOUT_DURATION_SECONDS)
 
-        if now < lockout_end:
-            retry_after = max(1, int((lockout_end - now).total_seconds()))
-            minutes = max(1, (retry_after + 59) // 60)
-            raise APIError(
-                status_code=429,
-                code="ACCOUNT_LOCKED",
-                message=f"Çok fazla hatalı deneme. Bu adresle giriş 15 dakika kilitlendi. Yaklaşık {minutes} dakika sonra tekrar deneyebilirsiniz.",
-                details=[{"retryAfterSeconds": retry_after}],
-                headers={"Retry-After": str(retry_after)},
-            )
-
-
-def record_login_attempt(
-    db: Session, email: str, is_successful: bool, ip: str, now: datetime
-) -> None:
-    """Record a login attempt."""
-    if is_successful:
-        # Successful login resets the failure counter for this email
-        db.query(LoginAttempt).filter(LoginAttempt.email == email).delete()
-        db.commit()
-    else:
-        attempt = LoginAttempt(
-            email=email,
-            is_successful=False,
-            ip_address=ip,
-            attempted_at=now,
-        )
-        db.add(attempt)
-        db.commit()
+    attempt = LoginAttempt(
+        email=email,
+        attempted_at=now,
+        is_successful=False,
+        ip_address=ip,
+        locked_until=lock_until,
+    )
+    db.add(attempt)
+    db.commit()

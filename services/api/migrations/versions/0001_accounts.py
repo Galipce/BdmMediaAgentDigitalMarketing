@@ -37,6 +37,7 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("is_revoked", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("revoke_reason", sa.String(32), nullable=True),
         sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
@@ -49,6 +50,7 @@ def upgrade() -> None:
         sa.Column("attempted_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("is_successful", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("ip_address", sa.String(64), nullable=True),
+        sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_login_attempts_email", "login_attempts", ["email"])
     op.create_index("ix_login_attempts_attempted_at", "login_attempts", ["attempted_at"])
