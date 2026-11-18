@@ -100,3 +100,58 @@ def test_refresh_reuse_revokes_all_sessions(client: TestClient, db_session: Sess
         .all()
     )
     assert len(remaining_active) == 0
+
+
+def test_get_current_user_rejects_sid_sub_mismatch(client: TestClient, db_session: Session):
+    from app.tokens import create_access_token
+
+    # Create two users
+    u1 = User(email="user1@example.com", password_hash="hash", role="creator")
+    u2 = User(email="user2@example.com", password_hash="hash", role="brand")
+    db_session.add_all([u1, u2])
+    db_session.commit()
+    db_session.refresh(u1)
+    db_session.refresh(u2)
+
+    # Session belongs to u1
+    from datetime import timedelta
+    from app.clock import now_utc
+    s1 = SessionModel(
+        user_id=u1.id,
+        refresh_token_hash="dummy",
+        created_at=now_utc(),
+        expires_at=now_utc() + timedelta(days=7),
+        is_revoked=False,
+    )
+    db_session.add(s1)
+    db_session.commit()
+    db_session.refresh(s1)
+
+    # Token forged with sub=u2.id but sid=s1.id (mismatch!)
+    bad_token = create_access_token(
+        user_id=str(u2.id),
+        email=str(u2.email),
+        role=str(u2.role),
+        session_id=str(s1.id),
+    )
+    client.cookies.set("access_token", bad_token, path="/")
+    resp = client.get("/api/auth/me")
+    assert resp.status_code == 401
+    assert resp.json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+def test_get_current_user_rejects_bearer_token(client: TestClient, db_session: Session):
+    reg = client.post(
+        "/api/auth/register",
+        json={"email": "bearer@example.com", "password": "validPass123", "role": "creator"},
+    )
+    assert reg.status_code == 201
+    access_token = reg.cookies.get("access_token")
+    assert access_token is not None
+
+    # Clear cookie and send Bearer in header
+    client.cookies.clear()
+    resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {access_token}"})
+    assert resp.status_code == 401
+    assert resp.json()["error"]["code"] == "UNAUTHENTICATED"
+

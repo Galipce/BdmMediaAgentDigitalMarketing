@@ -134,3 +134,34 @@ def test_register_duplicate_normalized(client: TestClient, db_session: Session):
 
     # Only 1 user exists
     assert db_session.query(User).filter_by(email="first@example.com").count() == 1
+
+
+def test_startup_fails_without_jwt_secret(monkeypatch: pytest.MonkeyPatch):
+    from app.config import get_jwt_secret
+
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        get_jwt_secret()
+
+
+def test_startup_fails_with_short_jwt_secret(monkeypatch: pytest.MonkeyPatch):
+    from app.config import get_jwt_secret
+
+    monkeypatch.setenv("JWT_SECRET", "too-short-secret-less-than-32")
+    with pytest.raises(ValueError, match="32"):
+        get_jwt_secret()
+
+
+def test_startup_fails_without_database_url(monkeypatch: pytest.MonkeyPatch):
+    from app.config import get_database_url
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        get_database_url()
+
+
+def test_turkish_route_aliases_removed(client: TestClient):
+    for path in ["/api/auth/kayit", "/api/auth/giris", "/api/auth/yenile", "/api/auth/cikis"]:
+        resp = client.post(path, json={})
+        assert resp.status_code == 404
+

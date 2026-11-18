@@ -1,4 +1,12 @@
 import contextlib
+import os
+
+os.environ.setdefault(
+    "JWT_SECRET", "test-secret-must-be-at-least-32-bytes-long-for-security-tests"
+)
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+psycopg2://postgres:postgres@localhost:5432/bdm_test"
+)
 
 import pytest
 from fastapi.testclient import TestClient

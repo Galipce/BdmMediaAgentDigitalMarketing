@@ -16,17 +16,28 @@ from .models import LoginAttempt, RegisterAttempt
 
 
 def get_client_ip(request: Request) -> str:
-    """Extract client IP, trusting X-Forwarded-For ONLY when request peer is in TRUSTED_PROXIES."""
-    trusted = get_trusted_proxies()
+    """Extract client IP, trusting X-Forwarded-For ONLY when request peer is in TRUSTED_PROXIES.
+    Parses right-to-left, skipping trusted proxies and selecting the first untrusted IP.
+    """
+    trusted = set(get_trusted_proxies())
     peer = request.client.host if request.client else "unknown"
 
-    if peer in trusted:
-        xff = request.headers.get("X-Forwarded-For")
-        if xff:
-            first_ip = xff.split(",")[0].strip()
-            if first_ip:
-                return first_ip
-    return peer
+    if peer not in trusted:
+        return peer
+
+    xff = request.headers.get("X-Forwarded-For")
+    if not xff:
+        return peer
+
+    ips = [ip.strip() for ip in xff.split(",") if ip.strip()]
+    if not ips:
+        return peer
+
+    for ip in reversed(ips):
+        if ip not in trusted:
+            return ip
+
+    return ips[0]
 
 
 def check_and_record_register_attempt(db: Session, ip: str, now: datetime) -> None:

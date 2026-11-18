@@ -3,24 +3,24 @@ import os
 
 def get_database_url() -> str:
     url = os.environ.get("DATABASE_URL")
-    if not url:
-        return "postgresql+psycopg2://postgres:postgres@localhost:5432/bdm_test"
+    if not url or not url.strip():
+        raise RuntimeError("DATABASE_URL ortam değişkeni zorunludur.")
     if url.startswith("postgresql://"):
         return "postgresql+psycopg2://" + url[len("postgresql://") :]
     return url
 
 
-
 def get_jwt_secret() -> str:
     secret = os.environ.get("JWT_SECRET")
     if not secret:
-        # Default fallback secret for development/testing only
-        return "bdm-media-dev-insecure-secret-key-change-in-production-min32bytes"
+        raise RuntimeError("JWT_SECRET ortam değişkeni zorunludur.")
+    if len(secret.encode("utf-8")) < 32:
+        raise ValueError("JWT_SECRET en az 32 bayt olmalıdır.")
     return secret
 
 
 def get_trusted_proxies() -> list[str]:
-    raw = os.environ.get("TRUSTED_PROXIES", "127.0.0.1,::1,testclient")
+    raw = os.environ.get("TRUSTED_PROXIES", "")
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 

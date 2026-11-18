@@ -99,7 +99,6 @@ def validate_register_payload(payload: dict[str, Any]) -> tuple[str, str, str]:
 
 
 @router.post("/register", status_code=201)
-@router.post("/kayit", status_code=201)
 async def register(
     request: Request,
     response: Response,
@@ -193,7 +192,6 @@ async def register(
 
 
 @router.post("/login")
-@router.post("/giris")
 async def login(
     request: Request,
     response: Response,
@@ -307,11 +305,6 @@ def get_current_user(
 ) -> User:
     token = request.cookies.get("access_token")
     if not token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header[7:].strip()
-
-    if not token:
         raise APIError(
             status_code=401,
             code="UNAUTHENTICATED",
@@ -356,6 +349,13 @@ def get_current_user(
             message="Oturum geçersiz.",
         )
 
+    if str(session.user_id) != str(sub):
+        raise APIError(
+            status_code=401,
+            code="UNAUTHENTICATED",
+            message="Oturum kullanıcı eşleşmesi geçersiz.",
+        )
+
     user = db.query(User).filter(User.id == sub).first()
     if not user:
         raise APIError(
@@ -368,7 +368,6 @@ def get_current_user(
 
 
 @router.post("/refresh")
-@router.post("/yenile")
 async def refresh(
     request: Request,
     response: Response,
@@ -478,7 +477,6 @@ async def refresh(
 
 
 @router.post("/logout")
-@router.post("/cikis")
 async def logout(
     request: Request,
     response: Response,

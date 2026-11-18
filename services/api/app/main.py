@@ -1,12 +1,23 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .config import get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
 from .schemas import HealthResponse
 
-app = FastAPI(title="BDM Media Auth & Core API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    get_database_url()
+    get_jwt_secret()
+    yield
+
+
+app = FastAPI(title="BDM Media Auth & Core API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth_router)
 
