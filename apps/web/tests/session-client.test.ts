@@ -1,6 +1,10 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { JSDOM } from "jsdom";
 import { fetchWithSession, refreshSession, logout } from "../src/lib/session-client.ts";
+import HomePage from "../src/app/page.tsx";
 
 describe("Session Client Lifecycle & Deduplication (AC-6, AC-7, AC-8, AC-9, R-4)", () => {
   beforeEach(() => {
@@ -148,5 +152,90 @@ describe("Session Client Lifecycle & Deduplication (AC-6, AC-7, AC-8, AC-9, R-4)
     await logout();
     assert.equal(logoutCalled, true);
     assert.equal(win.location.href, "/giris");
+  });
+});
+
+describe("HomePage Component Auth Routing (M-2, H-5)", () => {
+  let dom: JSDOM;
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    dom = new JSDOM('<!DOCTYPE html><html><body><div id="root"></div></body></html>', {
+      url: "http://localhost:3000/",
+    });
+    let currentHref = "/";
+    const winProxy = new Proxy(dom.window, {
+      get(target, prop, receiver) {
+        if (prop === "location") {
+          return {
+            get href() {
+              return currentHref;
+            },
+            set href(val: string) {
+              currentHref = val;
+            },
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    (globalThis as unknown as { window: unknown }).window = winProxy;
+    globalThis.document = dom.window.document;
+    Object.defineProperty(globalThis, "navigator", {
+      value: dom.window.navigator,
+      configurable: true,
+      writable: true,
+    });
+    globalThis.HTMLElement = dom.window.HTMLElement;
+    container = dom.window.document.getElementById("root")!;
+  });
+
+  it("redirects to /giris when /api/auth/me returns 500", async () => {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/auth/me")) {
+        return new Response(JSON.stringify({ error: "Internal Server Error" }), { status: 500 });
+      }
+      return new Response(null, { status: 404 });
+    };
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(HomePage));
+    });
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(window.location.href, "/giris");
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("redirects to /giris?oturum=bitti when /api/auth/me returns 401 after refresh", async () => {
+    let meCallCount = 0;
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/auth/refresh")) {
+        return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+      }
+      if (url.includes("/api/auth/me")) {
+        meCallCount++;
+        return new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED" } }), { status: 401 });
+      }
+      return new Response(null, { status: 404 });
+    };
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(HomePage));
+    });
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(window.location.href, "/giris?oturum=bitti");
+    assert.equal(meCallCount, 2);
+    await act(async () => {
+      root.unmount();
+    });
   });
 });

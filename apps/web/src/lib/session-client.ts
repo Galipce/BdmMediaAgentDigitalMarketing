@@ -67,8 +67,15 @@ export async function fetchWithSession(
     if (refreshed) {
       // Retry once with new cookies
       response = await fetch(input, reqInit);
-    } else {
-      // Refresh failed: session expired or revoked (AC-6 / AC-7)
+    }
+    if (!refreshed || response.status === 401) {
+      // Refresh failed or retry was still 401: session expired or revoked (AC-6 / AC-7)
+      Object.defineProperty(response, "sessionExpired", {
+        value: true,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
       if (typeof window !== "undefined") {
         window.location.href = "/giris?oturum=bitti";
       }

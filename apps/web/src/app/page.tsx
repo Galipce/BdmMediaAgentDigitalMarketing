@@ -110,18 +110,20 @@ export default function HomePage() {
   useEffect(() => {
     fetchWithSession("/api/auth/me")
       .then((res) => {
-        if (res.ok) return res.json();
-        // If 401, fetchWithSession handles the redirect to /giris?oturum=bitti
-        return null;
-      })
-      .then((data) => {
-        if (data) {
-          setCurrentUser(data);
-          setAuthLoading(false);
+        if (res.ok) {
+          return res.json().then((data) => {
+            setCurrentUser(data);
+            setAuthLoading(false);
+          });
+        }
+        if (typeof window !== "undefined") {
+          const isExpired =
+            (res as { sessionExpired?: boolean }).sessionExpired || res.status === 401;
+          window.location.href = isExpired ? "/giris?oturum=bitti" : "/giris";
         }
       })
       .catch(() => {
-        if (typeof window !== "undefined" && !window.location.href.includes("oturum=bitti")) {
+        if (typeof window !== "undefined") {
           window.location.href = "/giris";
         }
       });
