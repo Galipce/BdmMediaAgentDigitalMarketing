@@ -1,13 +1,31 @@
-import { describe, it, before, beforeEach, afterEach } from "node:test";
+import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import React from "react";
-import { renderToString } from "react-dom/server";
-import { AuthForm } from "../src/components/auth-form.tsx";
 import { JSDOM } from "jsdom";
 import axe from "axe-core";
 
-type RTL = typeof import("@testing-library/react");
-let rtl: RTL;
+// JSDOM setup executed synchronously before dynamic imports
+const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
+  url: "http://localhost",
+});
+globalThis.window = dom.window as unknown as Window & typeof globalThis;
+globalThis.self = dom.window as unknown as Window & typeof globalThis;
+globalThis.document = dom.window.document;
+Object.defineProperty(globalThis, "navigator", {
+  value: dom.window.navigator,
+  configurable: true,
+  writable: true,
+});
+globalThis.HTMLElement = dom.window.HTMLElement;
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Dynamic imports so react-dom evaluates after globalThis.window is initialized
+const React = await import("react");
+const { act, createElement } = React;
+const { createRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
+const { render, fireEvent } = await import("@testing-library/react");
+const { default: userEvent } = await import("@testing-library/user-event");
+const { AuthForm } = await import("../src/components/auth-form.tsx");
 
 describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
   describe("UI States (AC-13)", () => {
@@ -160,33 +178,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
     });
   });
 
-  describe("Interactive Flow & Form Behavior (AC-1, AC-13, AC-14, H-6)", () => {
-    before(async () => {
-      const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-        url: "http://localhost",
-      });
-      globalThis.window = dom.window as unknown as Window & typeof globalThis;
-      globalThis.document = dom.window.document;
-      globalThis.self = dom.window as unknown as Window & typeof globalThis;
-      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-      Object.defineProperty(globalThis, "navigator", {
-        value: dom.window.navigator,
-        configurable: true,
-        writable: true,
-      });
-      globalThis.HTMLElement = dom.window.HTMLElement;
-
-      rtl = await import("@testing-library/react");
-    });
-
-    beforeEach(() => {
-      document.body.innerHTML = "";
-    });
-
-    afterEach(() => {
-      rtl.cleanup();
-    });
-
+  describe("Interactive Flow & Form Behavior (AC-1, AC-13, AC-14, H-6, M-3, M-4)", () => {
     it("successful registration triggers onSuccess / navigation", async () => {
       let successCalled = false;
       globalThis.fetch = async (input: RequestInfo | URL) => {
@@ -199,7 +191,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         return new Response(null, { status: 404 });
       };
 
-      const { container } = rtl.render(
+      const { container, unmount } = render(
         React.createElement(AuthForm, {
           mode: "register",
           onSuccess: () => {
@@ -211,17 +203,19 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
       const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
-      const submitBtn = container.querySelector("button[type='submit']") as HTMLButtonElement;
+      const form = container.querySelector("form") as HTMLFormElement;
 
-      rtl.fireEvent.change(emailInput, { target: { value: "new@creator.com" } });
-      rtl.fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
-      rtl.fireEvent.click(roleRadio);
+      fireEvent.change(emailInput, { target: { value: "new@creator.com" } });
+      fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
+      fireEvent.click(roleRadio);
+      fireEvent.submit(form);
 
-      rtl.fireEvent.click(submitBtn);
-
-      await rtl.waitFor(() => {
-        assert.equal(successCalled, true);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
       });
+
+      assert.equal(successCalled, true);
+      unmount();
     });
 
     it("prevents double-submission while in flight", async () => {
@@ -232,47 +226,88 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         return new Response(JSON.stringify({ user: { id: "1" } }), { status: 201 });
       };
 
-      const { container } = rtl.render(React.createElement(AuthForm, { mode: "register" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
       const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
-      const submitBtn = container.querySelector("button[type='submit']") as HTMLButtonElement;
+      const form = container.querySelector("form") as HTMLFormElement;
 
-      rtl.fireEvent.change(emailInput, { target: { value: "double@creator.com" } });
-      rtl.fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
-      rtl.fireEvent.click(roleRadio);
+      fireEvent.change(emailInput, { target: { value: "double@creator.com" } });
+      fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
+      fireEvent.click(roleRadio);
 
-      // Click twice in rapid succession
-      rtl.fireEvent.click(submitBtn);
-      rtl.fireEvent.click(submitBtn);
+      // Submit twice in rapid succession
+      fireEvent.submit(form);
+      fireEvent.submit(form);
 
-      await rtl.waitFor(() => {
-        assert.equal(fetchCount, 1);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 100));
       });
+
+      assert.equal(fetchCount, 1);
+      unmount();
     });
 
-    it("keyboard flow submits form on Enter key", async () => {
-      let submitted = false;
-      globalThis.fetch = async () => {
-        submitted = true;
-        return new Response(JSON.stringify({ user: { id: "1" } }), { status: 200 });
-      };
-
-      const { container } = rtl.render(React.createElement(AuthForm, { mode: "login" }));
+    it("tab key navigation moves focus in exact sequence (M-4)", async () => {
+      const user = userEvent.setup({ document: dom.window.document });
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
-      const form = container.querySelector("form") as HTMLFormElement;
+      const togglePassBtn = container.querySelector("button[aria-label='Parolayı göster']") as HTMLButtonElement;
+      const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
+      const submitBtn = container.querySelector("button[type='submit']") as HTMLButtonElement;
 
-      rtl.fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
-      rtl.fireEvent.change(passInput, { target: { value: "SecretPassword123" } });
+      // tab 1: e-posta
+      await user.tab();
+      assert.equal(dom.window.document.activeElement, emailInput);
 
-      rtl.fireEvent.submit(form);
+      // tab 2: parola
+      await user.tab();
+      assert.equal(dom.window.document.activeElement, passInput);
 
-      await rtl.waitFor(() => {
-        assert.equal(submitted, true);
+      // tab 3: göster/gizle
+      await user.tab();
+      assert.equal(dom.window.document.activeElement, togglePassBtn);
+
+      // tab 4: rol
+      await user.tab();
+      assert.equal(dom.window.document.activeElement, roleRadio);
+
+      // tab 5: gönder
+      await user.tab();
+      assert.equal(dom.window.document.activeElement, submitBtn);
+
+      unmount();
+    });
+
+    it("pressing Enter in password field triggers form submission and fetch (M-4)", async () => {
+      let fetchCalled = false;
+      globalThis.fetch = async () => {
+        fetchCalled = true;
+        return new Response(JSON.stringify({ user: { id: "1" } }), { status: 200 });
+      };
+
+      const user = userEvent.setup({ document: dom.window.document });
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "ValidPassword123" } });
+
+      // Focus password input and type Enter
+      passInput.focus();
+      await user.keyboard("{Enter}");
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
       });
+
+      assert.equal(fetchCalled, true);
+      unmount();
     });
 
     it("applies aria-invalid and aria-describedby after 422 validation failure", async () => {
@@ -292,28 +327,151 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         );
       };
 
-      const { container } = rtl.render(React.createElement(AuthForm, { mode: "login" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
       const form = container.querySelector("form") as HTMLFormElement;
 
-      rtl.fireEvent.change(emailInput, { target: { value: "valid@format.com" } });
-      rtl.fireEvent.change(passInput, { target: { value: "1234567890" } });
+      fireEvent.change(emailInput, { target: { value: "valid@format.com" } });
+      fireEvent.change(passInput, { target: { value: "12345" } });
+      fireEvent.submit(form);
 
-      rtl.fireEvent.submit(form);
-
-      await rtl.waitFor(() => {
-        assert.equal(emailInput.getAttribute("aria-invalid"), "true");
-        assert.equal(emailInput.getAttribute("aria-describedby"), "email-error");
-        assert.equal(passInput.getAttribute("aria-invalid"), "true");
-        assert.equal(passInput.getAttribute("aria-describedby"), "password-error");
-
-        const emailErrEl = container.querySelector("#email-error");
-        const passErrEl = container.querySelector("#password-error");
-        assert.ok(emailErrEl?.textContent?.includes("Geçerli bir e-posta"));
-        assert.ok(passErrEl?.textContent?.includes("Parola en az 10 karakter"));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
       });
+
+      // Post-422 DOM checks
+      assert.equal(emailInput.getAttribute("aria-invalid"), "true");
+      assert.equal(emailInput.getAttribute("aria-describedby"), "email-error");
+      assert.equal(passInput.getAttribute("aria-invalid"), "true");
+      assert.equal(passInput.getAttribute("aria-describedby"), "password-error");
+
+      const emailErrEl = container.querySelector("#email-error");
+      const passErrEl = container.querySelector("#password-error");
+      assert.ok(emailErrEl?.textContent?.includes("Geçerli bir e-posta"));
+      assert.ok(passErrEl?.textContent?.includes("Parola en az 10 karakter"));
+
+      // Focus moved to first invalid field (M-3, M-5)
+      assert.equal(dom.window.document.activeElement, emailInput);
+
+      // Accessible live region announces field validation errors (M-3, M-5)
+      const liveRegion = container.querySelector("div[role='status'][aria-live='polite']");
+      assert.ok(liveRegion, "Live region must be present");
+      assert.ok(liveRegion?.textContent?.includes("Geçerli bir e-posta adresi girin."));
+      assert.ok(liveRegion?.textContent?.includes("Parola en az 10 karakter"));
+
+      unmount();
+    });
+
+    it("transitions to offline state on 5xx server error for login (M-3)", async () => {
+      globalThis.fetch = async () => {
+        return new Response("Internal Server Error", { status: 500 });
+      };
+
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "Password123!" } });
+      fireEvent.submit(form);
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const alert = container.querySelector("[role='alert']");
+      assert.ok(alert);
+      assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
+      unmount();
+    });
+
+    it("transitions to offline state on 5xx server error for register (M-3)", async () => {
+      globalThis.fetch = async () => {
+        return new Response("Bad Gateway", { status: 502 });
+      };
+
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const roleRadio = container.querySelector("input#role-creator") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "Password123!" } });
+      fireEvent.click(roleRadio);
+      fireEvent.submit(form);
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const alert = container.querySelector("[role='alert']");
+      assert.ok(alert);
+      assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
+      unmount();
+    });
+
+    it("transitions to offline state on non-JSON response body for login (M-3)", async () => {
+      globalThis.fetch = async () => {
+        return new Response("<html>Bad Gateway</html>", {
+          status: 502,
+          headers: { "Content-Type": "text/html" },
+        });
+      };
+
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "Password123!" } });
+      fireEvent.submit(form);
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const alert = container.querySelector("[role='alert']");
+      assert.ok(alert);
+      assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
+      unmount();
+    });
+
+    it("transitions to offline state on non-JSON response body for register (M-3)", async () => {
+      globalThis.fetch = async () => {
+        return new Response("<html>Error</html>", {
+          status: 404,
+          headers: { "Content-Type": "text/html" },
+        });
+      };
+
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const roleRadio = container.querySelector("input#role-creator") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "Password123!" } });
+      fireEvent.click(roleRadio);
+      fireEvent.submit(form);
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const alert = container.querySelector("[role='alert']");
+      assert.ok(alert);
+      assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
+      unmount();
     });
   });
 });
