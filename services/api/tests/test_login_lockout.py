@@ -221,3 +221,31 @@ def test_lockout_scattered_attempts_and_exact_duration(client: TestClient):
     )
     assert r_unlocked.status_code == 200
 
+
+def test_lockout_after_unlock_requires_five_new_failures(client: TestClient):
+    client.post(
+        "/api/auth/register",
+        json={"email": "relock@example.com", "password": "correctPassword123", "role": "creator"},
+    )
+    # 5 failed attempts trigger lockout
+    for _ in range(5):
+        client.post("/api/auth/login", json={"email": "relock@example.com", "password": "wrong"})
+
+    r_locked = client.post("/api/auth/login", json={"email": "relock@example.com", "password": "wrong"})
+    assert r_locked.status_code == 429
+    assert r_locked.json()["error"]["code"] == "ACCOUNT_LOCKED"
+
+    # Advance clock past lockout duration (901 seconds = 15m 1s)
+    advance_clock(901)
+
+    # 4 failed attempts should return 401, NOT locked
+    for i in range(4):
+        r_fail = client.post("/api/auth/login", json={"email": "relock@example.com", "password": "wrong"})
+        assert r_fail.status_code == 401, f"Attempt {i+1} after unlock should be 401, got {r_fail.status_code}"
+
+    # 5th failed attempt triggers lockout again
+    r5 = client.post("/api/auth/login", json={"email": "relock@example.com", "password": "wrong"})
+    assert r5.status_code == 429
+    assert r5.json()["error"]["code"] == "ACCOUNT_LOCKED"
+
+

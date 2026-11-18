@@ -111,17 +111,8 @@ def record_login_attempt(
         db.commit()
         return
 
-    # Failed attempt: check recent failed attempts to see if this triggers a lockout
-    last_lock = (
-        db.query(LoginAttempt)
-        .filter(LoginAttempt.email == email, LoginAttempt.locked_until.isnot(None))
-        .order_by(LoginAttempt.locked_until.desc())
-        .first()
-    )
-
+    # Failed attempt: check recent failed attempts in sliding window to see if this triggers a lockout
     cutoff = now - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
-    if last_lock and last_lock.locked_until and last_lock.locked_until > cutoff:
-        cutoff = last_lock.attempted_at
 
     recent_failures = (
         db.query(LoginAttempt)
