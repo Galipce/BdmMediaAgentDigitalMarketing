@@ -1,4 +1,5 @@
 import { spawn, execSync } from 'node:child_process';
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
@@ -54,12 +55,23 @@ function sleep(ms) {
 }
 
 async function main() {
+  // Assert JWT_SECRET and DATABASE_URL are NOT defined in web runtime process environment (M-7)
+  assert.equal(process.env.JWT_SECRET, undefined, 'JWT_SECRET must not be defined in web runtime process environment');
+  assert.equal(process.env.DATABASE_URL, undefined, 'DATABASE_URL must not be defined in web runtime process environment');
+
   const port = await getAvailablePort();
   console.log(`Starting production Next.js on port ${port}...`);
+
+  const childEnv = { ...process.env };
+  delete childEnv.JWT_SECRET;
+  delete childEnv.DATABASE_URL;
+  delete childEnv.TEST_BUILD_JWT_SECRET;
+  delete childEnv.TEST_BUILD_DB_URL;
 
   try {
     globalChild = spawn(process.execPath, [nextBin, 'start', '-H', '127.0.0.1', '-p', String(port)], {
       cwd: appDir,
+      env: childEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32'
     });
