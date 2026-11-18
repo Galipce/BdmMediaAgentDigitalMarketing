@@ -1,5 +1,6 @@
 import { spawn, execSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
@@ -54,10 +55,44 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function assertNoProhibitedSecretsInWebConfig() {
+  const prohibited = ['JWT_SECRET', 'DATABASE_URL'];
+
+  // 1. Check all apps/web/.env* files (L-2)
+  const entries = fs.readdirSync(appDir);
+  for (const file of entries) {
+    if (file.startsWith('.env')) {
+      const fullPath = path.join(appDir, file);
+      if (fs.statSync(fullPath).isFile()) {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        for (const secret of prohibited) {
+          if (content.includes(secret)) {
+            assert.fail(`Prohibited secret key "${secret}" found in ${file}`);
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Check next.config.js for env, serverRuntimeConfig, publicRuntimeConfig (L-2)
+  const nextConfigPath = path.join(appDir, 'next.config.js');
+  if (fs.existsSync(nextConfigPath)) {
+    const configContent = fs.readFileSync(nextConfigPath, 'utf8');
+    const configSections = ['env', 'serverRuntimeConfig', 'publicRuntimeConfig'];
+    for (const section of configSections) {
+      for (const secret of prohibited) {
+        const pattern = new RegExp(`${section}[\\s\\S]*?${secret}`, 'm');
+        if (pattern.test(configContent)) {
+          assert.fail(`Prohibited secret "${secret}" exposed in next.config.js under "${section}"`);
+        }
+      }
+    }
+  }
+}
+
 async function main() {
-  // Assert JWT_SECRET and DATABASE_URL are NOT defined in web runtime process environment (M-7)
-  assert.equal(process.env.JWT_SECRET, undefined, 'JWT_SECRET must not be defined in web runtime process environment');
-  assert.equal(process.env.DATABASE_URL, undefined, 'DATABASE_URL must not be defined in web runtime process environment');
+  // Static security audit: ensure JWT_SECRET and DATABASE_URL are not in web env/config (L-2)
+  assertNoProhibitedSecretsInWebConfig();
 
   const port = await getAvailablePort();
   console.log(`Starting production Next.js on port ${port}...`);
