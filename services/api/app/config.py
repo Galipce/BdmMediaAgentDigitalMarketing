@@ -4,8 +4,11 @@ import os
 def get_database_url() -> str:
     url = os.environ.get("DATABASE_URL")
     if not url:
-        return "postgresql://postgres:postgres@localhost:5432/bdm_test"
+        return "postgresql+psycopg2://postgres:postgres@localhost:5432/bdm_test"
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + url[len("postgresql://") :]
     return url
+
 
 
 def get_jwt_secret() -> str:
@@ -17,8 +20,9 @@ def get_jwt_secret() -> str:
 
 
 def get_trusted_proxies() -> list[str]:
-    raw = os.environ.get("TRUSTED_PROXIES", "127.0.0.1,::1")
+    raw = os.environ.get("TRUSTED_PROXIES", "127.0.0.1,::1,testclient")
     return [p.strip() for p in raw.split(",") if p.strip()]
+
 
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 15

@@ -40,7 +40,7 @@ if [ -z "$PORT" ]; then
   exit 1
 fi
 
-export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PORT/bdm_test"
+export DATABASE_URL="postgresql+psycopg2://postgres:postgres@127.0.0.1:$PORT/bdm_test"
 
 if [ $# -eq 0 ]; then
   echo "usage: ./scripts/with-postgres <command> [args...]" >&2

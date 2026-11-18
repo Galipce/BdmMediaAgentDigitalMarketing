@@ -3,9 +3,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .errors import APIError
+from .routes_auth import router as auth_router
 from .schemas import HealthResponse
 
 app = FastAPI(title="BDM Media Auth & Core API", version="0.1.0")
+
+app.include_router(auth_router)
+
 
 
 @app.exception_handler(APIError)

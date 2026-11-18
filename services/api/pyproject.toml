@@ -18,6 +18,9 @@ dependencies = [
 line-length = 88
 target-version = "py311"
 
+[tool.ruff.lint]
+ignore = ["B008"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
@@ -27,4 +30,7 @@ asyncio_mode = "auto"
 mypy_path = ["services/api"]
 explicit_package_bases = true
 ignore_missing_imports = true
+plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]
+
+
 

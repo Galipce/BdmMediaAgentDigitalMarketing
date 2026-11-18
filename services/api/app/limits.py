@@ -1,0 +1,116 @@
+from datetime import datetime, timedelta
+
+from fastapi import Request
+from sqlalchemy.orm import Session
+
+from .config import (
+    LOCKOUT_DURATION_SECONDS,
+    LOCKOUT_THRESHOLD,
+    LOCKOUT_WINDOW_SECONDS,
+    REGISTER_RATE_LIMIT_HOURS,
+    REGISTER_RATE_LIMIT_MAX,
+    get_trusted_proxies,
+)
+from .errors import APIError
+from .models import LoginAttempt, RegisterAttempt
+
+
+def get_client_ip(request: Request) -> str:
+    """Extract client IP, trusting X-Forwarded-For ONLY when request peer is in TRUSTED_PROXIES."""
+    trusted = get_trusted_proxies()
+    peer = request.client.host if request.client else "unknown"
+
+    if peer in trusted:
+        xff = request.headers.get("X-Forwarded-For")
+        if xff:
+            first_ip = xff.split(",")[0].strip()
+            if first_ip:
+                return first_ip
+    return peer
+
+
+def check_and_record_register_attempt(db: Session, ip: str, now: datetime) -> None:
+    """Enforce registration rate limit per IP and record the attempt."""
+    cutoff = now - timedelta(hours=REGISTER_RATE_LIMIT_HOURS)
+
+    attempts = (
+        db.query(RegisterAttempt)
+        .filter(
+            RegisterAttempt.ip_address == ip,
+            RegisterAttempt.attempted_at >= cutoff,  # type: ignore[arg-type]
+        )
+        .order_by(RegisterAttempt.attempted_at.asc())
+        .all()
+    )
+
+
+    if len(attempts) >= REGISTER_RATE_LIMIT_MAX:
+        # Window end is 1 hour after the earliest attempt in the active window
+        window_end = attempts[0].attempted_at + timedelta(hours=REGISTER_RATE_LIMIT_HOURS)
+        retry_after = max(1, int((window_end - now).total_seconds()))
+        minutes = max(1, (retry_after + 59) // 60)
+
+        raise APIError(
+            status_code=429,
+            code="REGISTER_RATE_LIMITED",
+            message=f"Bu ağdan çok fazla kayıt denemesi yapıldı. Yaklaşık {minutes} dakika sonra tekrar deneyebilirsiniz.",
+            details=[{"retryAfterSeconds": retry_after}],
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    # Record the attempt
+    record = RegisterAttempt(ip_address=ip, attempted_at=now)
+    db.add(record)
+    db.commit()
+
+
+def check_login_lockout(db: Session, email: str, now: datetime) -> None:
+    """Check if email is currently locked due to failed attempts."""
+    cutoff = now - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
+
+    failed_attempts = (
+        db.query(LoginAttempt)
+        .filter(
+            LoginAttempt.email == email,
+            LoginAttempt.is_successful.is_(False),
+            LoginAttempt.attempted_at >= cutoff,  # type: ignore[arg-type]
+        )
+
+        .order_by(LoginAttempt.attempted_at.asc())
+        .all()
+    )
+
+    if len(failed_attempts) >= LOCKOUT_THRESHOLD:
+        # Lockout starts at the 5th failed attempt and lasts LOCKOUT_DURATION_SECONDS
+        fifth_attempt = failed_attempts[LOCKOUT_THRESHOLD - 1]
+        lockout_end = fifth_attempt.attempted_at + timedelta(seconds=LOCKOUT_DURATION_SECONDS)
+
+        if now < lockout_end:
+            retry_after = max(1, int((lockout_end - now).total_seconds()))
+            minutes = max(1, (retry_after + 59) // 60)
+            raise APIError(
+                status_code=429,
+                code="ACCOUNT_LOCKED",
+                message=f"Çok fazla hatalı deneme. Bu adresle giriş 15 dakika kilitlendi. Yaklaşık {minutes} dakika sonra tekrar deneyebilirsiniz.",
+                details=[{"retryAfterSeconds": retry_after}],
+                headers={"Retry-After": str(retry_after)},
+            )
+
+
+def record_login_attempt(
+    db: Session, email: str, is_successful: bool, ip: str, now: datetime
+) -> None:
+    """Record a login attempt."""
+    if is_successful:
+        # Successful login resets the failure counter for this email
+        db.query(LoginAttempt).filter(LoginAttempt.email == email).delete()
+        db.commit()
+    else:
+        attempt = LoginAttempt(
+            email=email,
+            is_successful=False,
+            ip_address=ip,
+            attempted_at=now,
+        )
+        db.add(attempt)
+        db.commit()
