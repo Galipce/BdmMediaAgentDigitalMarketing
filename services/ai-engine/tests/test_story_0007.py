@@ -125,6 +125,9 @@ def test_pb3_301_char_topic_rejected():
         },
     )
     assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail[0]["type"] == "string_too_long"
+    assert detail[0]["loc"] == ["body", "topic"]
 
 
 def test_pb3_prompt_injection_sanitization_preserved():
