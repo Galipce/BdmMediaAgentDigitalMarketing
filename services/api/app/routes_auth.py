@@ -166,7 +166,7 @@ async def register(
     response.set_cookie(
         key="access_token",
         value=access_token,
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
         path="/",
         httponly=True,
         secure=True,
@@ -264,7 +264,7 @@ async def login(
     response.set_cookie(
         key="access_token",
         value=access_token,
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
         path="/",
         httponly=True,
         secure=True,
@@ -375,7 +375,7 @@ async def refresh(
     response.set_cookie(
         key="access_token",
         value=new_access_token,
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
         path="/",
         httponly=True,
         secure=True,

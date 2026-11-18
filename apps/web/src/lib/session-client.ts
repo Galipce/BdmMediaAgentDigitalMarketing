@@ -25,6 +25,18 @@ export async function refreshSession(): Promise<boolean> {
   // If navigator.locks is supported, acquire cross-tab lock to prevent refresh race (AC-7 / R-4)
   if (typeof navigator !== "undefined" && "locks" in navigator && navigator.locks) {
     return navigator.locks.request("bdm_session_refresh", async () => {
+      // L-7: First check if another tab already refreshed while we waited for the lock
+      try {
+        const checkRes = await fetch("/api/auth/me", {
+          method: "GET",
+          credentials: "same-origin",
+        });
+        if (checkRes.ok) {
+          return true;
+        }
+      } catch {
+        // Fallback to refresh if check fails
+      }
       return doRefresh();
     });
   }

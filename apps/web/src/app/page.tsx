@@ -111,14 +111,17 @@ export default function HomePage() {
     fetchWithSession("/api/auth/me")
       .then((res) => {
         if (res.ok) return res.json();
-        throw new Error("unauthenticated");
+        // If 401, fetchWithSession handles the redirect to /giris?oturum=bitti
+        return null;
       })
       .then((data) => {
-        setCurrentUser(data);
-        setAuthLoading(false);
+        if (data) {
+          setCurrentUser(data);
+          setAuthLoading(false);
+        }
       })
       .catch(() => {
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && !window.location.href.includes("oturum=bitti")) {
           window.location.href = "/giris";
         }
       });

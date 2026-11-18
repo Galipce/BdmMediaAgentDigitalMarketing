@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { RegisterInputSchema, LoginInputSchema } from "@bdm/shared";
 
 export type AuthMode = "login" | "register";
 export type AuthState =
@@ -43,6 +44,10 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
 
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const roleBrandInputRef = useRef<HTMLInputElement>(null);
+
   // Parse URL query parameter for ?oturum=bitti
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -58,38 +63,62 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
 
   const validateClientSide = (): boolean => {
     let hasErr = false;
+    let firstInvalid: "email" | "password" | "role" | null = null;
     setEmailError(null);
     setPasswordError(null);
     setRoleError(null);
 
-    const emailRegex = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-    if (!email.trim() || !emailRegex.test(email.trim())) {
-      setEmailError("Geçerli bir e-posta adresi girin.");
-      hasErr = true;
-    }
-
     if (isRegister) {
-      if (password.length < 10) {
-        setPasswordError(`Parola en az 10 karakter olmalı (şu an ${password.length}).`);
+      const parsed = RegisterInputSchema.safeParse({
+        email,
+        password,
+        role: role || undefined,
+      });
+      if (!parsed.success) {
         hasErr = true;
-      } else if (password.length > 128) {
-        setPasswordError("Parola en fazla 128 karakter olabilir.");
-        hasErr = true;
-      }
-
-      if (!role) {
-        setRoleError("Hesap türünü seçin.");
-        hasErr = true;
+        for (const issue of parsed.error.issues) {
+          const field = issue.path[0];
+          if (field === "email") {
+            setEmailError(issue.message);
+            if (!firstInvalid) firstInvalid = "email";
+          } else if (field === "password") {
+            setPasswordError(
+              password.length < 10
+                ? `Parola en az 10 karakter olmalı (şu an ${password.length}).`
+                : issue.message
+            );
+            if (!firstInvalid) firstInvalid = "password";
+          } else if (field === "role") {
+            setRoleError(issue.message);
+            if (!firstInvalid) firstInvalid = "role";
+          }
+        }
       }
     } else {
-      if (!password) {
-        setPasswordError("Parola boş olamaz.");
+      const parsed = LoginInputSchema.safeParse({
+        email,
+        password,
+      });
+      if (!parsed.success) {
         hasErr = true;
+        for (const issue of parsed.error.issues) {
+          const field = issue.path[0];
+          if (field === "email") {
+            setEmailError(issue.message);
+            if (!firstInvalid) firstInvalid = "email";
+          } else if (field === "password") {
+            setPasswordError(issue.message);
+            if (!firstInvalid) firstInvalid = "password";
+          }
+        }
       }
     }
 
     if (hasErr) {
       setState("fieldErrors");
+      if (firstInvalid === "email") emailInputRef.current?.focus();
+      else if (firstInvalid === "password") passwordInputRef.current?.focus();
+      else if (firstInvalid === "role") roleBrandInputRef.current?.focus();
       return false;
     }
     return true;
@@ -134,8 +163,20 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
         return;
       }
 
+      if (res.status >= 500) {
+        setState("offline");
+        return;
+      }
+
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        setState("offline");
+        return;
+      }
+
       const retryAfterHeader = res.headers.get("Retry-After");
-      const data = await res.json().catch(() => ({}));
       const code = data?.error?.code;
 
       if (res.status === 429) {
@@ -163,13 +204,18 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
 
       if (res.status === 422) {
         setState("fieldErrors");
+        let firstField: string | null = null;
         if (Array.isArray(data?.error?.details)) {
           for (const d of data.error.details) {
+            if (!firstField) firstField = d.field;
             if (d.field === "email") setEmailError(d.message || "Geçerli bir e-posta adresi girin.");
             if (d.field === "password") setPasswordError(d.message || `Parola en az 10 karakter olmalı (şu an ${password.length}).`);
             if (d.field === "role") setRoleError(d.message || "Hesap türünü seçin.");
           }
         }
+        if (firstField === "email") emailInputRef.current?.focus();
+        else if (firstField === "password") passwordInputRef.current?.focus();
+        else if (firstField === "role") roleBrandInputRef.current?.focus();
         return;
       }
 
@@ -531,12 +577,37 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
             onSubmit={handleSubmit}
             style={{ display: "flex", flexDirection: "column", gap: "18px" }}
           >
+            <style
+              dangerouslySetInnerHTML={{
+                __html: ":focus-visible { outline: 3px solid #A5B4FC; outline-offset: 2px; }",
+              }}
+            />
+
+            {/* Accessible Live Region for Field Errors (M-5) */}
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                position: "absolute",
+                width: "1px",
+                height: "1px",
+                padding: 0,
+                margin: "-1px",
+                overflow: "hidden",
+                clip: "rect(0, 0, 0, 0)",
+                whiteSpace: "nowrap",
+                border: 0,
+              }}
+            >
+              {hasFieldErrors && [emailError, passwordError, roleError].filter(Boolean).join(". ")}
+            </div>
             {/* Email Field */}
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               <label htmlFor="email" style={{ fontSize: "14px", fontWeight: 500, color: "#E5E7EB" }}>
                 E-posta
               </label>
               <input
+                ref={emailInputRef}
                 id="email"
                 type="email"
                 autoComplete="email"
@@ -608,6 +679,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
               </label>
               <div style={{ position: "relative", display: "flex" }}>
                 <input
+                  ref={passwordInputRef}
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete={isRegister ? "new-password" : "current-password"}
@@ -778,6 +850,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
                     }}
                   >
                     <input
+                      ref={roleBrandInputRef}
                       id="role-brand"
                       type="radio"
                       name="role"

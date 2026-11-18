@@ -19,19 +19,21 @@ def test_cookie_attributes_and_no_token_in_body(client: TestClient):
     assert access_cookie_header is not None
     assert refresh_cookie_header is not None
 
-    # Verify access_token attributes: HttpOnly, Path=/, SameSite=Strict, Secure
+    # Verify access_token attributes: HttpOnly, Path=/, SameSite=Strict, Secure, Max-Age 7 days (H-4)
     access_lower = access_cookie_header.lower()
     assert "httponly" in access_lower
     assert "path=/" in access_lower
     assert "samesite=strict" in access_lower
     assert "secure" in access_lower
+    assert "max-age=604800" in access_lower
 
-    # Verify refresh_token attributes: HttpOnly, Path=/api/auth, SameSite=Strict, Secure
+    # Verify refresh_token attributes: HttpOnly, Path=/api/auth, SameSite=Strict, Secure, Max-Age 7 days
     refresh_lower = refresh_cookie_header.lower()
     assert "httponly" in refresh_lower
     assert "path=/api/auth" in refresh_lower
     assert "samesite=strict" in refresh_lower
     assert "secure" in refresh_lower
+    assert "max-age=604800" in refresh_lower
 
     # AC-9: No tokens in response body
     reg_access_val = resp_reg.cookies["access_token"]
