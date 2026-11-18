@@ -60,11 +60,21 @@ describe("Session Client Lifecycle & Deduplication (AC-6, AC-7, AC-8, AC-9, R-4)
 
   it("deduplicates refresh across tabs via navigator.locks (R-4)", async () => {
     let refreshCalls = 0;
+    let meCalls = 0;
     globalThis.fetch = async (input: RequestInfo | URL) => {
-      if (String(input).includes("/api/auth/refresh")) {
+      const url = String(input);
+      if (url.includes("/api/auth/refresh")) {
         refreshCalls++;
         await new Promise((r) => setTimeout(r, 20));
         return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+      }
+      if (url.includes("/api/auth/me")) {
+        meCalls++;
+        // If refresh already happened once by another tab, /api/auth/me succeeds
+        if (refreshCalls > 0) {
+          return new Response(JSON.stringify({ user: { id: "u1" } }), { status: 200 });
+        }
+        return new Response(null, { status: 401 });
       }
       return new Response(null, { status: 200 });
     };
@@ -89,6 +99,9 @@ describe("Session Client Lifecycle & Deduplication (AC-6, AC-7, AC-8, AC-9, R-4)
     assert.equal(r1, true);
     assert.equal(r2, true);
     assert.equal(lockRequestCount, 2);
+    // H-6 / L-7: Exactly ONE /refresh call made across both tabs!
+    assert.equal(refreshCalls, 1);
+    assert.equal(meCalls, 2);
   });
 
   it("never stores session tokens in localStorage or sessionStorage (AC-9)", async () => {

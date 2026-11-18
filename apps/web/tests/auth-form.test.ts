@@ -1,10 +1,13 @@
-import { describe, it } from "node:test";
+import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { AuthForm } from "../src/components/auth-form.tsx";
 import { JSDOM } from "jsdom";
 import axe from "axe-core";
+
+type RTL = typeof import("@testing-library/react");
+let rtl: RTL;
 
 describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
   describe("UI States (AC-13)", () => {
@@ -154,6 +157,163 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       const dom = new JSDOM(html, { runScripts: "dangerously" });
       const results = await axe.run(dom.window.document.body);
       assert.equal(results.violations.length, 0);
+    });
+  });
+
+  describe("Interactive Flow & Form Behavior (AC-1, AC-13, AC-14, H-6)", () => {
+    before(async () => {
+      const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+        url: "http://localhost",
+      });
+      globalThis.window = dom.window as unknown as Window & typeof globalThis;
+      globalThis.document = dom.window.document;
+      globalThis.self = dom.window as unknown as Window & typeof globalThis;
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      Object.defineProperty(globalThis, "navigator", {
+        value: dom.window.navigator,
+        configurable: true,
+        writable: true,
+      });
+      globalThis.HTMLElement = dom.window.HTMLElement;
+
+      rtl = await import("@testing-library/react");
+    });
+
+    beforeEach(() => {
+      document.body.innerHTML = "";
+    });
+
+    afterEach(() => {
+      rtl.cleanup();
+    });
+
+    it("successful registration triggers onSuccess / navigation", async () => {
+      let successCalled = false;
+      globalThis.fetch = async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/auth/register")) {
+          return new Response(JSON.stringify({ user: { id: "user-123", email: "new@creator.com", role: "creator" } }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(null, { status: 404 });
+      };
+
+      const { container } = rtl.render(
+        React.createElement(AuthForm, {
+          mode: "register",
+          onSuccess: () => {
+            successCalled = true;
+          },
+        })
+      );
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
+      const submitBtn = container.querySelector("button[type='submit']") as HTMLButtonElement;
+
+      rtl.fireEvent.change(emailInput, { target: { value: "new@creator.com" } });
+      rtl.fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
+      rtl.fireEvent.click(roleRadio);
+
+      rtl.fireEvent.click(submitBtn);
+
+      await rtl.waitFor(() => {
+        assert.equal(successCalled, true);
+      });
+    });
+
+    it("prevents double-submission while in flight", async () => {
+      let fetchCount = 0;
+      globalThis.fetch = async () => {
+        fetchCount++;
+        await new Promise((r) => setTimeout(r, 60));
+        return new Response(JSON.stringify({ user: { id: "1" } }), { status: 201 });
+      };
+
+      const { container } = rtl.render(React.createElement(AuthForm, { mode: "register" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
+      const submitBtn = container.querySelector("button[type='submit']") as HTMLButtonElement;
+
+      rtl.fireEvent.change(emailInput, { target: { value: "double@creator.com" } });
+      rtl.fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
+      rtl.fireEvent.click(roleRadio);
+
+      // Click twice in rapid succession
+      rtl.fireEvent.click(submitBtn);
+      rtl.fireEvent.click(submitBtn);
+
+      await rtl.waitFor(() => {
+        assert.equal(fetchCount, 1);
+      });
+    });
+
+    it("keyboard flow submits form on Enter key", async () => {
+      let submitted = false;
+      globalThis.fetch = async () => {
+        submitted = true;
+        return new Response(JSON.stringify({ user: { id: "1" } }), { status: 200 });
+      };
+
+      const { container } = rtl.render(React.createElement(AuthForm, { mode: "login" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      rtl.fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      rtl.fireEvent.change(passInput, { target: { value: "SecretPassword123" } });
+
+      rtl.fireEvent.submit(form);
+
+      await rtl.waitFor(() => {
+        assert.equal(submitted, true);
+      });
+    });
+
+    it("applies aria-invalid and aria-describedby after 422 validation failure", async () => {
+      globalThis.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "VALIDATION_FAILED",
+              message: "Girilen bilgiler geçersiz.",
+              details: [
+                { field: "email", message: "Geçerli bir e-posta adresi girin." },
+                { field: "password", message: "Parola en az 10 karakter olmalı (şu an 5)." },
+              ],
+            },
+          }),
+          { status: 422, headers: { "Content-Type": "application/json" } }
+        );
+      };
+
+      const { container } = rtl.render(React.createElement(AuthForm, { mode: "login" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      rtl.fireEvent.change(emailInput, { target: { value: "valid@format.com" } });
+      rtl.fireEvent.change(passInput, { target: { value: "1234567890" } });
+
+      rtl.fireEvent.submit(form);
+
+      await rtl.waitFor(() => {
+        assert.equal(emailInput.getAttribute("aria-invalid"), "true");
+        assert.equal(emailInput.getAttribute("aria-describedby"), "email-error");
+        assert.equal(passInput.getAttribute("aria-invalid"), "true");
+        assert.equal(passInput.getAttribute("aria-describedby"), "password-error");
+
+        const emailErrEl = container.querySelector("#email-error");
+        const passErrEl = container.querySelector("#password-error");
+        assert.ok(emailErrEl?.textContent?.includes("Geçerli bir e-posta"));
+        assert.ok(passErrEl?.textContent?.includes("Parola en az 10 karakter"));
+      });
     });
   });
 });
