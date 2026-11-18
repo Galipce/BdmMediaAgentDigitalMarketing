@@ -9,9 +9,10 @@
 
 ## Frameworks & layout
 - **Python / AI Engine:** `pytest` + `pytest-asyncio`. Testler `services/ai-engine/tests/` altında toplanır.
-- **Web (Next.js):** `vitest` + `@testing-library/react`. Testler ilgili bileşen yanında veya `apps/web/tests/` altındadır.
+- **Python / Core & Auth API:** `pytest` + `testclient` + PostgreSQL 16 (`scripts/with-postgres`). Testler `services/api/tests/` altındadır.
+- **Web (Next.js):** `node:test` (Node test runner + `tsx` + `jsdom` + `axe-core`). Testler `apps/web/tests/` altındadır. Derleme çıktısı sır taraması `apps/web/scripts/secret-scan.mjs` ile doğrulanır.
 - **Mobile (React Native Expo):** `jest` + `@testing-library/react-native`. Testler `apps/mobile/tests/` altındadır.
-- **Paylaşılan Şemalar (Shared):** `vitest` ile Zod ve tip doğrulama testleri `packages/shared/tests/` altındadır.
+- **Paylaşılan Şemalar (Shared):** `node:test` (`--experimental-strip-types`) ile Zod ve tip doğrulama testleri `packages/shared/tests/` altındadır.
 
 ## What must be tested
 - **İş Kuralları (Business Rules):** `docs/domain.md` içindeki tüm kurallar (BR-1…BR-4) birim ve entegrasyon testleriyle doğrulanır.
