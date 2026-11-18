@@ -12,9 +12,14 @@ from .config import (
 )
 from .db import get_db
 from .errors import APIError
-from .limits import check_and_record_register_attempt, get_client_ip
+from .limits import (
+    check_and_record_register_attempt,
+    check_login_lockout,
+    get_client_ip,
+    record_login_attempt,
+)
 from .models import SessionModel, User
-from .passwords import hash_password
+from .passwords import fake_verify, hash_password, verify_password
 from .tokens import create_access_token, create_refresh_token
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -178,3 +183,113 @@ async def register(
             "createdAt": user.created_at.isoformat(),
         }
     }
+
+
+@router.post("/login")
+@router.post("/giris")
+async def login(
+    request: Request,
+    response: Response,
+    payload: dict[str, Any],
+    db: Session = Depends(get_db),
+):
+    now = now_utc()
+    client_ip = get_client_ip(request)
+
+    raw_email = payload.get("email")
+    raw_password = payload.get("password")
+    if (
+        not raw_email
+        or not isinstance(raw_email, str)
+        or not raw_password
+        or not isinstance(raw_password, str)
+    ):
+        raise APIError(
+            status_code=401,
+            code="INVALID_CREDENTIALS",
+            message="E-posta ya da parola hatalı. Bilgilerinizi kontrol edip tekrar deneyin.",
+        )
+
+    email = raw_email.strip().lower()
+
+    # 1. Check if email is locked
+    check_login_lockout(db, email, now)
+
+    # 2. Query user
+    user = db.query(User).filter(User.email == email).first()
+
+    # 3. Verify password or fake_verify
+    is_valid = False
+    if user:
+        is_valid = verify_password(str(user.password_hash), raw_password)
+    else:
+        fake_verify()
+
+    if not is_valid:
+        # Record failure
+        record_login_attempt(db, email, is_successful=False, ip=client_ip, now=now)
+        # Check if this failure triggered lockout
+        check_login_lockout(db, email, now)
+        raise APIError(
+            status_code=401,
+            code="INVALID_CREDENTIALS",
+            message="E-posta ya da parola hatalı. Bilgilerinizi kontrol edip tekrar deneyin.",
+        )
+
+    assert user is not None
+
+    # Success: reset login attempt counter for this email
+
+    record_login_attempt(db, email, is_successful=True, ip=client_ip, now=now)
+
+    # Create new session
+    raw_refresh, hashed_refresh = create_refresh_token()
+    session = SessionModel(
+        user_id=user.id,
+        refresh_token_hash=hashed_refresh,
+        created_at=now,
+        expires_at=now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+        is_revoked=False,
+    )
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+
+    # Create access token
+    access_token = create_access_token(
+        user_id=str(user.id),
+        email=str(user.email),
+        role=str(user.role),
+        session_id=str(session.id),
+        exp_minutes=ACCESS_TOKEN_EXPIRE_MINUTES,
+    )
+
+    # Set cookies
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+        httponly=True,
+        secure=True,
+        samesite="strict",
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value=raw_refresh,
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
+        path="/api/auth",
+        httponly=True,
+        secure=True,
+        samesite="strict",
+    )
+
+    return {
+        "user": {
+            "id": str(user.id),
+            "email": str(user.email),
+            "role": str(user.role),
+            "createdAt": user.created_at.isoformat(),
+        }
+    }
+
