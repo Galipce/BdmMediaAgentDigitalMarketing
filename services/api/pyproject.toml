@@ -1,0 +1,30 @@
+[project]
+name = "bdm-media-api"
+version = "0.1.0"
+description = "BDM Media Auth & Core API Service"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "pydantic>=2.7.0",
+    "sqlalchemy>=2.0.0",
+    "alembic>=1.13.0",
+    "psycopg2-binary>=2.9.9",
+    "argon2-cffi>=23.1.0",
+    "pyjwt>=2.8.0",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+
+[tool.mypy]
+mypy_path = ["services/api"]
+explicit_package_bases = true
+ignore_missing_imports = true
+

@@ -1,0 +1,57 @@
+#!/bin/sh
+# scripts/with-postgres — Run a command with an ephemeral PostgreSQL container
+# Starts a container on a random port, waits for it to become ready,
+# exports DATABASE_URL, runs the provided command, and ensures cleanup on exit.
+set -u
+
+CNAME="bdm_test_pg_$$"
+cleanup() {
+  docker rm -f "$CNAME" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+
+docker run -d --rm \
+  --name "$CNAME" \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=bdm_test \
+  -p 127.0.0.1::5432 \
+  postgres:16-alpine >/dev/null
+
+tries=0
+while [ $tries -lt 60 ]; do
+  if docker exec "$CNAME" pg_isready -U postgres -d bdm_test >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.2
+  tries=$((tries + 1))
+done
+
+if [ $tries -ge 60 ]; then
+  echo "ERROR: PostgreSQL container failed to start in time" >&2
+  exit 1
+fi
+
+PORT_INFO=$(docker port "$CNAME" 5432)
+PORT=$(echo "$PORT_INFO" | sed -n 's/.*:\([0-9]*\)$/\1/p' | head -n 1)
+
+if [ -z "$PORT" ]; then
+  echo "ERROR: Failed to determine PostgreSQL host port" >&2
+  exit 1
+fi
+
+export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PORT/bdm_test"
+
+if [ $# -eq 0 ]; then
+  echo "usage: ./scripts/with-postgres <command> [args...]" >&2
+  exit 2
+fi
+
+# Run migrations if migrations directory and alembic.ini exist
+if [ -f "services/api/alembic.ini" ] && [ -d "services/api/migrations" ]; then
+  services/api/run alembic -c services/api/alembic.ini upgrade head >/dev/null 2>&1 || true
+fi
+
+"$@"
+EXIT_CODE=$?
+exit $EXIT_CODE
