@@ -43,4 +43,21 @@ describe("Web Middleware Session Gate (AC-12)", () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("location"), null);
   });
+
+  it("allows request on / when access_token cookie is present even if JWT payload exp is expired (M-3, H-4)", () => {
+    // Expired JWT payload (exp: 1 hour in the past). Middleware only checks cookie existence.
+    const expiredPayload = Buffer.from(
+      JSON.stringify({ sub: "user-1", exp: Math.floor(Date.now() / 1000) - 3600 })
+    ).toString("base64url");
+    const expiredJwt = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${expiredPayload}.dummySignature`;
+
+    const req = new NextRequest("http://localhost:3000/", {
+      headers: {
+        cookie: `access_token=${expiredJwt}`,
+      },
+    });
+    const res = middleware(req);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("location"), null);
+  });
 });
