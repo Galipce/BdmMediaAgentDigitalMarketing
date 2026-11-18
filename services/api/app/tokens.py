@@ -32,7 +32,17 @@ def create_access_token(
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
-    return jwt.decode(token, get_jwt_secret(), algorithms=[ALGORITHM])
+    payload: dict[str, Any] = jwt.decode(
+        token,
+        get_jwt_secret(),
+        algorithms=[ALGORITHM],
+        options={"verify_exp": False},
+    )
+    exp = payload.get("exp")
+    if exp is not None and now_utc().timestamp() > exp:
+        raise jwt.ExpiredSignatureError("Signature has expired")
+    return payload
+
 
 
 def hash_token(raw_token: str) -> str:

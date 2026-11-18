@@ -37,11 +37,12 @@ def check_and_record_register_attempt(db: Session, ip: str, now: datetime) -> No
         db.query(RegisterAttempt)
         .filter(
             RegisterAttempt.ip_address == ip,
-            RegisterAttempt.attempted_at >= cutoff,  # type: ignore[arg-type]
+            RegisterAttempt.attempted_at >= cutoff,
         )
         .order_by(RegisterAttempt.attempted_at.asc())
         .all()
     )
+
 
 
     if len(attempts) >= REGISTER_RATE_LIMIT_MAX:
@@ -73,8 +74,9 @@ def check_login_lockout(db: Session, email: str, now: datetime) -> None:
         .filter(
             LoginAttempt.email == email,
             LoginAttempt.is_successful.is_(False),
-            LoginAttempt.attempted_at >= cutoff,  # type: ignore[arg-type]
+            LoginAttempt.attempted_at >= cutoff,
         )
+
 
         .order_by(LoginAttempt.attempted_at.asc())
         .all()
