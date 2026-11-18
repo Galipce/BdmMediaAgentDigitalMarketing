@@ -74,16 +74,25 @@ function assertNoProhibitedSecretsInWebConfig() {
     }
   }
 
-  // 2. Check next.config.js for env, serverRuntimeConfig, publicRuntimeConfig (L-2)
-  const nextConfigPath = path.join(appDir, 'next.config.js');
-  if (fs.existsSync(nextConfigPath)) {
-    const configContent = fs.readFileSync(nextConfigPath, 'utf8');
-    const configSections = ['env', 'serverRuntimeConfig', 'publicRuntimeConfig'];
+  // 2. Check all apps/web/next.config.{js,mjs,cjs,ts} files (L-2, I-1)
+  const configNames = ['next.config.js', 'next.config.mjs', 'next.config.cjs', 'next.config.ts'];
+  const foundConfigs = configNames
+    .map((name) => path.join(appDir, name))
+    .filter((fullPath) => fs.existsSync(fullPath));
+
+  if (foundConfigs.length === 0) {
+    assert.fail(`No next.config file found in ${appDir} (checked ${configNames.join(', ')})`);
+  }
+
+  const configSections = ['env', 'serverRuntimeConfig', 'publicRuntimeConfig'];
+  for (const configPath of foundConfigs) {
+    const configContent = fs.readFileSync(configPath, 'utf8');
+    const baseName = path.basename(configPath);
     for (const section of configSections) {
       for (const secret of prohibited) {
         const pattern = new RegExp(`${section}[\\s\\S]*?${secret}`, 'm');
         if (pattern.test(configContent)) {
-          assert.fail(`Prohibited secret "${secret}" exposed in next.config.js under "${section}"`);
+          assert.fail(`Prohibited secret "${secret}" exposed in ${baseName} under "${section}"`);
         }
       }
     }
