@@ -3,7 +3,9 @@ import { z } from "zod";
 export const RoleSchema = z.enum(["creator", "brand", "admin"]);
 export type Role = z.infer<typeof RoleSchema>;
 
-export const RegisterRoleSchema = z.enum(["creator", "brand"]);
+export const RegisterRoleSchema = z.enum(["creator", "brand"], {
+  message: "Hesap türünü seçin.",
+});
 export type RegisterRole = z.infer<typeof RegisterRoleSchema>;
 
 export const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -13,13 +15,14 @@ export const RegisterInputSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
+    .max(254, "Geçerli bir e-posta adresi girin.")
     .refine((val) => EMAIL_REGEX.test(val), {
-      message: "Geçerli bir e-posta adresi giriniz.",
+      message: "Geçerli bir e-posta adresi girin.",
     }),
   password: z
     .string()
-    .min(10, "Parola en az 10 karakter olmalıdır.")
-    .max(128, "Parola en fazla 128 karakter olabilir."),
+    .min(10, "Parola en az 10 karakter olmalı.")
+    .max(128, "Parola en fazla 128 karakter olmalı."),
   role: RegisterRoleSchema,
 });
 export type RegisterInput = z.infer<typeof RegisterInputSchema>;
@@ -29,8 +32,9 @@ export const LoginInputSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
+    .max(254, "Geçerli bir e-posta adresi girin.")
     .refine((val) => EMAIL_REGEX.test(val), {
-      message: "Geçerli bir e-posta adresi giriniz.",
+      message: "Geçerli bir e-posta adresi girin.",
     }),
   password: z.string().min(1, "Parola boş olamaz."),
 });

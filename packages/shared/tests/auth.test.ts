@@ -42,7 +42,7 @@ describe("Shared Auth Schemas & Contracts (Spec 0008)", () => {
             password: "a".repeat(9),
             role: "creator",
           }),
-        /Parola en az 10 karakter olmalıdır/
+        /Parola en az 10 karakter olmalı/
       );
     });
 
@@ -54,7 +54,7 @@ describe("Shared Auth Schemas & Contracts (Spec 0008)", () => {
             password: "a".repeat(129),
             role: "brand",
           }),
-        /Parola en fazla 128 karakter olabilir/
+        /Parola en fazla 128 karakter olmalı/
       );
     });
 
@@ -192,6 +192,30 @@ describe("Shared Auth Schemas & Contracts (Spec 0008)", () => {
       });
       assert.equal(err.error.code, "VALIDATION_FAILED");
       assert.equal(err.error.details.length, 1);
+    });
+  });
+
+  describe("Shared & API Contract Identity (test_contract.py alignment)", () => {
+    test("validates exact test_contract register payload shape", () => {
+      const regPayload = {
+        email: "contract.user@example.com",
+        password: "validContractPassword123",
+        role: "creator" as const,
+      };
+      const parsed = RegisterInputSchema.parse(regPayload);
+      assert.equal(parsed.email, regPayload.email);
+      assert.equal(parsed.password, regPayload.password);
+      assert.equal(parsed.role, regPayload.role);
+    });
+
+    test("validates exact test_contract login payload shape", () => {
+      const loginPayload = {
+        email: "contract.user@example.com",
+        password: "validContractPassword123",
+      };
+      const parsed = LoginInputSchema.parse(loginPayload);
+      assert.equal(parsed.email, loginPayload.email);
+      assert.equal(parsed.password, loginPayload.password);
     });
   });
 });
