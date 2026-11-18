@@ -473,5 +473,63 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
       unmount();
     });
+
+    it("transitions to offline state on 503 with JSON body for login (L-1)", async () => {
+      globalThis.fetch = async () => {
+        return new Response(
+          JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "service unavailable" } }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        );
+      };
+
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "Password123!" } });
+      fireEvent.submit(form);
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const alert = container.querySelector("[role='alert']");
+      assert.ok(alert);
+      assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
+      unmount();
+    });
+
+    it("transitions to offline state on 503 with JSON body for register (L-1)", async () => {
+      globalThis.fetch = async () => {
+        return new Response(
+          JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "service unavailable" } }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        );
+      };
+
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+
+      const emailInput = container.querySelector("input#email") as HTMLInputElement;
+      const passInput = container.querySelector("input#password") as HTMLInputElement;
+      const roleRadio = container.querySelector("input#role-creator") as HTMLInputElement;
+      const form = container.querySelector("form") as HTMLFormElement;
+
+      fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
+      fireEvent.change(passInput, { target: { value: "Password123!" } });
+      fireEvent.click(roleRadio);
+      fireEvent.submit(form);
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const alert = container.querySelector("[role='alert']");
+      assert.ok(alert);
+      assert.ok(alert?.textContent?.includes("Sunucuya ulaşılamıyor."));
+      unmount();
+    });
   });
 });
