@@ -39,7 +39,7 @@ const FIELD_IDS: Record<keyof FieldErrors, string> = {
   category: "f-cat",
   budgetCents: "f-budget",
   deadline: "f-deadline",
-  guidelines: "f-guide-0",
+  guidelines: "f-guide",
 };
 
 function initialValues(b?: BriefView): BriefFormValues {
@@ -212,7 +212,7 @@ export function BriefForm({ mode, initial, submitting = false, fieldErrors, offl
           <p id="f-deadline-hint" style={{ margin: 0, fontSize: 13, color: ui.muted }}>Yerel saatinizle. En erken 24 saat, en geç 365 gün sonrası.</p>
         </div>
 
-        <fieldset style={{ margin: 0, padding: 0, border: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+        <fieldset id="f-guide" tabIndex={-1} aria-describedby={describedBy("guidelines")} style={{ margin: 0, padding: 0, border: 0, display: "flex", flexDirection: "column", gap: 10 }}>
           <legend style={{ padding: 0, marginBottom: 8, fontSize: 14, fontWeight: 500, color: "#E5E7EB" }}>
             Yönergeler <span style={{ color: ui.muted, fontWeight: 400 }}>(isteğe bağlı, {values.guidelines.length} / {BRIEF_LIMITS.guidelinesMax})</span>
           </legend>
@@ -221,7 +221,7 @@ export function BriefForm({ mode, initial, submitting = false, fieldErrors, offl
               <label htmlFor={`f-guide-${i}`} className="bdm-sr">
                 Yönerge {i + 1}
               </label>
-              <input id={`f-guide-${i}`} type="text" value={g} onChange={(e) => set("guidelines", values.guidelines.map((x, j) => (j === i ? e.target.value : x)))} style={{ ...inputStyle(false), flex: "1 1 auto", minWidth: 0, height: 44 }} />
+              <input id={`f-guide-${i}`} type="text" value={g} onChange={(e) => set("guidelines", values.guidelines.map((x, j) => (j === i ? e.target.value : x)))} aria-invalid={!!errors.guidelines} aria-describedby={describedBy("guidelines")} style={{ ...inputStyle(!!errors.guidelines), flex: "1 1 auto", minWidth: 0, height: 44 }} />
               <button type="button" aria-label={`Yönerge ${i + 1}’i kaldır`} onClick={() => set("guidelines", values.guidelines.filter((_, j) => j !== i))} style={{ ...secondaryButton, width: 44, minHeight: 44, padding: 0 }}>
                 ×
               </button>

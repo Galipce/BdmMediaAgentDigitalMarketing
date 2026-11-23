@@ -83,6 +83,28 @@ describe("BriefForm — states (AC-11)", () => {
     unmount();
   });
 
+  it("guideline error is tied to the guideline inputs and the summary link target exists (review L-1)", () => {
+    const msg = "Her yönerge 1–300 karakter olmalıdır.";
+    const { getByRole, getByLabelText, unmount } = render(h(BriefForm, { mode: "create", fieldErrors: { guidelines: msg } }));
+    const input = getByLabelText("Yönerge 1");
+    assert.equal(input.getAttribute("aria-invalid"), "true");
+    assert.ok((input.getAttribute("aria-describedby") ?? "").split(" ").includes("f-guide-error"));
+    assert.equal(document.getElementById("f-guide-error")?.textContent, msg);
+    const fieldset = document.getElementById("f-guide");
+    assert.equal(fieldset?.tagName, "FIELDSET");
+    assert.ok((fieldset?.getAttribute("aria-describedby") ?? "").includes("f-guide-error"));
+    assert.equal(getByRole("link", { name: "Yönergeler" }).getAttribute("href"), "#f-guide");
+    unmount();
+  });
+
+  it("guideline summary link still has a target when every guideline row is removed (review L-1)", async () => {
+    const { getByRole, rerender, unmount } = render(h(BriefForm, { mode: "create" }));
+    await userEvent.setup({ document }).click(getByRole("button", { name: "Yönerge 1’i kaldır" }));
+    rerender(h(BriefForm, { mode: "create", fieldErrors: { guidelines: "Yönerge hatası" } }));
+    assert.equal(document.getElementById("f-guide")?.tagName, "FIELDSET");
+    unmount();
+  });
+
   it("submitting: buttons disabled and a second submit is ignored", async () => {
     let submits = 0;
     const { getByRole, unmount } = render(h(BriefForm, { mode: "create", submitting: "publish", onSubmit: () => submits++ }));
@@ -113,7 +135,7 @@ describe("BriefForm — states (AC-11)", () => {
   });
 
   it("axe-core: empty and error states have no violations (AC-12)", async () => {
-    for (const el of [h(BriefForm, { mode: "create" }), h(BriefForm, { mode: "create", fieldErrors: { title: "Başlık en az 3 karakter olmalı." } })]) {
+    for (const el of [h(BriefForm, { mode: "create" }), h(BriefForm, { mode: "create", fieldErrors: { title: "Başlık en az 3 karakter olmalı." } }), h(BriefForm, { mode: "create", fieldErrors: { guidelines: "Her yönerge 1–300 karakter olmalıdır." } })]) {
       const { container, unmount } = render(el);
       const results = await axe.run(container, AXE_OPTS);
       assert.deepEqual(results.violations.map((v) => v.id), []);
