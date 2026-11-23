@@ -15,11 +15,12 @@ olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikme
 | `apps/mobile` | (Ertelendi — kendi spec'iyle döner) İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
 | `apps/web` | Marka/Ajans paneli: kampanya yönetimi, creator briefleri, video revizyonları ve onay süreçleri. | Web UI oturumu, kampanya arayüz durumu. |
 | `services/ai-engine` | Ses/STT (Whisper), LLM ajan mantığı (Claude/Gemini), video kurgu motoru (FFmpeg) ve niş şablon render. | Video render işleri, transkriptler, şablon kütüphanesi, AI istemleri. |
-| `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator iş birliği ve oturum yönetimi (ADR 0001: FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Argon2id + JWT HttpOnly çerezler). | Kullanıcılar, oturumlar (sessions), kilit ve kayıt hız limitleri, veritabanı kayıtları. |
+| `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator iş birliği ve oturum yönetimi (ADR 0001: FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Argon2id + JWT HttpOnly çerezler). | Kullanıcılar, oturumlar (sessions), kilit ve kayıt hız limitleri, briefler ve brief başvuruları (spec 0009: brief kuralları sunucuda tek otorite, `app/brief_rules.py`; TS `transitionBrief` ile ortak vaka tablosu `packages/shared/tests/fixtures/brief-transitions.json`), veritabanı kayıtları. |
 | `packages/shared` | Web ve Mobil arasında paylaşılan Zod şemaları, veri modelleri ve API istemci tipleri. | Ortak TypeScript tip tanımları ve doğrulama kuralları. |
 
 ## Communication rules
 - `apps/mobile` ve `apps/web`, arka uç ile yalnızca REST API ve WebSocket (canlı mesajlaşma ve render ilerlemesi için) üzerinden haberleşir.
+- `apps/web` tarayıcıya yalnızca kendi kökenini gösterir; `/api/auth/*`, `/api/briefs`, `/api/briefs/*` ve `/api/me/*` istekleri Next `rewrites` ile `services/api` servisine iletilir (spec 0008, 0009). Brief değiştiren her istek brief satırını kilitleyerek (`SELECT … FOR UPDATE`) çalışır.
 - Video işleme ve transkripsiyon gibi ağır işlemler senkron HTTP yerine Redis kuyruğu (Celery/Arq) üzerinden asenkron işletilir.
 - İstemciler (Web/Mobile) doğrudan S3/R2 depolamasına erişemez; yükleme ve indirmeler sunucu tarafından üretilen süreli imzalı URL'ler (Presigned URLs) ile yapılır.
 
