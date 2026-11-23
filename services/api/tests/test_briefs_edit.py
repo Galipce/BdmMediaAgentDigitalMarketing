@@ -65,6 +65,17 @@ def test_edit_after_publish_locked(brand, fixed_now):
     assert brand.client.get(f"/api/briefs/{b['id']}").json()["brief"] == before
 
 
+
+def test_locked_before_field_validation(brand, fixed_now):
+    """An invalid body on a published brief still answers BRIEF_LOCKED (review round 1 I-3)."""
+    b = _create(brand, fixed_now)
+    assert _transition(brand, b["id"], "published", "draft").status_code == 200
+    before = brand.client.get(f"/api/briefs/{b['id']}").json()["brief"]
+    for body in ({"budgetCents": 99}, {"title": None}, {"unexpected": "x"}, {"title": "ab", "deadline": "yarın"}):
+        r = brand.client.patch(f"/api/briefs/{b['id']}", json=body)
+        assert (r.status_code, r.json()["error"]["code"]) == (409, "BRIEF_LOCKED"), (body, r.text)
+    assert brand.client.get(f"/api/briefs/{b['id']}").json()["brief"] == before
+
 def test_publish_stale_deadline_rejected(brand, fixed_now):
     b = _create(brand, fixed_now, deadline=iso(fixed_now + timedelta(hours=25)))
     advance_clock(2 * 3600)  # now the deadline is only 23 h away

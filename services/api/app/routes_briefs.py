@@ -222,18 +222,19 @@ async def edit_brief(
     brief = load_visible(db, brief_id, user, lock=True)
     if user.role != "brand" or brief.brand_id != user.id:
         raise unauthorized_role("Yetkisiz işlem: taslağı yalnızca sahibi marka düzenleyebilir.")
-    now = now_utc()
-    details = rules.null_and_unknown_details(body, rules.EDITABLE_FIELDS)
-    clean, field_errors = rules.validate_brief_fields(body, now, partial=True)
-    details.extend(field_errors)
-    if details:
-        raise validation_failed(details)
+    # The lock is the rule that applies first: a published brief is locked whatever the body says.
     if brief.status != "draft":
         raise APIError(
             status_code=409,
             code="BRIEF_LOCKED",
             message="Yayınlanmış bir briefin içeriği değiştirilemez.",
         )
+    now = now_utc()
+    details = rules.null_and_unknown_details(body, rules.EDITABLE_FIELDS)
+    clean, field_errors = rules.validate_brief_fields(body, now, partial=True)
+    details.extend(field_errors)
+    if details:
+        raise validation_failed(details)
     columns = {
         "title": "title",
         "description": "description",
