@@ -45,6 +45,20 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
   const [formError, setFormError] = useState<string | undefined>();
   const inFlight = useRef(false);
 
+  // Screen changes move focus to the new screen's heading (review round 1 I-2). A detail
+  // that is still loading has no heading yet; the effect runs again once it renders.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusedScreen = useRef("list");
+  const screenKey = screen.kind === "detail" ? `detail:${screen.id}` : screen.kind === "form" ? `form:${screen.mode}` : "list";
+  useEffect(() => {
+    if (focusedScreen.current === screenKey) return;
+    const heading = rootRef.current?.querySelector("h1");
+    if (!heading) return;
+    focusedScreen.current = screenKey;
+    heading.tabIndex = -1;
+    heading.focus();
+  });
+
   const loadList = useCallback(
     async (nextView: CreatorView = view) => {
       setListState("loading");
@@ -179,7 +193,7 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
   };
 
   return (
-    <div className="bdm-briefs" style={{ width: "100%", maxWidth: 1120, margin: "0 auto", color: ui.text, textAlign: "left" }}>
+    <div ref={rootRef} className="bdm-briefs" style={{ width: "100%", maxWidth: 1120, margin: "0 auto", color: ui.text, textAlign: "left" }}>
       <BriefsStyles />
       {screen.kind === "list" ? (
         <BriefList

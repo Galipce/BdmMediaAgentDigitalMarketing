@@ -245,3 +245,39 @@ describe("BriefsPanel — detail actions against the API", () => {
     }
   });
 });
+
+describe("BriefsPanel — focus follows the screen (review I-2, AC-12)", () => {
+  it("list → detail → list: focus lands on each new heading; Tab from the heading reaches 'Başvur'", async () => {
+    const open = brief({});
+    const api = fakeApi({ list: async () => ({ ok: true, data: { briefs: [open] } }), get: async () => ({ ok: true, data: { brief: open } }) });
+    const user = userEvent.setup({ document });
+    const { findByRole, unmount } = render(h(BriefsPanel, { user: { email: "deniz.creator@ornek.com", role: "creator" }, api }));
+    const title = await findByRole("button", { name: "Kış koleksiyonu tanıtımı" });
+    assert.notEqual(document.activeElement?.tagName, "H1", "no focus jump on first load");
+    title.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => assert.equal(document.activeElement?.tagName, "H1"));
+    assert.equal(document.activeElement?.textContent, "Kış koleksiyonu tanıtımı");
+    let reached = false;
+    for (let i = 0; i < 8 && !reached; i++) {
+      await user.tab();
+      reached = document.activeElement?.textContent === "Başvur";
+    }
+    assert.ok(reached, "Tab order from the heading reaches the apply button");
+    await user.click(await findByRole("button", { name: /‹ Briefler/ }));
+    await waitFor(() => assert.equal(document.activeElement?.tagName, "H1"));
+    assert.ok(document.activeElement?.textContent?.length);
+    unmount();
+  });
+
+  it("brand opens the create form: focus on 'Yeni brief' heading", async () => {
+    const api = fakeApi({ list: async () => ({ ok: true, data: { briefs: [] } }) });
+    const user = userEvent.setup({ document });
+    const { findAllByRole, unmount } = render(h(BriefsPanel, { user: { email: "m@o.com", role: "brand" }, api }));
+    const [create] = await findAllByRole("button", { name: /Yeni brief/ });
+    await user.click(create);
+    await waitFor(() => assert.equal(document.activeElement?.textContent, "Yeni brief"));
+    assert.equal(document.activeElement?.tagName, "H1");
+    unmount();
+  });
+});
