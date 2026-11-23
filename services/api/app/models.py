@@ -2,12 +2,15 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
+    Text,
     Boolean,
     DateTime,
     ForeignKey,
     Integer,
     String,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .clock import now_utc
@@ -76,4 +79,58 @@ class RegisterAttempt(Base):
     ip_address: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     attempted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=now_utc, nullable=False, index=True
+    )
+
+
+def generate_uuid7() -> str:
+    """UUIDv7 (time-ordered) id, as docs/conventions.md requires for new records."""
+    import os
+    import time
+
+    unix_ms = time.time_ns() // 1_000_000
+    rand = int.from_bytes(os.urandom(10), "big")
+    value = (unix_ms & ((1 << 48) - 1)) << 80
+    value |= 0x7 << 76
+    value |= ((rand >> 62) & 0xFFF) << 64
+    value |= 0b10 << 62
+    value |= rand & ((1 << 62) - 1)
+    return str(uuid.UUID(int=value))
+
+
+class Brief(Base):
+    __tablename__ = "briefs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    budget_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    assigned_creator_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    deliverable_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    guidelines: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BriefApplication(Base):
+    __tablename__ = "brief_applications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    brief_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("briefs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    creator_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )

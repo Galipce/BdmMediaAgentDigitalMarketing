@@ -33,7 +33,8 @@ def clean_db():
         with factory() as session:
             session.execute(
                 text(
-                    "TRUNCATE TABLE register_attempts, login_attempts, sessions, users CASCADE;"
+                    "TRUNCATE TABLE brief_applications, briefs, register_attempts, "
+                    "login_attempts, sessions, users CASCADE;"
                 )
             )
             session.commit()
@@ -43,7 +44,8 @@ def clean_db():
         with factory() as session:
             session.execute(
                 text(
-                    "TRUNCATE TABLE register_attempts, login_attempts, sessions, users CASCADE;"
+                    "TRUNCATE TABLE brief_applications, briefs, register_attempts, "
+                    "login_attempts, sessions, users CASCADE;"
                 )
             )
             session.commit()
