@@ -3,7 +3,10 @@ a draft whose deadline no longer fits cannot be published."""
 
 from datetime import timedelta
 
+import pytest
+
 from app.clock import advance_clock
+from tests.brief_flow import assigned_brief, ok_transition, submitted_brief
 from tests.conftest import iso, valid_brief_body
 
 
@@ -86,3 +89,26 @@ def test_publish_stale_deadline_rejected(brand, fixed_now):
     assert err["code"] == "VALIDATION_FAILED"
     assert ("deadline", "DEADLINE_RANGE") in {(d["field"], d["code"]) for d in err["details"]}
     assert brand.client.get(f"/api/briefs/{b['id']}").json()["brief"]["status"] == "draft"
+
+
+@pytest.mark.parametrize("state", ["assigned", "submitted", "approved", "completed", "cancelled"])
+def test_edit_locked_in_later_states(brand, creator, fixed_now, state):
+    """AC-3 'yayındaki ya da sonraki bir durumdaki' — every later state is locked (review round 1 L-2)."""
+    if state == "cancelled":
+        b = _create(brand, fixed_now)
+        assert _transition(brand, b["id"], "published", "draft").status_code == 200
+        b = ok_transition(brand, b["id"], "cancelled", "published")
+    elif state == "assigned":
+        b = assigned_brief(brand, creator, fixed_now)
+    else:
+        b = submitted_brief(brand, creator, fixed_now)
+        if state in ("approved", "completed"):
+            b = ok_transition(brand, b["id"], "approved", "submitted")
+        if state == "completed":
+            b = ok_transition(brand, b["id"], "completed", "approved")
+    assert b["status"] == state
+    before = brand.client.get(f"/api/briefs/{b['id']}").json()["brief"]
+    for field, value in (("title", "Değiştirilmiş başlık"), ("budgetCents", 500), ("guidelines", [])):
+        r = brand.client.patch(f"/api/briefs/{b['id']}", json={field: value})
+        assert (r.status_code, r.json()["error"]["code"]) == (409, "BRIEF_LOCKED"), r.text
+    assert brand.client.get(f"/api/briefs/{b['id']}").json()["brief"] == before

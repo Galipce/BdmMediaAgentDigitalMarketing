@@ -109,6 +109,13 @@ BOUNDARY_CASES = [
     ("category", "gaming", False, "CATEGORY_INVALID"),
     ("category", ["tech"], False, "FIELD_TYPE"),
     ("unexpected", "değer", False, "FIELD_UNKNOWN"),
+    # Empty or blank text counts as not given (R-9) → the field's own code (review round 1 L-2).
+    ("title", "", False, "TITLE_LENGTH"),
+    ("title", "   ", False, "TITLE_LENGTH"),
+    ("description", "", False, "DESCRIPTION_LENGTH"),
+    ("description", " \n\t ", False, "DESCRIPTION_LENGTH"),
+    ("deadline", "", False, "DEADLINE_INVALID"),
+    ("deadline", "   ", False, "DEADLINE_INVALID"),
 ]
 
 
