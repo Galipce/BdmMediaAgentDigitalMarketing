@@ -192,4 +192,56 @@ describe("BriefsPanel — detail actions against the API", () => {
     assert.equal((await findByRole("heading", { level: 1 })).textContent, "Brief bulunamadı");
     unmount();
   });
+
+  it("opening offline: alert with Tekrar dene instead of an endless skeleton; retry loads (review M-1)", async () => {
+    let n = 0;
+    const open = brief({});
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [open] } }),
+      get: async () => (n++ === 0 ? { ok: false, status: 0, offline: true, code: "OFFLINE", message: "x", details: [] } : { ok: true, data: { brief: open } }),
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findByTestId, queryByTestId, unmount } = render(h(BriefsPanel, { user: { email: "m@o.com", role: "brand" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    await findByTestId("detail-open-failed");
+    assert.equal(queryByTestId("detail-loading"), null);
+    assert.ok((await findByRole("alert")).textContent?.includes("Sunucuya ulaşılamıyor."));
+    await user.click(await findByRole("button", { name: "Tekrar dene" }));
+    await findByTestId("brief-detail");
+    assert.deepEqual(api.calls.filter((c) => c.startsWith("get")).length, 2);
+    unmount();
+  });
+
+  it("opening with a non-404 rejection shows the rejected alert (review M-1)", async () => {
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [brief({})] } }),
+      get: async () => ({ ok: false, status: 500, offline: false, code: "INTERNAL", message: "Beklenmeyen bir hata oluştu.", details: [] }),
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findByTestId, unmount } = render(h(BriefsPanel, { user: { email: "m@o.com", role: "brand" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    await findByTestId("detail-open-failed");
+    assert.ok((await findByRole("alert")).textContent?.includes("Beklenmeyen bir hata oluştu."));
+    unmount();
+  });
+
+  it("offline during an action keeps the brief and offers Tekrar dene (review M-1)", async () => {
+    let retried = 0;
+    const { getByRole, unmount } = render(h(BriefDetail, { ...brandProps, brief: brief({}), notice: { kind: "offline" }, onRetry: () => retried++ }));
+    await userEvent.setup({ document }).click(getByRole("button", { name: "Tekrar dene" }));
+    assert.equal(retried, 1);
+    unmount();
+  });
+
+  it("axe-core: open-failed states have no violations (review M-1)", async () => {
+    for (const el of [
+      h(BriefDetail, { ...brandProps, notice: { kind: "offline" }, onRetry: () => {} }),
+      h(BriefDetail, { ...brandProps, notice: { kind: "rejected", message: "Beklenmeyen bir hata oluştu." } }),
+    ]) {
+      const { container, unmount } = render(el);
+      const results = await axe.run(container, AXE_OPTS);
+      assert.deepEqual(results.violations.map((v) => v.id), []);
+      unmount();
+    }
+  });
 });

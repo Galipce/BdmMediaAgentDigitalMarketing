@@ -32,6 +32,8 @@ export interface BriefDetailProps {
   urlError?: string;
   onAction?: (action: DetailAction, arg?: string) => void;
   onBack?: () => void;
+  /** Reloads the brief; offered with every "Sunucuya ulaşılamıyor." notice (spec States). */
+  onRetry?: () => void;
 }
 
 const BUSY_LABEL: Partial<Record<DetailAction, string>> = {
@@ -96,6 +98,7 @@ export function BriefDetail({
   urlError,
   onAction,
   onBack,
+  onRetry,
 }: BriefDetailProps) {
   const [url, setUrl] = useState("");
   const back = (
@@ -119,6 +122,28 @@ export function BriefDetail({
             Briefler’e dön
           </button>
         </section>
+      </div>
+    );
+  }
+
+  const retryButton = onRetry ? (
+    <button type="button" onClick={onRetry} style={{ ...secondaryButton, minHeight: 44, border: `1px solid ${ui.errorBd}`, color: ui.errorFg }}>
+      Tekrar dene
+    </button>
+  ) : undefined;
+
+  if (!brief && notice && !loading) {
+    return (
+      <div data-testid="detail-open-failed" style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+        {back}
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Brief açılamadı</h1>
+        {notice.kind === "rejected" ? (
+          <Alert tone="error" title="İşlem yapılamadı.">{notice.message}</Alert>
+        ) : (
+          <Alert tone="error" title="Sunucuya ulaşılamıyor." action={retryButton}>
+            Brief yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.
+          </Alert>
+        )}
       </div>
     );
   }
@@ -280,7 +305,7 @@ export function BriefDetail({
       ) : null}
       {notice?.kind === "rejected" ? <Alert tone="error" title="İşlem yapılamadı.">{notice.message}</Alert> : null}
       {notice?.kind === "offline" ? (
-        <Alert tone="error" title="Sunucuya ulaşılamıyor.">
+        <Alert tone="error" title="Sunucuya ulaşılamıyor." action={retryButton}>
           İşlem gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.
         </Alert>
       ) : null}
