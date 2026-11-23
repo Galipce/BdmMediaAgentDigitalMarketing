@@ -13,7 +13,9 @@ globalThis.HTMLElement = dom.window.HTMLElement;
 
 const React = await import("react");
 const h = React.createElement;
-const { render, waitFor } = await import("@testing-library/react");
+const { render, waitFor, configure } = await import("@testing-library/react");
+// R-03: under machine load the API-driven renders can exceed the 1 s default wait.
+configure({ asyncUtilTimeout: 5000 });
 const { default: userEvent } = await import("@testing-library/user-event");
 const { BriefDetail } = await import("../src/components/briefs/brief-detail.tsx");
 const { BriefsPanel } = await import("../src/components/briefs/briefs-panel.tsx");

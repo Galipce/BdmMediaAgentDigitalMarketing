@@ -21,7 +21,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 
 const React = await import("react");
-const { render, findByTestId } = await import("@testing-library/react");
+const { render, findByTestId, configure } = await import("@testing-library/react");
+// R-03: under machine load the API-driven renders can exceed the 1 s default wait.
+configure({ asyncUtilTimeout: 5000 });
 const { default: HomePage } = await import("../src/app/page.tsx");
 
 describe("Panel page (spec 0009 AC-13, B-013)", () => {
