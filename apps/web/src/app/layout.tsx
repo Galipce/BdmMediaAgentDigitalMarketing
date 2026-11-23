@@ -12,6 +12,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="tr">
+      <head>
+        <style
+          dangerouslySetInnerHTML={{
+            __html: ":focus-visible { outline: 3px solid #A5B4FC; outline-offset: 2px; }",
+          }}
+        />
+      </head>
       <body
         style={{
           margin: 0,

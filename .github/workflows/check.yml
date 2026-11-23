@@ -29,11 +29,15 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: npm ci
-      - name: Set up Python venv
+      - name: Set up Python venvs
         run: |
           python -m venv services/ai-engine/.venv
           chmod +x services/ai-engine/run
           services/ai-engine/run pip install -r services/ai-engine/requirements.txt
+          python -m venv services/api/.venv
+          chmod +x services/api/run
+          services/api/run pip install -r services/api/requirements.txt
+          chmod +x scripts/with-postgres
       # --fast is for the inner loop only; CI always runs the full contract (docs/testing.md).
       - name: Verification contract
         run: |

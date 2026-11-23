@@ -20,6 +20,11 @@
 - **A05 — Security Misconfiguration:**
   - Katı CORS politikaları (yalnızca izinli mobil/web origin'leri).
   - Güvenlik başlıkları: Content Security Policy (CSP), HSTS, X-Content-Type-Options: nosniff.
+  - **Ters Proxy, Hız Sınırı ve X-Forwarded-For (XFF):**
+    - Next 15 rewrite katmanı `X-Forwarded-For` başlığı eklemez ve üzerine yazmaz; istemciden gelen başlık olduğu gibi geçer. Dolayısıyla en soldaki XFF değeri istemci kontrolündedir ve güvenilmezdir.
+    - Üretimde mimarinin en önünde `X-Forwarded-For`'u kendisi yazan / üzerine yazan güvenilir bir ters proxy zorunludur.
+    - API hız sınırı ve istemci IP tespiti yaparken XFF zincirini sağdan sola (`client_ip = get_client_ip(...)`) okur, `TRUSTED_PROXIES` eşlerini atlar ve ilk güvenilmeyen adresi alır.
+    - Varsayılan `TRUSTED_PROXIES` boştur (soket adresi kullanılır). Ters proxy olmayan yerel geliştirmede bütün istemciler tek kovada sayılır; bu bilinçli olarak kabul edilir.
 - **A07 — Identification & Authentication:**
   - Kısa ömürlü JWT erişim token'ları (Access Token: 15 dk, Refresh Token: 7 gün, rotasyonlu).
   - Web tarafında token'lar `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde saklanır.

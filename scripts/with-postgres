@@ -1,0 +1,62 @@
+#!/bin/sh
+# scripts/with-postgres — Run a command with an ephemeral PostgreSQL container
+# Starts a container on a random port, waits until it accepts real TCP connections,
+# exports DATABASE_URL, runs migrations (failing loudly), runs the provided command,
+# and ensures cleanup on exit.
+set -eu
+
+if [ $# -eq 0 ]; then
+  echo "usage: ./scripts/with-postgres <command> [args...]" >&2
+  exit 2
+fi
+
+CNAME="bdm_test_pg_$$"
+cleanup() {
+  docker rm -f "$CNAME" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+docker run -d --rm \
+  --name "$CNAME" \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=bdm_test \
+  -p 127.0.0.1::5432 \
+  postgres:16-alpine >/dev/null
+
+# Readiness: a real query over TCP. During first-start init the image runs a temporary
+# server on the Unix socket only and then restarts it, so pg_isready on the socket can
+# succeed before the final server is up. A TCP query succeeds only on the final server.
+TIMEOUT_S=60
+start=$(date +%s)
+until docker exec "$CNAME" psql -h 127.0.0.1 -U postgres -d bdm_test -tAc 'select 1' >/dev/null 2>&1; do
+  if [ $(( $(date +%s) - start )) -ge "$TIMEOUT_S" ]; then
+    echo "ERROR: PostgreSQL did not accept TCP connections within ${TIMEOUT_S}s" >&2
+    docker logs "$CNAME" 2>&1 | tail -20 >&2 || true
+    exit 1
+  fi
+  sleep 0.5
+done
+
+PORT=$(docker port "$CNAME" 5432 | sed -n 's/.*:\([0-9]*\)$/\1/p' | head -n 1)
+if [ -z "$PORT" ]; then
+  echo "ERROR: Failed to determine PostgreSQL host port" >&2
+  exit 1
+fi
+
+export DATABASE_URL="postgresql+psycopg2://postgres:postgres@127.0.0.1:$PORT/bdm_test"
+
+# Run migrations if migrations directory and alembic.ini exist; a failure stops the run.
+if [ -f "services/api/alembic.ini" ] && [ -d "services/api/migrations" ]; then
+  if ! services/api/run alembic -c services/api/alembic.ini upgrade head; then
+    echo "ERROR: alembic upgrade head failed" >&2
+    exit 1
+  fi
+fi
+
+set +e
+"$@"
+EXIT_CODE=$?
+exit $EXIT_CODE

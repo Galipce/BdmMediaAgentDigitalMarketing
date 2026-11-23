@@ -15,7 +15,7 @@ olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikme
 | `apps/mobile` | (Ertelendi — kendi spec'iyle döner) İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
 | `apps/web` | Marka/Ajans paneli: kampanya yönetimi, creator briefleri, video revizyonları ve onay süreçleri. | Web UI oturumu, kampanya arayüz durumu. |
 | `services/ai-engine` | Ses/STT (Whisper), LLM ajan mantığı (Claude/Gemini), video kurgu motoru (FFmpeg) ve niş şablon render. | Video render işleri, transkriptler, şablon kütüphanesi, AI istemleri. |
-| `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator mesajlaşması ve iş birliği sözleşmeleri. | Kullanıcılar, markalar, projeler, bildirimler, veritabanı kayıtları. |
+| `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator iş birliği ve oturum yönetimi (ADR 0001: FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Argon2id + JWT HttpOnly çerezler). | Kullanıcılar, oturumlar (sessions), kilit ve kayıt hız limitleri, veritabanı kayıtları. |
 | `packages/shared` | Web ve Mobil arasında paylaşılan Zod şemaları, veri modelleri ve API istemci tipleri. | Ortak TypeScript tip tanımları ve doğrulama kuralları. |
 
 ## Communication rules
