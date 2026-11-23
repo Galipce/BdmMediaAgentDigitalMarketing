@@ -261,7 +261,9 @@ describe("BriefsPanel — focus follows the screen (review I-2, AC-12)", () => {
     let reached = false;
     for (let i = 0; i < 8 && !reached; i++) {
       await user.tab();
-      reached = document.activeElement?.textContent === "Başvur";
+      // Read through a fresh Element: the earlier assert.equal narrowed textContent's type.
+      const focused: Element | null = document.activeElement;
+      reached = focused?.textContent === "Başvur";
     }
     assert.ok(reached, "Tab order from the heading reaches the apply button");
     await user.click(await findByRole("button", { name: /‹ Briefler/ }));
