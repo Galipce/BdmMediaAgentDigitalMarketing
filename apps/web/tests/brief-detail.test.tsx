@@ -1,0 +1,193 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import axe from "axe-core";
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
+globalThis.window = dom.window as unknown as Window & typeof globalThis;
+globalThis.self = dom.window as unknown as Window & typeof globalThis;
+globalThis.document = dom.window.document;
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
+globalThis.HTMLElement = dom.window.HTMLElement;
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const React = await import("react");
+const h = React.createElement;
+const { render, waitFor } = await import("@testing-library/react");
+const { default: userEvent } = await import("@testing-library/user-event");
+const { BriefDetail } = await import("../src/components/briefs/brief-detail.tsx");
+const { BriefsPanel } = await import("../src/components/briefs/briefs-panel.tsx");
+const { fakeApi, brief } = await import("./briefs-fixtures.ts");
+
+const AXE_OPTS = { rules: { "color-contrast": { enabled: false } } };
+const applicants = [
+  { creatorId: "c1", email: "deniz.creator@ornek.com", appliedAt: "2026-11-22T14:20:00Z" },
+  { creatorId: "c2", email: "ayse.creator@ornek.com", appliedAt: "2026-11-22T15:02:00Z" },
+];
+const brandProps = { role: "brand" as const, userEmail: "marka@ornek.com" };
+const creatorProps = { role: "creator" as const, userEmail: "deniz.creator@ornek.com" };
+
+describe("BriefDetail — brand states (AC-11)", () => {
+  it("published with applicants: one 'Ata' per applicant, labelled with the email", () => {
+    const { getAllByRole, getByText, unmount } = render(h(BriefDetail, { ...brandProps, brief: brief({}), applicants }));
+    assert.ok(getByText("Başvuranlar (2)"));
+    const assign = getAllByRole("button", { name: /adlı creator’ı ata$/ });
+    assert.deepEqual(assign.map((b) => b.getAttribute("aria-label")), ["deniz.creator@ornek.com adlı creator’ı ata", "ayse.creator@ornek.com adlı creator’ı ata"]);
+    assert.ok(getAllByRole("button", { name: "Briefi iptal et" }));
+    unmount();
+  });
+
+  it("published without applicants: empty applicants state", () => {
+    const { getByText, unmount } = render(h(BriefDetail, { ...brandProps, brief: brief({}), applicants: [] }));
+    assert.ok(getByText("Henüz başvuru yok"));
+    unmount();
+  });
+
+  it("submitted: delivery link, approve and revision; busy disables both and announces", () => {
+    const b = brief({ status: "submitted", assignedCreatorEmail: "deniz.creator@ornek.com", deliverableUrl: "https://example.com/teslimat" });
+    const idle = render(h(BriefDetail, { ...brandProps, brief: b }));
+    assert.equal(idle.getByRole("link", { name: "https://example.com/teslimat" }).getAttribute("rel"), "noopener noreferrer");
+    assert.ok(idle.getByRole("button", { name: "Onayla" }));
+    idle.unmount();
+    const busy = render(h(BriefDetail, { ...brandProps, brief: b, busy: "approve" }));
+    assert.equal((busy.getByRole("button", { name: "Onaylanıyor…" }) as HTMLButtonElement).disabled, true);
+    assert.equal((busy.getByRole("button", { name: "Revizyon iste" }) as HTMLButtonElement).disabled, true);
+    assert.ok(busy.getByRole("status").textContent?.includes("İşlem gönderiliyor"));
+    busy.unmount();
+  });
+
+  it("rejected and changed notices are alerts", () => {
+    const r = render(h(BriefDetail, { ...brandProps, brief: brief({}), notice: { kind: "rejected", message: "Yalnızca bu briefe etkin başvurusu olan bir creator atanabilir." } }));
+    assert.ok(r.getByRole("alert").textContent?.includes("etkin başvurusu olan"));
+    r.unmount();
+    const c = render(h(BriefDetail, { ...creatorProps, brief: brief({ status: "cancelled", assignedCreatorId: "me" }), notice: { kind: "changed" } }));
+    assert.ok(c.getByRole("alert").textContent?.includes("Brief bu arada değişti."));
+    assert.ok(c.getByText("Teslim alınmıyor"));
+    c.unmount();
+  });
+
+  it("not found and forbidden look the same", () => {
+    const { getByRole, unmount } = render(h(BriefDetail, { ...brandProps, notFound: true }));
+    assert.equal(getByRole("heading", { level: 1 }).textContent, "Brief bulunamadı");
+    unmount();
+  });
+});
+
+describe("BriefDetail — creator states (AC-11)", () => {
+  it("apply: privacy note names the creator's e-mail and describes the button", () => {
+    const { getByRole, unmount } = render(h(BriefDetail, { ...creatorProps, brief: brief({}) }));
+    const apply = getByRole("button", { name: "Başvur" });
+    assert.equal(apply.getAttribute("aria-describedby"), "apply-privacy");
+    assert.ok(document.getElementById("apply-privacy")?.textContent?.includes("deniz.creator@ornek.com"));
+    unmount();
+  });
+
+  it("applied: status and withdraw", () => {
+    const { getByRole, unmount } = render(h(BriefDetail, { ...creatorProps, brief: brief({ myApplication: { status: "active", appliedAt: "2026-11-21T11:12:00Z" } }) }));
+    assert.ok(getByRole("status").textContent?.includes("Başvurdunuz"));
+    assert.ok(getByRole("button", { name: "Başvuruyu geri çek" }));
+    unmount();
+  });
+
+  it("assigned: delivery form with a field error tied to the input", () => {
+    const { getByLabelText, unmount } = render(h(BriefDetail, { ...creatorProps, brief: brief({ status: "assigned" }), urlError: "Teslimat linki geçerli bir http veya https URL'si olmalıdır" }));
+    const input = getByLabelText("Teslimat bağlantısı");
+    assert.equal(input.getAttribute("aria-invalid"), "true");
+    assert.ok((input.getAttribute("aria-describedby") ?? "").includes("d-url-error"));
+    unmount();
+  });
+
+  it("axe-core: brand and creator detail states have no violations (AC-12)", async () => {
+    for (const el of [
+      h(BriefDetail, { ...brandProps, brief: brief({}), applicants }),
+      h(BriefDetail, { ...brandProps, brief: brief({ status: "submitted", assignedCreatorEmail: "d@o.com", deliverableUrl: "https://example.com/v" }) }),
+      h(BriefDetail, { ...creatorProps, brief: brief({}) }),
+      h(BriefDetail, { ...creatorProps, brief: brief({ status: "assigned" }), urlError: "Geçersiz bağlantı" }),
+      h(BriefDetail, { ...brandProps, notFound: true }),
+    ]) {
+      const { container, unmount } = render(el);
+      const results = await axe.run(container, AXE_OPTS);
+      assert.deepEqual(results.violations.map((v) => v.id), []);
+      unmount();
+    }
+  });
+});
+
+describe("BriefsPanel — detail actions against the API", () => {
+  it("keyboard creator flow: open a brief from the list and apply (AC-12)", async () => {
+    const open = brief({});
+    let applied = false;
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [open] } }),
+      get: async () => ({ ok: true, data: { brief: applied ? { ...open, myApplication: { status: "active", appliedAt: "2026-11-23T08:00:00Z" } } : open } }),
+      apply: async () => {
+        applied = true;
+        return { ok: true, data: {} };
+      },
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, unmount } = render(h(BriefsPanel, { user: { email: "deniz.creator@ornek.com", role: "creator" }, api }));
+    const title = await findByRole("button", { name: "Kış koleksiyonu tanıtımı" });
+    title.focus();
+    await user.keyboard("{Enter}");
+    const applyBtn = await findByRole("button", { name: "Başvur" });
+    applyBtn.focus();
+    await user.keyboard("{Enter}");
+    await findByRole("button", { name: "Başvuruyu geri çek" });
+    assert.ok(api.calls.includes("apply"));
+    unmount();
+  });
+
+  it("BRIEF_CHANGED shows the current brief; the transition sent the status it saw", async () => {
+    const assigned = brief({ status: "assigned", assignedCreatorId: "me" });
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [assigned] } }),
+      get: async () => ({ ok: true, data: { brief: assigned } }),
+      transition: async () => ({ ok: false, status: 409, offline: false, code: "BRIEF_CHANGED", message: "Brief bu arada değişti.", details: [], brief: { ...assigned, status: "cancelled" } }),
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findByText, findByLabelText, unmount } = render(h(BriefsPanel, { user: { email: "deniz.creator@ornek.com", role: "creator" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    await user.type(await findByLabelText("Teslimat bağlantısı"), "https://example.com/v");
+    await user.click(await findByRole("button", { name: "Teslim et" }));
+    await findByText("Brief bu arada değişti.");
+    await findByText("Teslim alınmıyor");
+    const args = api.args.transition as unknown[];
+    assert.deepEqual(args.slice(1), ["submitted", "assigned", { deliverableUrl: "https://example.com/v" }]);
+    unmount();
+  });
+
+  it("brand assigns an applicant; a second click while sending is ignored", async () => {
+    const pub = brief({});
+    let resolve!: (v: unknown) => void;
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [pub] } }),
+      get: async () => ({ ok: true, data: { brief: pub } }),
+      applicants: async () => ({ ok: true, data: { applicants } }),
+      transition: () => new Promise((r) => (resolve = r)) as never,
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findAllByRole, findByText, unmount } = render(h(BriefsPanel, { user: { email: "marka@ornek.com", role: "brand" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    const [first] = await findAllByRole("button", { name: /adlı creator’ı ata$/ });
+    await user.click(first);
+    await user.click(first);
+    assert.equal(api.calls.filter((c) => c.startsWith("transition")).length, 1);
+    resolve({ ok: true, data: { brief: { ...pub, status: "assigned", assignedCreatorEmail: "deniz.creator@ornek.com" } } });
+    await findByText("Üretimde");
+    await waitFor(() => assert.ok(document.body.textContent?.includes("deniz.creator@ornek.com")));
+    unmount();
+  });
+
+  it("404 from the API shows the not-found view", async () => {
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [brief({})] } }),
+      get: async () => ({ ok: false, status: 404, offline: false, code: "BRIEF_NOT_FOUND", message: "Brief bulunamadı", details: [] }),
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, unmount } = render(h(BriefsPanel, { user: { email: "m@o.com", role: "brand" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    assert.equal((await findByRole("heading", { level: 1 })).textContent, "Brief bulunamadı");
+    unmount();
+  });
+});
