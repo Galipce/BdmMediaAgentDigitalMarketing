@@ -393,23 +393,20 @@ def withdraw_application(
     brief_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     brief = db.query(Brief).filter(Brief.id == brief_id).with_for_update().one_or_none()
-    if brief is None:
-        raise not_found()
-    application = None
-    if user.role == "creator":
-        application = (
-            db.query(BriefApplication)
-            .filter(
-                BriefApplication.brief_id == brief.id,
-                BriefApplication.creator_id == user.id,
-                BriefApplication.status == "active",
-            )
-            .one_or_none()
-        )
-    if application is None and not visible(brief, user):
+    # R-4: an invisible brief answers exactly like a missing one, even to a past applicant.
+    if brief is None or not visible(brief, user):
         raise not_found()
     if user.role != "creator":
         raise unauthorized_role("Yetkisiz işlem: başvuruyu yalnızca 'creator' geri çekebilir.")
+    application = (
+        db.query(BriefApplication)
+        .filter(
+            BriefApplication.brief_id == brief.id,
+            BriefApplication.creator_id == user.id,
+            BriefApplication.status == "active",
+        )
+        .one_or_none()
+    )
     if application is None or brief.status != "published":
         raise APIError(
             status_code=409,

@@ -60,13 +60,21 @@ def test_apply_rejected_states(brand, creator, creator_b, fixed_now):
     r = apply(creator_b, mine["id"])
     assert (r.status_code, error_code(r)) == (404, "BRIEF_NOT_FOUND")
 
-    # The applicant of a brief assigned to someone else cannot withdraw either.
+    # The applicant of a brief assigned to someone else no longer sees it: R-4, same as missing.
     other = create(brand, fixed_now, publish=True, title="Başkasına atanan")
     assert apply(creator, other["id"]).status_code == 201
     assert apply(creator_b, other["id"]).status_code == 201
     ok_transition(brand, other["id"], "assigned", "published", assignedCreatorId=creator_b.id)
     r = withdraw(creator, other["id"])
-    assert (r.status_code, error_code(r)) == (409, "WITHDRAW_NOT_ALLOWED")
+    assert (r.status_code, error_code(r)) == (404, "BRIEF_NOT_FOUND")
+    assert r.json() == withdraw(creator, "00000000-0000-7000-8000-000000000000").json()
+
+    # Same for the applicant of a brief cancelled before any assignment.
+    gone = create(brand, fixed_now, publish=True, title="Atamasız iptal")
+    assert apply(creator, gone["id"]).status_code == 201
+    ok_transition(brand, gone["id"], "cancelled", "published")
+    r = withdraw(creator, gone["id"])
+    assert (r.status_code, error_code(r)) == (404, "BRIEF_NOT_FOUND")
 
     cancelled = create(brand, fixed_now, publish=True, title="İptal edilen açık brief")
     ok_transition(brand, cancelled["id"], "cancelled", "published")
