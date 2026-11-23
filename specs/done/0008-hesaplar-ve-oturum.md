@@ -1,6 +1,6 @@
 # Spec 0008 — Hesaplar ve oturum
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0008-plan.md`
 - Self-critique: done
@@ -101,74 +101,74 @@ hesabı, mobil, panel içeriğinin kalıcı hale gelmesi (0009).
   yarı ayrı ship edilemez.
 
 ## Acceptance criteria
-- [ ] AC-1 — Geçerli e-posta, 10 karakterlik ve 128 karakterlik parola ve `brand` ya da `creator`
+- [x] AC-1 — Geçerli e-posta, 10 karakterlik ve 128 karakterlik parola ve `brand` ya da `creator`
   rolüyle kayıt başarılı olur; kullanıcı oturum açılmış olarak panele girer ve panelde e-postası ile
   rolü görünür.
-- [ ] AC-2 — Geçersiz e-posta, 9 karakterlik ya da 129 karakterlik parola, eksik rol ya da `brand` /
+- [x] AC-2 — Geçersiz e-posta, 9 karakterlik ya da 129 karakterlik parola, eksik rol ya da `brand` /
   `creator` dışında bir rol (`admin` dahil) ile kayıt reddedilir: hesap oluşmaz, oturum açılmaz,
   yanıt hangi alanın neden geçersiz olduğunu sabit bir sebep koduyla ve Türkçe metinle söyler.
-- [ ] AC-3 — Kayıtlı bir e-posta, büyük/küçük harf ya da baştaki/sondaki boşluk farkıyla bile ikinci
+- [x] AC-3 — Kayıtlı bir e-posta, büyük/küçük harf ya da baştaki/sondaki boşluk farkıyla bile ikinci
   kez kayıt olamaz; ikinci bir hesap oluşmaz.
-- [ ] AC-4 — Doğru e-posta ve parolayla giriş başarılı olur (e-postanın büyük/küçük harf ve boşluk
+- [x] AC-4 — Doğru e-posta ve parolayla giriş başarılı olur (e-postanın büyük/küçük harf ve boşluk
   farkıyla yazılması dahil); yanlış parola ve kayıtlı olmayan e-posta, aynı durum kodu, aynı sebep
   kodu ve aynı mesajla reddedilir.
-- [ ] AC-5 — Aynı e-posta adresine 15 dakika içinde 5. hatalı giriş adresi kilitler; kilit süresince
+- [x] AC-5 — Aynı e-posta adresine 15 dakika içinde 5. hatalı giriş adresi kilitler; kilit süresince
   doğru parola da reddedilir ve yanıt kilidi ve kalan süreyi söyler; 15 dakika sonra doğru parola
   kabul edilir; 4 hatalı girişten sonra başarılı bir giriş sayacı sıfırlar. Kayıtlı olmayan bir adres
   aynı kilit davranışını gösterir. Kilit, o hesabın zaten açık olan oturumlarını kapatmaz.
-- [ ] AC-6 — Erişim süresi (15 dakika) dolduğunda, yenileme süresi geçerliyse kullanıcı işlemine
+- [x] AC-6 — Erişim süresi (15 dakika) dolduğunda, yenileme süresi geçerliyse kullanıcı işlemine
   kesintisiz devam eder: süresi dolmuş erişimle yapılan istek, yenilemeden sonra bir kez kendiliğinden
   tekrarlanır ve kullanıcı hata görmez; kullanıcı yeni bir yenileme bilgisi alır, önceki yenileme
   bilgisi artık geçersizdir.
   Yenileme süresi (7 gün) dolmuşsa istek reddedilir ve panel giriş ekranına "Oturumunuz sona erdi"
   bilgisiyle döner.
-- [ ] AC-7 — Kullanılmış bir yenileme bilgisi ikinci kez gelirse istek reddedilir ve o kullanıcının
+- [x] AC-7 — Kullanılmış bir yenileme bilgisi ikinci kez gelirse istek reddedilir ve o kullanıcının
   diğer tarayıcılardaki oturumları dahil tüm oturumları kapanır.
-- [ ] AC-8 — Çıkıştan sonra çıkış öncesindeki oturum bilgileriyle (erişim ya da yenileme) yapılan her
+- [x] AC-8 — Çıkıştan sonra çıkış öncesindeki oturum bilgileriyle (erişim ya da yenileme) yapılan her
   istek reddedilir; panel giriş ekranını gösterir. Aynı kullanıcının başka bir tarayıcıdaki oturumu
   açık kalır ve çalışmaya devam eder.
-- [ ] AC-9 — Oturum bilgileri yalnızca `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde taşınır;
+- [x] AC-9 — Oturum bilgileri yalnızca `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde taşınır;
   kayıt, giriş ve yenileme yanıtlarının gövdesinde ve tarayıcı depolamasında hiçbir oturum bilgisi
   bulunmaz.
-- [ ] AC-10 — Parolalar Argon2id ile saklanır; hiçbir kullanıcı kaydında, yanıtta ya da sunucu
+- [x] AC-10 — Parolalar Argon2id ile saklanır; hiçbir kullanıcı kaydında, yanıtta ya da sunucu
   günlüğünde düz metin parola bulunmaz (kayıt, başarılı giriş ve başarısız giriş sonrasında
   denetlenir).
-- [ ] AC-11 — Kayıt ya da başka bir istekle `admin` rolü alınamaz ve rol değiştirilemez; istemcinin
+- [x] AC-11 — Kayıt ya da başka bir istekle `admin` rolü alınamaz ve rol değiştirilemez; istemcinin
   gönderdiği kimlik ya da rol bilgisi yok sayılır, kimlik ve rol yalnızca sunucu kaydından gelir.
   `admin` yalnızca sunucu tarafındaki yönetici işlemiyle verilebilir ve o hesap panelde `admin`
   olarak görünür.
-- [ ] AC-12 — Girişsiz bir ziyaretçi panelin hiçbir sekmesini ve verisini göremez, giriş ekranına
+- [x] AC-12 — Girişsiz bir ziyaretçi panelin hiçbir sekmesini ve verisini göremez, giriş ekranına
   yönlendirilir; oturum açıkken panel bugünkü sekmeleri (Briefler, Story, Editör) bugünkü gibi
   gösterir ve üstte e-posta, rol ve "Çıkış yap" görünür.
-- [ ] AC-13 — Giriş ve kayıt ekranları User experience'taki her durumu (boş, gönderiliyor, alan
+- [x] AC-13 — Giriş ve kayıt ekranları User experience'taki her durumu (boş, gönderiliyor, alan
   hatası, giriş hatası, kilitli, kayıt hız sınırı, sunucuya ulaşılamıyor, başarılı) tasarım
   bağlantısındaki gibi
   gösterir; gönderiliyor durumunda düğme ikinci gönderime izin vermez (ekran görüntüsü, SHIP'te).
-- [ ] AC-14 — Kayıt, giriş ve çıkış akışı yalnızca klavyeyle tamamlanır; her alanın etiketi var, hata
+- [x] AC-14 — Kayıt, giriş ve çıkış akışı yalnızca klavyeyle tamamlanır; her alanın etiketi var, hata
   mesajları alanla ilişkili ve ekran okuyucuya duyurulur, metin kontrastı WCAG AA (otomatik
   erişilebilirlik denetimi + ekran görüntüsü).
-- [ ] AC-15 — Web derleme çıktısında ve web çalışma zamanı ortamında oturum imzalama anahtarı ve
+- [x] AC-15 — Web derleme çıktısında ve web çalışma zamanı ortamında oturum imzalama anahtarı ve
   veritabanı parolası bulunmaz; mevcut testlerin tamamı (`packages/shared`, `services/ai-engine`)
   değiştirilmeden geçer. Web smoke testi yalnızca AC-17'nin gerektirdiği kadar değişir.
-- [ ] AC-16 — Aynı ağ adresinden 1 saat içinde 10. kayıt denemesi işlenir, 11. deneme reddedilir:
+- [x] AC-16 — Aynı ağ adresinden 1 saat içinde 10. kayıt denemesi işlenir, 11. deneme reddedilir:
   hesap oluşmaz ve yanıt sabit bir sebep koduyla ne zaman tekrar denenebileceğini söyler; 1 saat
   sonra kayıt yeniden mümkündür. Başka bir ağ adresi bu sınırdan etkilenmez.
-- [ ] AC-17 — Web smoke testi, girişsiz `/` isteğinin giriş ekranına (`/giris`) yönlendiğini ve giriş
+- [x] AC-17 — Web smoke testi, girişsiz `/` isteğinin giriş ekranına (`/giris`) yönlendiğini ve giriş
   ekranının metinlerini ("Giriş yap", "E-posta", "Parola") içerdiğini doğrular; panel sekmelerinin
   (Briefler, Story, Editör) oturum açıkken render edildiği bir web bileşen testiyle kanıtlanır.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (PLAN R-10: AC-15 ↔ AC-12 çelişkisi, web smoke AC-17'ye taşındı; yeniden onaylandı) |
+| Fix rounds | 5 (fix-1…fix-5; review round 1–6, verify round 1) |
+| Review findings: real / noise / deferred | 38 / 4 / 5 (B-012, B-013, B-014, B-015; I-2 verify = B-013) |
+| Regressions introduced | 2 (review round 2 M-1 ve M-2, fix-1 kaynaklı; ship öncesi yakalandı) |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
