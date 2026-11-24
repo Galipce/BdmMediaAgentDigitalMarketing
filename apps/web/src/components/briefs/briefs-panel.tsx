@@ -44,6 +44,9 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
   const [formOffline, setFormOffline] = useState(false);
   const [formError, setFormError] = useState<string | undefined>();
   const inFlight = useRef(false);
+  // The detail action that last went out; "Tekrar dene" after an offline action re-sends it
+  // instead of only reloading the brief (review round 2 Low-2).
+  const lastAction = useRef<{ action: DetailAction; arg?: string } | undefined>(undefined);
 
   // Screen changes move focus to the new screen's heading (review round 1 I-2). A detail
   // that is still loading has no heading yet; the effect runs again once it renders.
@@ -94,6 +97,7 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
 
   const openDetail = async (id: string) => {
     setScreen({ kind: "detail", id });
+    lastAction.current = undefined;
     setBrief(undefined);
     setNotFound(false);
     setNotice(undefined);
@@ -134,6 +138,7 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
       return setScreen({ kind: "form", mode: "edit", brief });
     }
     inFlight.current = true;
+    lastAction.current = { action, arg };
     setBusy(action);
     setNotice(undefined);
     setUrlError(undefined);
@@ -235,6 +240,8 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
             // The retry button disappears while the brief reloads; without a reset the
             // screenKey is unchanged and focus would fall to <body> (review round 2 Low-1).
             focusedScreen.current = "";
+            const last = lastAction.current;
+            if (brief && last) return void onAction(last.action, last.arg);
             void openDetail(screen.id);
           }}
         />
