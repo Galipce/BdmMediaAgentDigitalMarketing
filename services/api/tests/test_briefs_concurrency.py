@@ -38,8 +38,9 @@ def _lock_wait_report(conn, threads, results) -> str:
     """Diagnostics only (plan 0009 A-5): what the requests did instead of waiting."""
     activity = conn.execute(
         text(
-            "SELECT pid, state, wait_event_type, wait_event, left(query, 80) FROM pg_stat_activity "
-            "WHERE datname = current_database() AND state <> 'idle' AND pid <> pg_backend_pid()"
+            "SELECT pid, pg_blocking_pids(pid), backend_xid, state, wait_event_type, wait_event, left(query, 400) "
+            "FROM pg_stat_activity "
+            "WHERE datname = current_database() AND pid <> pg_backend_pid()"
         )
     ).all()
     finished = [None if r is None else (r.status_code, r.text[:200]) for r in results]
