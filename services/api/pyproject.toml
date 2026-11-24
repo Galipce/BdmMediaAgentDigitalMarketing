@@ -25,6 +25,8 @@ ignore = ["B008", "I001"]
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
+# A test running over 120 s dumps every thread's stack (plan 0009 A-4).
+faulthandler_timeout = 120
 
 [tool.mypy]
 mypy_path = ["services/api"]
