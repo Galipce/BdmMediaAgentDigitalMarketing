@@ -253,6 +253,32 @@ describe("BriefsPanel — detail actions against the API", () => {
     unmount();
   });
 
+  it("submit offline → Tekrar dene re-sends the same deliverableUrl; focus on the heading (review round 3 I-2)", async () => {
+    let sends = 0;
+    const assigned = brief({ status: "assigned", assignedCreatorId: "me" });
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [assigned] } }),
+      get: async () => ({ ok: true, data: { brief: assigned } }),
+      transition: async () =>
+        sends++ === 0
+          ? { ok: false, status: 0, offline: true, code: "OFFLINE", message: "x", details: [] }
+          : { ok: true, data: { brief: { ...assigned, status: "submitted", deliverableUrl: "https://example.com/v" } } },
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findByLabelText, findByText, unmount } = render(h(BriefsPanel, { user: { email: "deniz.creator@ornek.com", role: "creator" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    await user.type(await findByLabelText("Teslimat bağlantısı"), "https://example.com/v");
+    await user.click(await findByRole("button", { name: "Teslim et" }));
+    assert.ok((await findByRole("alert")).textContent?.includes("Sunucuya ulaşılamıyor."));
+    await user.click(await findByRole("button", { name: "Tekrar dene" }));
+    await findByText("Teslimatınız");
+    assert.equal(sends, 2);
+    const args = api.args.transition as unknown[];
+    assert.deepEqual(args.slice(1), ["submitted", "assigned", { deliverableUrl: "https://example.com/v" }]);
+    await waitFor(() => assert.equal(document.activeElement?.tagName, "H1"));
+    unmount();
+  });
+
   it("apply ok but the reload offline → Tekrar dene only reloads, no second apply (review round 3 L-1)", async () => {
     let gets = 0;
     const open = brief({});
