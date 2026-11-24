@@ -26,16 +26,22 @@ def _second_session(actor) -> Actor:
 
 
 def _waiting_on_lock(conn) -> int:
-    return conn.execute(
-        text(
-            "SELECT count(*) FROM pg_stat_activity "
-            "WHERE datname = current_database() AND wait_event_type = 'Lock'"
-        )
+    # pg_locks is the lock manager's live state; pg_stat_activity is a per-transaction
+    # cached snapshot and missed the second waiter under CI load (plan 0009 A-6). The
+    # first waiter queues on the holder's transactionid, the second on the row's tuple
+    # lock: both show as an ungranted lock.
+    waiting = conn.execute(
+        text("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid <> pg_backend_pid()")
     ).scalar_one()
+    conn.rollback()  # end the watcher's transaction so every poll reads fresh state
+    return waiting
 
 
 def _lock_wait_report(conn, threads, results) -> str:
     """Diagnostics only (plan 0009 A-5): what the requests did instead of waiting."""
+    locks = conn.execute(
+        text("SELECT pid, locktype, mode, granted FROM pg_locks WHERE pid <> pg_backend_pid() AND locktype <> 'virtualxid'")
+    ).all()
     activity = conn.execute(
         text(
             "SELECT pid, pg_blocking_pids(pid), backend_xid, state, wait_event_type, wait_event, left(query, 400) "
@@ -54,7 +60,7 @@ def _lock_wait_report(conn, threads, results) -> str:
     ]
     return (
         f"requests never blocked on the row lock; results={finished} alive={alive} "
-        f"activity={activity} pool={get_engine().pool.status()} stacks={stacks}"
+        f"locks={locks} activity={activity} pool={get_engine().pool.status()} stacks={stacks}"
     )
 
 
