@@ -42,16 +42,20 @@ def race(brief_id: str, calls):
     def run(i, fn):
         results[i] = fn()
 
-    threads = [threading.Thread(target=run, args=(i, fn)) for i, fn in enumerate(calls)]
-    for t in threads:
-        t.start()
-    with engine.connect() as watcher:
-        deadline = time.monotonic() + 20
-        while _waiting_on_lock(watcher) < len(calls):
-            assert time.monotonic() < deadline, "requests never blocked on the row lock"
-            time.sleep(0.05)
-    tx.rollback()
-    holder.close()
+    # Daemon threads and a finally-released lock: a failed wait below fails the test
+    # instead of leaving the requests blocked and the process hung (plan 0009 A-4).
+    threads = [threading.Thread(target=run, args=(i, fn), daemon=True) for i, fn in enumerate(calls)]
+    try:
+        for t in threads:
+            t.start()
+        with engine.connect() as watcher:
+            deadline = time.monotonic() + 20
+            while _waiting_on_lock(watcher) < len(calls):
+                assert time.monotonic() < deadline, "requests never blocked on the row lock"
+                time.sleep(0.05)
+    finally:
+        tx.rollback()
+        holder.close()
     for t in threads:
         t.join(30)
         assert not t.is_alive()
