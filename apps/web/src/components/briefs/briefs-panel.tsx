@@ -231,7 +231,12 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
           urlError={urlError}
           onAction={(a, arg) => void onAction(a, arg)}
           onBack={backToList}
-          onRetry={() => void openDetail(screen.id)}
+          onRetry={() => {
+            // The retry button disappears while the brief reloads; without a reset the
+            // screenKey is unchanged and focus would fall to <body> (review round 2 Low-1).
+            focusedScreen.current = "";
+            void openDetail(screen.id);
+          }}
         />
       ) : null}
       {screen.kind === "form" ? (

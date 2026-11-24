@@ -282,4 +282,24 @@ describe("BriefsPanel — focus follows the screen (review I-2, AC-12)", () => {
     assert.equal(document.activeElement?.tagName, "H1");
     unmount();
   });
+
+  it("opening offline → Enter on Tekrar dene: focus lands on the loaded brief's heading (review round 2 Low-1)", async () => {
+    let n = 0;
+    const open = brief({});
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [open] } }),
+      get: async () => (n++ === 0 ? { ok: false, status: 0, offline: true, code: "OFFLINE", message: "x", details: [] } : { ok: true, data: { brief: open } }),
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findByTestId, unmount } = render(h(BriefsPanel, { user: { email: "m@o.com", role: "brand" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    await findByTestId("detail-open-failed");
+    (await findByRole("button", { name: "Tekrar dene" })).focus();
+    await user.keyboard("{Enter}");
+    await findByTestId("brief-detail");
+    await waitFor(() => assert.equal(document.activeElement?.tagName, "H1"));
+    const focused: Element | null = document.activeElement;
+    assert.equal(focused?.textContent, "Kış koleksiyonu tanıtımı");
+    unmount();
+  });
 });
