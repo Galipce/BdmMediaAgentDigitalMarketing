@@ -159,6 +159,9 @@ export function BriefsPanel({ user, api = briefsApi }: BriefsPanelProps) {
         case "withdraw": {
           const r = action === "apply" ? await api.apply(brief.id) : await api.withdraw(brief.id);
           result = r.ok ? await api.get(brief.id) : r;
+          // The apply/withdraw itself went through; a retry after a failed reload must only
+          // reload, not send it again (review round 3 L-1).
+          if (r.ok && !result.ok) lastAction.current = undefined;
           break;
         }
       }

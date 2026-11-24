@@ -253,6 +253,26 @@ describe("BriefsPanel — detail actions against the API", () => {
     unmount();
   });
 
+  it("apply ok but the reload offline → Tekrar dene only reloads, no second apply (review round 3 L-1)", async () => {
+    let gets = 0;
+    const open = brief({});
+    const api = fakeApi({
+      list: async () => ({ ok: true, data: { briefs: [open] } }),
+      // 1st get opens the detail, 2nd (after the apply) is offline, later ones succeed.
+      get: async () => (gets++ === 1 ? { ok: false, status: 0, offline: true, code: "OFFLINE", message: "x", details: [] } : { ok: true, data: { brief: open } }),
+    });
+    const user = userEvent.setup({ document });
+    const { findByRole, findByTestId, unmount } = render(h(BriefsPanel, { user: { email: "deniz.creator@ornek.com", role: "creator" }, api }));
+    await user.click(await findByRole("button", { name: "Kış koleksiyonu tanıtımı" }));
+    await user.click(await findByRole("button", { name: "Başvur" }));
+    assert.ok((await findByRole("alert")).textContent?.includes("Sunucuya ulaşılamıyor."));
+    await user.click(await findByRole("button", { name: "Tekrar dene" }));
+    await findByTestId("brief-detail");
+    await waitFor(() => assert.equal(gets, 3));
+    assert.equal(api.calls.filter((c) => c === "apply").length, 1, "the apply was not sent again");
+    unmount();
+  });
+
   it("axe-core: open-failed states have no violations (review M-1)", async () => {
     for (const el of [
       h(BriefDetail, { ...brandProps, notice: { kind: "offline" }, onRetry: () => {} }),
