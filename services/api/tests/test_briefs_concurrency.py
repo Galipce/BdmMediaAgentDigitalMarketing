@@ -46,8 +46,11 @@ def _lock_wait_report(conn, threads, results) -> str:
     finished = [None if r is None else (r.status_code, r.text[:200]) for r in results]
     alive = [t.is_alive() for t in threads]
     frames = sys._current_frames()
+    # Every thread in the process: the app runs the requests on TestClient portal threads.
+    names = {t.ident: t.name for t in threading.enumerate()}
     stacks = [
-        "".join(traceback.format_stack(frames[t.ident], limit=8)) for t in threads if t.ident in frames
+        f"[{names.get(ident, ident)}] " + "".join(traceback.format_stack(frame, limit=12))
+        for ident, frame in frames.items()
     ]
     return (
         f"requests never blocked on the row lock; results={finished} alive={alive} "
