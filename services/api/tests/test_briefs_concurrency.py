@@ -32,6 +32,19 @@ def _waiting_on_lock(conn) -> int:
     ).scalar_one()
 
 
+def _lock_wait_report(conn, threads, results) -> str:
+    """Diagnostics only (plan 0009 A-5): what the requests did instead of waiting."""
+    activity = conn.execute(
+        text(
+            "SELECT pid, state, wait_event_type, wait_event, left(query, 80) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND state <> 'idle' AND pid <> pg_backend_pid()"
+        )
+    ).all()
+    finished = [None if r is None else (r.status_code, r.text[:200]) for r in results]
+    alive = [t.is_alive() for t in threads]
+    return f"requests never blocked on the row lock; results={finished} alive={alive} activity={activity}"
+
+
 def race(brief_id: str, calls):
     engine = get_engine()
     results: list = [None] * len(calls)
@@ -51,7 +64,7 @@ def race(brief_id: str, calls):
         with engine.connect() as watcher:
             deadline = time.monotonic() + 20
             while _waiting_on_lock(watcher) < len(calls):
-                assert time.monotonic() < deadline, "requests never blocked on the row lock"
+                assert time.monotonic() < deadline, _lock_wait_report(watcher, threads, results)
                 time.sleep(0.05)
     finally:
         tx.rollback()
