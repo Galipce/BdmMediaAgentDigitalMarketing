@@ -32,7 +32,8 @@ export interface BriefDetailProps {
   urlError?: string;
   onAction?: (action: DetailAction, arg?: string) => void;
   onBack?: () => void;
-  /** Reloads the brief; offered with every "Sunucuya ulaşılamıyor." notice (spec States). */
+  /** Offered with every "Sunucuya ulaşılamıyor." notice (spec States): re-sends the action that
+   *  went offline, or reloads the brief when opening or reloading it failed. */
   onRetry?: () => void;
 }
 
