@@ -4,8 +4,10 @@ result survives, the other is rejected, never a mix (plan 0009 R-4).
 Deterministic setup: the test holds the brief's row lock on its own connection, starts
 both requests, waits until both are blocked on that lock, then releases it."""
 
+import sys
 import threading
 import time
+import traceback
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -42,7 +44,14 @@ def _lock_wait_report(conn, threads, results) -> str:
     ).all()
     finished = [None if r is None else (r.status_code, r.text[:200]) for r in results]
     alive = [t.is_alive() for t in threads]
-    return f"requests never blocked on the row lock; results={finished} alive={alive} activity={activity}"
+    frames = sys._current_frames()
+    stacks = [
+        "".join(traceback.format_stack(frames[t.ident], limit=8)) for t in threads if t.ident in frames
+    ]
+    return (
+        f"requests never blocked on the row lock; results={finished} alive={alive} "
+        f"activity={activity} pool={get_engine().pool.status()} stacks={stacks}"
+    )
 
 
 def race(brief_id: str, calls):
