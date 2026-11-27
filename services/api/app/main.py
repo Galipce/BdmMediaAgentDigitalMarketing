@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from .config import get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
+from .routes_briefs import router as briefs_router
 from .schemas import HealthResponse
 
 
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BDM Media Auth & Core API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth_router)
+app.include_router(briefs_router)
 
 
 
