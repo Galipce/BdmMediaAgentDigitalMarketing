@@ -1,6 +1,6 @@
 # Spec 0009 — Kalıcı briefler
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0009-plan.md`
 - Self-critique: done
@@ -119,61 +119,61 @@ hiçbir yoldan başka bir markanın briefini ya da başvuranlarını göremez. B
   taşımaz; bölmek değişmez 0008 spec'inin 0010/0011 atıflarını kaydırır.
 
 ## Acceptance criteria
-- [ ] AC-1 — Marka geçerli alanlarla taslak kaydeder ve yayınlar; brief sayfa yenilendikten,
+- [x] AC-1 — Marka geçerli alanlarla taslak kaydeder ve yayınlar; brief sayfa yenilendikten,
   çıkış-giriş yapıldıktan ve başka bir tarayıcıdan girildikten sonra aynı alanlar ve durumla görünür.
   Brief'in sahibi oturumdaki markadır; istekte gönderilen başka bir marka kimliği yok sayılır.
-- [ ] AC-2 — Alan sınırları: bütçe 100 ve 1.000.000.000 kabul, 99, 1.000.000.001, 0, negatif ve kesirli
+- [x] AC-2 — Alan sınırları: bütçe 100 ve 1.000.000.000 kabul, 99, 1.000.000.001, 0, negatif ve kesirli
   red; son teslim tarihi tam 24 saat sonrası ve tam 365 gün sonrası kabul, bir dakika eksiği/fazlası
   red; yönerge 10 madde kabul, 11 madde red; başlık 2 ve 121 karakter red. Her ret alanı ve sebebi
   sabit bir kodla söyler, brief oluşmaz/değişmez.
-- [ ] AC-3 — Taslak yalnızca sahibi marka tarafından düzenlenir; yayındaki ya da sonraki bir
+- [x] AC-3 — Taslak yalnızca sahibi marka tarafından düzenlenir; yayındaki ya da sonraki bir
   durumdaki briefin içerik alanlarını değiştirme isteği reddedilir ve brief değişmez. Son teslim
   tarihi artık kuralı sağlamayan bir taslağın yayınlanması reddedilir.
-- [ ] AC-4 — İzolasyon: marka B, marka A'nın briefini (taslak ya da yayında), başvuranlarını ve
+- [x] AC-4 — İzolasyon: marka B, marka A'nın briefini (taslak ya da yayında), başvuranlarını ve
   geçişlerini hiçbir istekle göremez ya da değiştiremez; yanıt var olmayan bir brief kimliğiyle aynıdır
   (durum kodu, sebep kodu, mesaj). Creator taslakları ve başkasına atanmış briefleri göremez, başka
   creator'ların başvurularını göremez; creator hiçbir yanıtta markanın e-postasını görmez. Marka
   yalnızca kendi briefine başvuran creator'ların e-postasını görür. Admin tümünü okuyabilir, brief
   oluşturamaz.
-- [ ] AC-5 — Rol: creator brief oluşturamaz, düzenleyemez, atayamaz, onaylayamaz; marka başvuramaz ve
+- [x] AC-5 — Rol: creator brief oluşturamaz, düzenleyemez, atayamaz, onaylayamaz; marka başvuramaz ve
   teslim edemez. Her ret sabit bir sebep koduyla döner.
-- [ ] AC-6 — Başvuru: creator yayındaki briefe başvurur; aynı briefe ikinci etkin başvuru reddedilir;
+- [x] AC-6 — Başvuru: creator yayındaki briefe başvurur; aynı briefe ikinci etkin başvuru reddedilir;
   atamadan önce geri çekip yeniden başvurabilir; taslak, atanmış, iptal ya da sonraki durumdaki briefe
   ve son teslim tarihi geçmiş briefe başvuru ile atanmış briefte geri çekme reddedilir. Son teslim
   tarihi geçmiş briefte atama, teslim ve onay kabul edilir.
-- [ ] AC-7 — Atama: marka yalnızca etkin başvurusu olan creator'ı atayabilir; başvurusu olmayan ya da
+- [x] AC-7 — Atama: marka yalnızca etkin başvurusu olan creator'ı atayabilir; başvurusu olmayan ya da
   geri çekmiş bir creator'ın atanması reddedilir. Atamadan sonra brief açık listeden çıkar; diğer
   başvuranlar başvurularını "seçilmedi" olarak görür ve brief detayını göremez; atanmış creator briefi
   sonraki tüm durumlarda görür. İptal edilen bir briefin başvuranları "brief iptal edildi" görür.
-- [ ] AC-8 — Yaşam döngüsü uçtan uca kalıcıdır: yayın → başvuru → atama → teslim → revizyon →
+- [x] AC-8 — Yaşam döngüsü uçtan uca kalıcıdır: yayın → başvuru → atama → teslim → revizyon →
   yeniden teslim → onay → tamamlama, ve teslimat öncesi iptal; her adımın sonucu yenilemeden sonra
   korunur. 0006'nın kuralları (CB-1…CB-5) sunucuda aynı sebep kodlarıyla uygulanır.
-- [ ] AC-9 — Eşzamanlılık: aynı brief üzerinde aynı anda gönderilen çelişen işlem çiftleri (iptal ↔
+- [x] AC-9 — Eşzamanlılık: aynı brief üzerinde aynı anda gönderilen çelişen işlem çiftleri (iptal ↔
   teslim, onay ↔ revizyon, iki farklı creator'ın ataması) sonunda yalnızca birinin sonucunu taşır;
   diğeri sabit bir sebep koduyla reddedilir; brief'te iki işlemin karışımı hiçbir zaman oluşmaz.
-- [ ] AC-10 — Brief işlemlerinde `null` gönderilen her alan sabit bir sebep koduyla reddedilir ve brief
+- [x] AC-10 — Brief işlemlerinde `null` gönderilen her alan sabit bir sebep koduyla reddedilir ve brief
   değişmez; boş metin "verilmemiş" sayılır (B-004).
-- [ ] AC-11 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; işlem
+- [x] AC-11 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; işlem
   gönderiliyorken düğme ikinci gönderime izin vermez; "brief bu arada değişti" durumu güncel hali
   gösterir (ekran görüntüleri, SHIP'te).
-- [ ] AC-12 — Marka ve creator akışları yalnızca klavyeyle tamamlanır; etiketler, mesaj-alan ilişkisi,
+- [x] AC-12 — Marka ve creator akışları yalnızca klavyeyle tamamlanır; etiketler, mesaj-alan ilişkisi,
   ekran okuyucu duyuruları ve WCAG AA kontrastı otomatik erişilebilirlik denetimi + ekran görüntüsüyle
   kanıtlanır.
-- [ ] AC-13 — Panelde demo brief yoktur: yeni bir markanın ilk girişinde boş durum görünür. Panelde
+- [x] AC-13 — Panelde demo brief yoktur: yeni bir markanın ilk girişinde boş durum görünür. Panelde
   tek bir sekme gezinmesi vardır (B-013). Mevcut testlerin tamamı değiştirilmeden geçer.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 (spec onaydan sonra değişmedi; sapmalar planda A-1…A-6 olarak kayıtlı) |
+| Fix rounds | 3 (fix-1…fix-3; review round 1–5, verify round 1; A-4…A-6 fix-3 içinde CI eşzamanlılık testi altyapısı) |
+| Review findings: real / noise / deferred | 16 / 6 / 6 (B-016, B-017, B-018, B-019, B-020, B-021) |
+| Regressions introduced | 1 (review round 3 L-1, fix-2 kaynaklı; ship öncesi yakalandı) |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
