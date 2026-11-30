@@ -1,7 +1,7 @@
 # Architecture
 
 ## System overview
-BDM Media Digital Marketing, içerik üreticileri (Creator) ve markaları buluşturan, yapay zeka destekli çok platformlu bir dijital pazarlama ve video kurgu ekosistemidir.
+BDM Media Digital Marketing, bir organizasyonun birden çok şirketinin (örn. creator hesabı thedidivibe, yerel işletme Badem Kahvaltı) pazarlamasını uçtan uca yöneten, yapay zeka destekli çok platformlu bir dijital pazarlama ve video kurgu sistemidir (ADR 0002): marka iş birliği iletişimi, içerik üretimi, sosyal medya ve Google İşletme Profili yönetimi. Dışarıya giden her içerik insan onayından geçer. Önce ürün sahibinin şirketlerinde denenir, sonra SaaS olur.
 Sistem, monorepo mimarisi altında:
 1. İçerik üreticileri için mobil öncelikli bir stüdyo (`apps/mobile` - React Native Expo),
 2. Marka ve ajanslar için yönetim paneli (`apps/web` - Next.js 15),
@@ -13,7 +13,7 @@ olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikme
 | Module | Single responsibility | Owns |
 |---|---|---|
 | `apps/mobile` | (Ertelendi — kendi spec'iyle döner) İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
-| `apps/web` | Marka/Ajans paneli: kampanya yönetimi, creator briefleri, video revizyonları ve onay süreçleri. | Web UI oturumu, kampanya arayüz durumu. |
+| `apps/web` | Ekip paneli: şirket seçimi, marka iş birliği hattı, içerik ve paylaşım yönetimi, video revizyonları ve onay süreçleri (ADR 0002). | Web UI oturumu, kampanya arayüz durumu. |
 | `services/ai-engine` | Ses/STT (Whisper), LLM ajan mantığı (Claude/Gemini), video kurgu motoru (FFmpeg) ve niş şablon render. | Video render işleri, transkriptler, şablon kütüphanesi, AI istemleri. |
 | `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator iş birliği ve oturum yönetimi (ADR 0001: FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Argon2id + JWT HttpOnly çerezler). | Kullanıcılar, oturumlar (sessions), kilit ve kayıt hız limitleri, briefler ve brief başvuruları (spec 0009: brief kuralları sunucuda tek otorite, `app/brief_rules.py`; TS `transitionBrief` ile ortak vaka tablosu `packages/shared/tests/fixtures/brief-transitions.json`), veritabanı kayıtları. |
 | `packages/shared` | Web ve Mobil arasında paylaşılan Zod şemaları, veri modelleri ve API istemci tipleri. | Ortak TypeScript tip tanımları ve doğrulama kuralları. |
