@@ -1,6 +1,6 @@
 # Spec 0010 — Şirketler ve yetkiler
 
-- Status: Draft
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0010-plan.md`
 - Self-critique: done
@@ -103,7 +103,9 @@ faturalama, şirket içi içerik modülleri (0011+), şablon paylaşımı (0017)
 - Davranışı bilerek değişen 0008/0009 kriterleri: açık kayıt (0008), Brand/Creator rol yetkileri ve
   brief ekranı (0009). Bu kriterlerin testleri silinmez; plan her birini tek tek listeler ve yeni
   davranışı kanıtlayan teste dönüştürür (`docs/testing.md`, korumalı testler). Diğer tüm mevcut
-  testler değiştirilmeden geçer.
+  testler değiştirilmeden geçer; yalnızca kullanıcıyı kayıt ucuyla oluşturan testlerde (plan R-2
+  listesi) kullanıcı oluşturma kurulumu bir test yardımcısına taşınır, tek bir assert değişmez ya da
+  silinmez (plan 0010 R-2; Galip Badem, 2026-12-01).
 - Out of scope:
   - E-posta ile davet ve şifre sıfırlama (Gmail bağlantısı 0012'den sonra).
   - Birden fazla organizasyon, organizasyonlar arası geçiş, SaaS kaydı, faturalama.
