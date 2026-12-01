@@ -1,11 +1,17 @@
 """Spec 0010 AC-5: what Yönetici, Editör and İzleyici may do in a workspace; the owner's role is fixed."""
 
+import threading
+import time
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.clock import now_utc
+from app.db import get_engine
 from app.models import WorkspaceMember
-from tests.org_flow import active_member, code, create_workspace, owner_client
+from tests.org_flow import OWNER_EMAIL, OWNER_PASSWORD, active_member, code, create_workspace, login, owner_client
 
 # (actor role, action) -> expected (status, code); None = allowed
 MATRIX = {
@@ -100,3 +106,59 @@ def test_manager_cannot_open_accounts_or_workspaces(api_client: TestClient, db_s
     # a member the organization does not have cannot be given a role
     ghost = manager.put(f"/api/workspaces/{ws['id']}/members/00000000-0000-7000-8000-000000000000", json={"role": "viewer"})
     assert ghost.status_code == 404 and code(ghost) == "MEMBER_NOT_FOUND"
+
+
+def _lock_waiters(conn) -> int:
+    count = conn.execute(
+        text("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid <> pg_backend_pid()")
+    ).scalar_one()
+    conn.rollback()
+    return count
+
+
+def test_concurrent_first_grants_one_row_no_error(api_client: TestClient, db_session: Session):
+    """Review round 2 L-D: two first grants to the same member at the same moment both succeed and leave
+    one membership row, never a 500. The test inserts the same row on its own connection without
+    committing, waits until both requests are blocked on it, then rolls it back (the 0009 concurrency
+    pattern). A read-then-insert grant lets both requests see "no row" and the second insert fails on the
+    primary key; the atomic upsert makes the second request update the first one's row."""
+    owner = owner_client()
+    second_owner = login(OWNER_EMAIL, OWNER_PASSWORD)
+    ws = create_workspace(owner, "thedidivibe")
+    _, member_id = active_member(owner, "ece@ornek.com")
+    path = f"/api/workspaces/{ws['id']}/members/{member_id}"
+
+    engine = get_engine()
+    holder = engine.connect()
+    tx = holder.begin()
+    holder.execute(
+        text("INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (:w, :u, 'viewer', :t)"),
+        {"w": ws["id"], "u": member_id, "t": now_utc()},
+    )
+    results: list = [None, None]
+    calls = [lambda: owner.put(path, json={"role": "editor"}), lambda: second_owner.put(path, json={"role": "manager"})]
+
+    def run(i: int) -> None:
+        results[i] = calls[i]()
+
+    threads = [threading.Thread(target=run, args=(i,), daemon=True) for i in range(2)]
+    watcher = engine.connect()
+    try:
+        for t in threads:
+            t.start()
+        deadline = time.monotonic() + 20
+        while _lock_waiters(watcher) < 2:
+            assert time.monotonic() < deadline, f"requests never blocked on the row; results={results}"
+            time.sleep(0.05)
+    finally:
+        tx.rollback()
+        holder.close()
+        watcher.close()
+    for t in threads:
+        t.join(timeout=20)
+        assert not t.is_alive()
+
+    assert [r.status_code for r in results] == [200, 200], [r.text for r in results]
+    rows = db_session.query(WorkspaceMember).filter_by(workspace_id=ws["id"], user_id=member_id).all()
+    assert len(rows) == 1
+    assert rows[0].role in ("editor", "manager")
