@@ -45,6 +45,9 @@ export const UserSchema = z.object({
   email: z.string(),
   role: RoleSchema,
   createdAt: z.string().optional(),
+  // spec 0010: permissions come from these and the workspace roles; `role` stays for the parked briefs
+  isOwner: z.boolean().optional(),
+  mustChangePassword: z.boolean().optional(),
 });
 export type User = z.infer<typeof UserSchema>;
 
