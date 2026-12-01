@@ -1,0 +1,142 @@
+import { axeViolations } from "./dom-setup.ts";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { Workspace, WorkspaceMembersResponse } from "@bdm/shared";
+
+const React = await import("react");
+const { render, fireEvent, act, findByTestId, findByText, configure } = await import("@testing-library/react");
+configure({ asyncUtilTimeout: 5000 });
+const { MembersPanel } = await import("../src/components/settings/members-panel.tsx");
+
+const WS: Workspace = { id: "a", name: "thedidivibe", kind: "creator", description: "", role: "manager" };
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const FULL: WorkspaceMembersResponse = {
+  members: [
+    { id: "o", email: "sahip@ornek.com", role: "manager", isOwner: true },
+    { id: "e", email: "ece@ornek.com", role: "editor", isOwner: false },
+  ],
+  candidates: [{ id: "c", email: "aday@ornek.com" }],
+};
+
+function makeApi(data: WorkspaceMembersResponse, overrides: Record<string, unknown> = {}) {
+  const log: string[] = [];
+  const ok = (d: unknown = data) => ({ ok: true, data: d });
+  const api = {
+    members: async () => { log.push("members"); return ok(); },
+    setRole: async (_w: string, u: string, r: string) => { log.push(`role ${u} ${r}`); return ok(); },
+    removeFromWorkspace: async (_w: string, u: string) => { log.push(`out ${u}`); return ok(null); },
+    addMember: async (i: { email: string }) => { log.push(`add ${i.email}`); return ok({ member: {} }); },
+    removeMember: async (u: string) => { log.push(`remove ${u}`); return ok(null); },
+    ...overrides,
+  };
+  return { api: api as never, log };
+}
+
+describe("Members settings (spec 0010 AC-5, AC-11)", () => {
+  it("owner view: members, roles, add from the organization, remove with a confirmation", async () => {
+    const { api, log } = makeApi(FULL);
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: true, api }));
+    await findByText(container, "ece@ornek.com");
+    assert.ok(container.textContent?.includes("Yönetici · Organizasyon sahibi"));
+    // the owner's row has no controls
+    assert.equal(container.querySelector("#role-o"), null);
+    assert.deepEqual(await axeViolations(container), []);
+
+    fireEvent.change(container.querySelector("#role-e")!, { target: { value: "viewer" } });
+    await tick();
+    fireEvent.submit(container.querySelector("form[aria-labelledby='ac-title']")!);
+    await tick();
+    assert.ok(log.includes("role e viewer"));
+    assert.ok(log.includes("role c editor"));
+
+    fireEvent.click(container.querySelector("button[aria-label='ece@ornek.com üyesini organizasyondan kaldır']")!);
+    const confirm = await findByTestId(container, "remove-confirm");
+    assert.equal(confirm.getAttribute("role"), "alertdialog");
+    assert.ok(!log.some((l) => l.startsWith("remove")));
+    fireEvent.click([...confirm.querySelectorAll("button")].find((b) => b.textContent === "Evet, kaldır")!);
+    await tick();
+    assert.ok(log.includes("remove e"));
+    unmount();
+  });
+
+  it("Yönetici view: no account opening and no organization removal", async () => {
+    const { api } = makeApi(FULL);
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: false, api }));
+    await findByText(container, "ece@ornek.com");
+    const labels = [...container.querySelectorAll("button")].map((b) => b.textContent);
+    assert.ok(!labels.includes("Üye ekle"));
+    assert.ok(!labels.includes("Organizasyondan kaldır"));
+    assert.ok(labels.includes("Şirketten çıkar"));
+    unmount();
+  });
+
+  it("only the owner, and loading", async () => {
+    const { api } = makeApi({ members: [FULL.members[0]], candidates: [] });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: true, api }));
+    assert.ok(container.querySelector("[data-testid='members-loading']"));
+    await findByTestId(container, "members-only-owner");
+    unmount();
+  });
+
+  it("a rejected role change is shown; no second action while one is in flight", async () => {
+    let release: (v: unknown) => void = () => {};
+    let calls = 0;
+    const { api } = makeApi(FULL, {
+      setRole: () => { calls++; return new Promise((r) => { release = r; }); },
+    });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: false, api }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.change(container.querySelector("#role-e")!, { target: { value: "manager" } });
+    fireEvent.change(container.querySelector("#role-e")!, { target: { value: "viewer" } });
+    fireEvent.click(container.querySelector("button[aria-label='ece@ornek.com üyesini şirketten çıkar']")!);
+    assert.equal(calls, 1);
+    release({ ok: false, status: 403, offline: false, code: "ROLE_FORBIDDEN", message: "Bu işlem için bu şirkette Yönetici rolü gerekir.", details: [] });
+    await findByText(container, "İşlem reddedildi");
+    assert.ok(container.textContent?.includes("Yönetici rolü gerekir"));
+    unmount();
+  });
+
+  it("member form: field errors, e-mail taken, submitting, keyboard order", async () => {
+    let release: (v: unknown) => void = () => {};
+    let calls = 0;
+    const { api } = makeApi(FULL, {
+      addMember: (i: { email: string }) => {
+        calls++;
+        if (i.email === "ece@ornek.com") {
+          return Promise.resolve({ ok: false, status: 409, offline: false, code: "EMAIL_TAKEN", message: "Bu e-posta adresi zaten kullanımda.", details: [] });
+        }
+        return new Promise((r) => { release = r; });
+      },
+    });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: true, api }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
+    const form = await findByTestId(container, "member-form");
+    assert.deepEqual([...form.querySelectorAll("input, select, button")].map((e) => e.id || e.textContent), ["mf-email", "mf-pass", "mf-role", "Üyeyi ekle", "Vazgeç"]);
+    assert.deepEqual(await axeViolations(form), []);
+
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "olmaz" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "12345" } });
+    fireEvent.submit(form);
+    await tick();
+    assert.ok(form.textContent?.includes("Geçerli bir e-posta adresi girin."));
+    assert.ok(form.textContent?.includes("Parola en az 10 karakter olmalı (şu an 5)."));
+    assert.equal(calls, 0);
+
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "ece@ornek.com" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
+    fireEvent.submit(form);
+    await tick();
+    assert.ok(form.textContent?.includes("Bu e-posta adresi zaten kullanımda."));
+
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "yeni@ornek.com" } });
+    fireEvent.submit(form);
+    await tick();
+    assert.equal(form.querySelector("button[type='submit']")?.getAttribute("aria-disabled"), "true");
+    fireEvent.submit(form);
+    assert.equal(calls, 2);
+    release({ ok: true, data: { member: {} } });
+    await tick();
+    unmount();
+  });
+});

@@ -41,22 +41,26 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
 
       const submitBtn = doc.querySelector("button[type='submit']");
       assert.equal(submitBtn?.textContent, "Giriş yap");
-      assert.ok(doc.body.textContent?.includes("Hesabınız yok mu?"));
+      // spec 0010 AC-1: no way to registration; the organization owner opens accounts
+      assert.ok(!doc.body.textContent?.includes("Hesabınız yok mu?"));
+      assert.equal(doc.querySelector("a[href='/kayit']"), null);
+      assert.ok(doc.body.textContent?.includes("Hesabınızı organizasyon sahibi açar"));
     });
 
     it("renders empty register state correctly", () => {
-      const html = renderToString(React.createElement(AuthForm, { mode: "register", initialState: "empty" }));
+      // spec 0010 AC-1: there is no register mode; the only form signs in, with no account type
+      const html = renderToString(React.createElement(AuthForm, { mode: "login", initialState: "empty" }));
       const dom = new JSDOM(html);
       const doc = dom.window.document;
 
-      assert.equal(doc.querySelector("h1")?.textContent, "Hesap oluştur");
-      assert.ok(doc.body.textContent?.includes("Markanız ya da creator profiliniz için yeni bir hesap açın."));
-      assert.ok(doc.querySelector("input[value='brand']"));
-      assert.ok(doc.querySelector("input[value='creator']"));
+      assert.notEqual(doc.querySelector("h1")?.textContent, "Hesap oluştur");
+      assert.ok(!doc.body.textContent?.includes("Markanız ya da creator profiliniz için yeni bir hesap açın."));
+      assert.equal(doc.querySelector("input[value='brand']"), null);
+      assert.equal(doc.querySelector("input[value='creator']"), null);
 
       const submitBtn = doc.querySelector("button[type='submit']");
-      assert.equal(submitBtn?.textContent, "Hesap oluştur");
-      assert.ok(doc.body.textContent?.includes("Zaten hesabınız var mı?"));
+      assert.equal(submitBtn?.textContent, "Giriş yap");
+      assert.ok(!doc.body.textContent?.includes("Zaten hesabınız var mı?"));
     });
 
     it("renders submitting state: button disabled, form aria-busy", () => {
@@ -96,14 +100,26 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       assert.ok(alert?.textContent?.includes("15 dakika kilitlendi"));
     });
 
-    it("renders rateLimited state with role=alert (AC-16)", () => {
-      const html = renderToString(React.createElement(AuthForm, { mode: "register", initialState: "rateLimited" }));
-      const dom = new JSDOM(html);
-      const doc = dom.window.document;
+    it("renders rateLimited state with role=alert (AC-16)", async () => {
+      // spec 0010 AC-1: no registration, so no registration limit; a 429 on sign-in is the 0008 lockout
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify({ error: { code: "ACCOUNT_LOCKED", message: "kilit" } }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "600" },
+        });
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
+      fireEvent.change(container.querySelector("input#email") as HTMLInputElement, { target: { value: "user@domain.com" } });
+      fireEvent.change(container.querySelector("input#password") as HTMLInputElement, { target: { value: "Password123!" } });
+      fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
 
-      const alert = doc.querySelector("[role='alert']");
+      const alert = container.querySelector("[role='alert']");
       assert.ok(alert);
-      assert.ok(alert?.textContent?.includes("Bu ağdan çok fazla kayıt denemesi yapıldı."));
+      assert.ok(alert?.textContent?.includes("15 dakika kilitlendi"));
+      assert.ok(!container.textContent?.includes("Bu ağdan çok fazla kayıt denemesi yapıldı."));
+      unmount();
     });
 
     it("renders offline state with retry button", () => {
@@ -131,7 +147,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
     });
 
     it("renders fieldErrors state with inline validation messages", () => {
-      const html = renderToString(React.createElement(AuthForm, { mode: "register", initialState: "fieldErrors" }));
+      const html = renderToString(React.createElement(AuthForm, { mode: "login", initialState: "fieldErrors" }));
       const dom = new JSDOM(html);
       const doc = dom.window.document;
 
@@ -144,7 +160,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
 
   describe("Accessibility & Keyboard Flow (AC-14)", () => {
     it("has accessible labels, inputs, and buttons in DOM structure", () => {
-      const html = renderToString(React.createElement(AuthForm, { mode: "register", initialState: "empty" }));
+      const html = renderToString(React.createElement(AuthForm, { mode: "login", initialState: "empty" }));
       const dom = new JSDOM(html);
       const doc = dom.window.document;
 
@@ -171,7 +187,8 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
     });
 
     it("passes axe-core accessibility audit on register mode (0 violations)", async () => {
-      const html = renderToString(React.createElement(AuthForm, { mode: "register", initialState: "empty" }));
+      // spec 0010: no register mode; the sign-in form with its field-error state instead
+      const html = renderToString(React.createElement(AuthForm, { mode: "login", initialState: "fieldErrors" }));
       const dom = new JSDOM(html, { runScripts: "dangerously" });
       const results = await axe.run(dom.window.document.body);
       assert.equal(results.violations.length, 0);
@@ -180,11 +197,14 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
 
   describe("Interactive Flow & Form Behavior (AC-1, AC-13, AC-14, H-6, M-3, M-4)", () => {
     it("successful registration triggers onSuccess / navigation", async () => {
+      // spec 0010 AC-1: accounts are opened by the owner; the form signs in and never calls register
       let successCalled = false;
+      const urls: string[] = [];
       globalThis.fetch = async (input: RequestInfo | URL) => {
-        if (String(input).includes("/api/auth/register")) {
+        urls.push(String(input));
+        if (String(input).includes("/api/auth/login")) {
           return new Response(JSON.stringify({ user: { id: "user-123", email: "new@creator.com", role: "creator" } }), {
-            status: 201,
+            status: 200,
             headers: { "Content-Type": "application/json" },
           });
         }
@@ -193,7 +213,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
 
       const { container, unmount } = render(
         React.createElement(AuthForm, {
-          mode: "register",
+          mode: "login",
           onSuccess: () => {
             successCalled = true;
           },
@@ -202,12 +222,10 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
-      const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
       const form = container.querySelector("form") as HTMLFormElement;
 
       fireEvent.change(emailInput, { target: { value: "new@creator.com" } });
       fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
-      fireEvent.click(roleRadio);
       fireEvent.submit(form);
 
       await act(async () => {
@@ -215,6 +233,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       });
 
       assert.equal(successCalled, true);
+      assert.deepEqual(urls, ["/api/auth/login"]);
       unmount();
     });
 
@@ -226,16 +245,14 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         return new Response(JSON.stringify({ user: { id: "1" } }), { status: 201 });
       };
 
-      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
-      const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
       const form = container.querySelector("form") as HTMLFormElement;
 
       fireEvent.change(emailInput, { target: { value: "double@creator.com" } });
       fireEvent.change(passInput, { target: { value: "SecurePassword123!" } });
-      fireEvent.click(roleRadio);
 
       // Submit twice in rapid succession
       fireEvent.submit(form);
@@ -251,12 +268,11 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
 
     it("tab key navigation moves focus in exact sequence (M-4)", async () => {
       const user = userEvent.setup({ document: dom.window.document });
-      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
       const togglePassBtn = container.querySelector("button[aria-label='Parolayı göster']") as HTMLButtonElement;
-      const roleRadio = container.querySelector("input#role-brand") as HTMLInputElement;
       const submitBtn = container.querySelector("button[type='submit']") as HTMLButtonElement;
 
       // tab 1: e-posta
@@ -271,11 +287,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       await user.tab();
       assert.equal(dom.window.document.activeElement, togglePassBtn);
 
-      // tab 4: rol
-      await user.tab();
-      assert.equal(dom.window.document.activeElement, roleRadio);
-
-      // tab 5: gönder
+      // tab 4: gönder (spec 0010: no account-type radio)
       await user.tab();
       assert.equal(dom.window.document.activeElement, submitBtn);
 
@@ -394,16 +406,14 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         return new Response("Bad Gateway", { status: 502 });
       };
 
-      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
-      const roleRadio = container.querySelector("input#role-creator") as HTMLInputElement;
       const form = container.querySelector("form") as HTMLFormElement;
 
       fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
       fireEvent.change(passInput, { target: { value: "Password123!" } });
-      fireEvent.click(roleRadio);
       fireEvent.submit(form);
 
       await act(async () => {
@@ -452,16 +462,14 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         });
       };
 
-      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
-      const roleRadio = container.querySelector("input#role-creator") as HTMLInputElement;
       const form = container.querySelector("form") as HTMLFormElement;
 
       fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
       fireEvent.change(passInput, { target: { value: "Password123!" } });
-      fireEvent.click(roleRadio);
       fireEvent.submit(form);
 
       await act(async () => {
@@ -510,16 +518,14 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
         );
       };
 
-      const { container, unmount } = render(React.createElement(AuthForm, { mode: "register" }));
+      const { container, unmount } = render(React.createElement(AuthForm, { mode: "login" }));
 
       const emailInput = container.querySelector("input#email") as HTMLInputElement;
       const passInput = container.querySelector("input#password") as HTMLInputElement;
-      const roleRadio = container.querySelector("input#role-creator") as HTMLInputElement;
       const form = container.querySelector("form") as HTMLFormElement;
 
       fireEvent.change(emailInput, { target: { value: "user@domain.com" } });
       fireEvent.change(passInput, { target: { value: "Password123!" } });
-      fireEvent.click(roleRadio);
       fireEvent.submit(form);
 
       await act(async () => {

@@ -1,24 +1,39 @@
 "use client";
 
 import React from "react";
+import type { Workspace } from "@bdm/shared";
 import { logout } from "../lib/session-client";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
-export type PanelTab = "briefler" | "story" | "editor";
+/* Spec 0010: the Briefler tab is gone until 0011 (R-8); Ayarlar shows for the owner and a Yönetici. */
+export type PanelTab = "story" | "editor" | "ayarlar";
 
 interface PanelHeaderProps {
   activeTab?: PanelTab;
   onTabChange?: (tab: PanelTab) => void;
-  user?: {
-    email: string;
-    role: "brand" | "creator" | "admin";
-  };
+  user?: { email: string };
+  organization?: string | null;
+  workspaces?: Workspace[];
+  currentWorkspaceId?: string | null;
+  onWorkspaceChange?: (id: string) => void;
+  /** false for a member with no workspace (R-7 "erişim yok") or before the first workspace exists */
+  showTabs?: boolean;
+  canSettings?: boolean;
   onLogout?: () => void;
 }
 
+const TAB_LABELS: Record<PanelTab, string> = { story: "Story", editor: "Editör", ayarlar: "Ayarlar" };
+
 export function PanelHeader({
-  activeTab = "briefler",
+  activeTab = "story",
   onTabChange,
-  user = { email: "marka@ornek.com", role: "brand" },
+  user = { email: "" },
+  organization,
+  workspaces = [],
+  currentWorkspaceId = null,
+  onWorkspaceChange,
+  showTabs = true,
+  canSettings = false,
   onLogout,
 }: PanelHeaderProps) {
   const handleLogout = async () => {
@@ -29,12 +44,8 @@ export function PanelHeader({
     }
   };
 
-  const roleLabelMap: Record<string, string> = {
-    brand: "Marka",
-    creator: "Creator",
-    admin: "Admin",
-  };
-  const roleLabel = roleLabelMap[user.role] || user.role;
+  const tabs: PanelTab[] = canSettings ? ["story", "editor", "ayarlar"] : ["story", "editor"];
+  const orgName = organization || "BDM Media";
 
   return (
     <header
@@ -51,6 +62,8 @@ export function PanelHeader({
         fontFamily: "Inter, -apple-system, 'Segoe UI', Roboto, sans-serif",
       }}
     >
+      <style>{`.bdm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header button:focus-visible,header select:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}`}</style>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: "none" }}>
         <div
           aria-hidden="true"
@@ -67,104 +80,53 @@ export function PanelHeader({
             color: "#FFFFFF",
           }}
         >
-          B
+          {orgName.charAt(0).toLocaleUpperCase("tr-TR")}
         </div>
-        <span style={{ fontSize: "17px", fontWeight: 700 }}>BDM Media</span>
+        <span data-testid="org-name" style={{ fontSize: "17px", fontWeight: 700 }}>{orgName}</span>
       </div>
 
-      <nav
-        aria-label="Panel bölümleri"
-        style={{ display: "flex", flexWrap: "wrap", gap: "4px", flex: "1 1 auto" }}
-      >
-        <button
-          type="button"
-          aria-current={activeTab === "briefler" ? "page" : undefined}
-          onClick={() => onTabChange?.("briefler")}
-          style={{
-            minHeight: "44px",
-            padding: "0 16px",
-            border: 0,
-            borderRadius: "8px",
-            background: activeTab === "briefler" ? "#1E1B4B" : "transparent",
-            color: activeTab === "briefler" ? "#E0E7FF" : "#D1D5DB",
-            font: "inherit",
-            fontSize: "15px",
-            fontWeight: activeTab === "briefler" ? 600 : 500,
-            cursor: "pointer",
-          }}
-        >
-          Briefler
-        </button>
-        <button
-          type="button"
-          aria-current={activeTab === "story" ? "page" : undefined}
-          onClick={() => onTabChange?.("story")}
-          style={{
-            minHeight: "44px",
-            padding: "0 16px",
-            border: 0,
-            borderRadius: "8px",
-            background: activeTab === "story" ? "#1E1B4B" : "transparent",
-            color: activeTab === "story" ? "#E0E7FF" : "#D1D5DB",
-            font: "inherit",
-            fontSize: "15px",
-            fontWeight: activeTab === "story" ? 600 : 500,
-            cursor: "pointer",
-          }}
-        >
-          Story
-        </button>
-        <button
-          type="button"
-          aria-current={activeTab === "editor" ? "page" : undefined}
-          onClick={() => onTabChange?.("editor")}
-          style={{
-            minHeight: "44px",
-            padding: "0 16px",
-            border: 0,
-            borderRadius: "8px",
-            background: activeTab === "editor" ? "#1E1B4B" : "transparent",
-            color: activeTab === "editor" ? "#E0E7FF" : "#D1D5DB",
-            font: "inherit",
-            fontSize: "15px",
-            fontWeight: activeTab === "editor" ? 600 : 500,
-            cursor: "pointer",
-          }}
-        >
-          Editör
-        </button>
-      </nav>
+      {workspaces.length > 0 && currentWorkspaceId && (
+        <WorkspaceSwitcher
+          workspaces={workspaces}
+          currentId={currentWorkspaceId}
+          onChange={(id) => onWorkspaceChange?.(id)}
+        />
+      )}
 
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: "none", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
-          <span style={{ fontSize: "14px", fontWeight: 500 }}>{user.email}</span>
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              padding: "2px 8px",
-              borderRadius: "999px",
-              background: "#1E1B4B",
-              color: "#C7D2FE",
-              fontSize: "12px",
-              fontWeight: 600,
-            }}
-          >
-            <span
+      {showTabs ? (
+        <nav
+          aria-label="Panel bölümleri"
+          style={{ display: "flex", flexWrap: "wrap", gap: "4px", flex: "1 1 auto" }}
+        >
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              aria-current={activeTab === tab ? "page" : undefined}
+              onClick={() => onTabChange?.(tab)}
               style={{
-                position: "absolute",
-                width: "1px",
-                height: "1px",
-                overflow: "hidden",
-                clip: "rect(0 0 0 0)",
+                minHeight: "44px",
+                padding: "0 16px",
+                border: 0,
+                borderRadius: "8px",
+                background: activeTab === tab ? "#1E1B4B" : "transparent",
+                color: activeTab === tab ? "#E0E7FF" : "#D1D5DB",
+                font: "inherit",
+                fontSize: "15px",
+                fontWeight: activeTab === tab ? 600 : 500,
+                cursor: "pointer",
               }}
             >
-              Rol:{" "}
-            </span>
-            {roleLabel}
-          </span>
-        </div>
+              {TAB_LABELS[tab]}
+            </button>
+          ))}
+        </nav>
+      ) : (
+        <div style={{ flex: "1 1 auto" }} />
+      )}
 
+      <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: "none", flexWrap: "wrap" }}>
+        <span style={{ fontSize: "14px", fontWeight: 500 }}>{user.email}</span>
         <button
           type="button"
           onClick={handleLogout}

@@ -1,9 +1,20 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { PanelHeader } from "../components/panel-header";
-import { BriefsPanel } from "../components/briefs/briefs-panel";
+import { PanelHeader, type PanelTab } from "../components/panel-header";
+import { FirstPassword } from "../components/first-password";
+import { NoAccess } from "../components/no-access";
+import { WorkspacesPanel } from "../components/settings/workspaces-panel";
+import { MembersPanel } from "../components/settings/members-panel";
+import { Alert, BriefsStyles, secondaryButton } from "../components/briefs/status-badge";
 import { fetchWithSession } from "../lib/session-client";
+import {
+  pickWorkspace,
+  rememberWorkspace,
+  rememberedWorkspace,
+  workspacesApi,
+} from "../lib/workspaces-client";
+import type { MeResponse } from "@bdm/shared";
 import {
   HealthStatusSchema,
   type HealthStatus,
@@ -21,7 +32,7 @@ import {
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
-type ActiveTab = "briefs" | "story-studio" | "video-editor";
+type ActiveTab = "story-studio" | "video-editor" | "settings";
 
 const INITIAL_TIMELINE: TimelineState = {
   trackId: "track-main-01",
@@ -77,7 +88,37 @@ export default function HomePage() {
       });
   }, []);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("briefs");
+  // Spec 0010: the organization, the member's workspaces and the selected one (R-7)
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [meError, setMeError] = useState<string | null>(null);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+
+  const loadMe = React.useCallback(async () => {
+    setMeError(null);
+    const res = await workspacesApi.me();
+    if (!res.ok) {
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.location.href = "/giris?oturum=bitti";
+        return;
+      }
+      setMeError(res.message);
+      return;
+    }
+    setMe(res.data);
+    const chosen = pickWorkspace(res.data.workspaces, rememberedWorkspace());
+    setWorkspaceId(chosen ? chosen.id : null);
+  }, []);
+
+  useEffect(() => {
+    if (currentUser) void loadMe();
+  }, [currentUser, loadMe]);
+
+  const chooseWorkspace = (id: string) => {
+    setWorkspaceId(id);
+    rememberWorkspace(id);
+  };
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>("story-studio");
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -319,27 +360,62 @@ CTA: ${generatedStory.callToAction}`;
     return null;
   }
 
-  const panelTab =
-    activeTab === "briefs"
-      ? "briefler"
-      : activeTab === "story-studio"
-      ? "story"
-      : "editor";
+  if (!me) {
+    return meError ? (
+      <main className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6", padding: 32 }}>
+        <BriefsStyles />
+        <Alert tone="error" title="Sunucuya ulaşılamıyor" action={<button type="button" style={secondaryButton} onClick={() => void loadMe()}>Tekrar dene</button>}>
+          {meError}
+        </Alert>
+      </main>
+    ) : null;
+  }
+
+  // R-4: before anything else, the member sets their own password
+  if (me.user.mustChangePassword) {
+    return <FirstPassword email={me.user.email} onDone={() => void loadMe()} />;
+  }
+
+  const isOwner = Boolean(me.user.isOwner);
+  const workspace = me.workspaces.find((w) => w.id === workspaceId) ?? null;
+  const canSettings = isOwner || workspace?.role === "manager";
+  const tab: ActiveTab = activeTab === "settings" && !canSettings ? "story-studio" : activeTab;
+  const panelTab: PanelTab = tab === "story-studio" ? "story" : tab === "video-editor" ? "editor" : "ayarlar";
+
+  // R-7 / G-7: no workspace → the owner creates the first one; a member sees only "no access"
+  if (!workspace) {
+    return (
+      <div className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+        <BriefsStyles />
+        <PanelHeader user={currentUser} organization={me.organization?.name} showTabs={false} />
+        <main style={{ maxWidth: "1200px", margin: "0 auto", padding: "3rem 1.5rem" }}>
+          {isOwner ? (
+            <WorkspacesPanel
+              onChanged={(ws) => {
+                if (ws) rememberWorkspace(ws.id);
+                void loadMe();
+              }}
+            />
+          ) : (
+            <NoAccess organization={me.organization?.name} />
+          )}
+        </main>
+      </div>
+    );
+  }
 
   return (
-    <div style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+    <div className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+      <BriefsStyles />
       <PanelHeader
         activeTab={panelTab}
-        onTabChange={(tab) =>
-          setActiveTab(
-            tab === "briefler"
-              ? "briefs"
-              : tab === "story"
-              ? "story-studio"
-              : "video-editor"
-          )
-        }
+        onTabChange={(t) => setActiveTab(t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings")}
         user={currentUser}
+        organization={me.organization?.name}
+        workspaces={me.workspaces}
+        currentWorkspaceId={workspace.id}
+        onWorkspaceChange={chooseWorkspace}
+        canSettings={canSettings}
       />
       <main
       style={{
@@ -430,11 +506,16 @@ CTA: ${generatedStory.callToAction}`;
 
         </header>
 
-        {/* SEKME 1: BRIEFLER (Spec 0009 — kalıcı, API bağlı) */}
-        {activeTab === "briefs" && <BriefsPanel user={currentUser} />}
+        {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}
+        {tab === "settings" && (
+          <section data-testid="settings-section" style={{ display: "grid", gap: 32, textAlign: "left" }}>
+            {isOwner && <WorkspacesPanel onChanged={() => void loadMe()} />}
+            <MembersPanel key={workspace.id} workspace={workspace} isOwner={isOwner} />
+          </section>
+        )}
 
         {/* SEKME 2: AI KANCA & STORY STÜDYOSU (SPEC 0003) */}
-        {activeTab === "story-studio" && (
+        {tab === "story-studio" && (
           <section data-testid="story-studio-section">
             <div
               style={{
@@ -697,7 +778,7 @@ CTA: ${generatedStory.callToAction}`;
         )}
 
         {/* SEKME 3: SES KONTROLLÜ AI VİDEO EDİTÖRÜ (SPEC 0004) */}
-        {activeTab === "video-editor" && (
+        {tab === "video-editor" && (
           <section data-testid="video-editor-section">
             <div
               style={{

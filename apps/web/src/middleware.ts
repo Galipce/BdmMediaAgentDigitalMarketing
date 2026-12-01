@@ -3,13 +3,17 @@ import { NextResponse, type NextRequest } from "next/server.js";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow static assets, API auth endpoints, and public auth pages
+  // Spec 0010 R-1: registration is closed; the old sign-up page leads to sign-in
+  if (pathname === "/kayit") {
+    return NextResponse.redirect(new URL("/giris", request.url));
+  }
+
+  // Allow static assets, API auth endpoints, and the public sign-in page
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/favicon.ico") ||
-    pathname === "/giris" ||
-    pathname === "/kayit"
+    pathname === "/giris"
   ) {
     return NextResponse.next();
   }

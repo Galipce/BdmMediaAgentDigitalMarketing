@@ -20,6 +20,11 @@ const nextConfig = {
         source: "/api/me/:path*",
         destination: `${apiUrl}/api/me/:path*`,
       },
+      // spec 0010: the member, the organization and its workspaces
+      { source: "/api/me", destination: `${apiUrl}/api/me` },
+      { source: "/api/org/:path*", destination: `${apiUrl}/api/org/:path*` },
+      { source: "/api/workspaces", destination: `${apiUrl}/api/workspaces` },
+      { source: "/api/workspaces/:path*", destination: `${apiUrl}/api/workspaces/:path*` },
     ];
   },
 };
