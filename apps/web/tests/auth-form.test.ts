@@ -401,7 +401,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       unmount();
     });
 
-    it("transitions to offline state on 5xx server error for register (M-3)", async () => {
+    it("transitions to offline state on 5xx server error for login, former register case (M-3)", async () => {
       globalThis.fetch = async () => {
         return new Response("Bad Gateway", { status: 502 });
       };
@@ -454,7 +454,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       unmount();
     });
 
-    it("transitions to offline state on non-JSON response body for register (M-3)", async () => {
+    it("transitions to offline state on non-JSON response body for login, former register case (M-3)", async () => {
       globalThis.fetch = async () => {
         return new Response("<html>Error</html>", {
           status: 404,
@@ -510,7 +510,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       unmount();
     });
 
-    it("transitions to offline state on 503 with JSON body for register (L-1)", async () => {
+    it("transitions to offline state on 503 with JSON body for login, former register case (L-1)", async () => {
       globalThis.fetch = async () => {
         return new Response(
           JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "service unavailable" } }),
