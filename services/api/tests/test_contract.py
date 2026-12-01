@@ -1,54 +1,48 @@
+"""0008 contract tests, converted by spec 0010 (plan R-2): the register contract is gone (R-1); the login,
+/api/auth/me and /api/me shapes the web client reads are pinned here instead."""
+
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from tests.conftest import create_user
+from tests.org_flow import owner_client
+
 
 def test_contract_register_and_login_payload_shapes(
-    client: TestClient, db_session: Session
+    api_client: TestClient, db_session: Session
 ) -> None:
-    # 1. Register with exact contract payload
-    reg_payload = {
-        "email": "contract.user@example.com",
-        "password": "validContractPassword123",
-        "role": "creator",
-    }
-    reg_resp = client.post("/api/auth/register", json=reg_payload)
-    assert reg_resp.status_code == 201
-    reg_data = reg_resp.json()
+    create_user("contract.user@example.com", "validContractPassword123")
 
-    # Verify response schema contract
-    assert "user" in reg_data
-    user = reg_data["user"]
-    assert "id" in user
-    assert user["email"] == "contract.user@example.com"
-    assert user["role"] == "creator"
-    assert "createdAt" in user
-
-    # 2. Login with exact contract payload
+    # 1. Login with exact contract payload
     login_payload = {
         "email": "contract.user@example.com",
         "password": "validContractPassword123",
     }
-    login_resp = client.post("/api/auth/login", json=login_payload)
+    login_resp = api_client.post("/api/auth/login", json=login_payload)
     assert login_resp.status_code == 200
     login_data = login_resp.json()
     assert "user" in login_data
-    assert login_data["user"]["email"] == "contract.user@example.com"
+    user = login_data["user"]
+    assert "id" in user
+    assert user["email"] == "contract.user@example.com"
+    assert user["isOwner"] is False
+    assert user["mustChangePassword"] is False
+    assert "createdAt" in user
+    assert "password" not in user
 
-    # 3. GET /api/auth/me returns User schema
-    me_resp = client.get("/api/auth/me")
+    # 2. GET /api/auth/me returns the same user
+    me_resp = api_client.get("/api/auth/me")
     assert me_resp.status_code == 200
     me_data = me_resp.json()
     assert me_data["id"] == user["id"]
     assert me_data["email"] == user["email"]
-    assert me_data["role"] == "creator"
+    assert me_data["isOwner"] is False
 
 
-def test_contract_error_response_shape(client: TestClient) -> None:
-    # Invalid registration triggering validation failure
-    resp = client.post(
-        "/api/auth/register",
-        json={"email": "bad", "password": "short", "role": "invalid"},
-    )
+def test_contract_error_response_shape(api_client: TestClient) -> None:
+    # Invalid workspace triggering validation failure
+    owner = owner_client()
+    resp = owner.post("/api/workspaces", json={"name": "", "kind": "invalid", "description": 5})
     assert resp.status_code == 422
     err_data = resp.json()
 
@@ -64,3 +58,9 @@ def test_contract_error_response_shape(client: TestClient) -> None:
         assert "field" in detail
         assert "code" in detail or "reason" in detail
         assert "message" in detail
+
+    # /api/me: the organization, the owner flag and the workspaces with the member's role
+    me = owner.get("/api/me").json()
+    assert me["organization"] == {"name": "BDM Media"}
+    assert me["user"]["isOwner"] is True
+    assert me["workspaces"] == []
