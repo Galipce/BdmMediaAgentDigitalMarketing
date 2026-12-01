@@ -113,3 +113,19 @@ def test_existing_users_become_roleless_members(api_client: TestClient, db_sessi
     assert me["user"]["isOwner"] is False
     assert me["workspaces"] == []
     assert c.get("/api/workspaces").json() == {"workspaces": []}
+
+
+def test_existing_owner_account_sessions_end(api_client: TestClient, db_session: Session, monkeypatch):
+    """Review M-2: a session opened on the owner's address before setup does not carry on as the owner."""
+    create_user("galip@ornek.com", "eskiSifresi123", role="brand")
+    early = login("galip@ornek.com", "eskiSifresi123")
+    assert early.get("/api/auth/me").status_code == 200
+
+    rc = run_cli(monkeypatch, [SECRET, SECRET], "--name", "BDM Media", "--owner-email", "galip@ornek.com")
+    assert rc == 0
+
+    for method, path in (("get", "/api/auth/me"), ("get", "/api/me"), ("get", "/api/workspaces"), ("post", "/api/auth/refresh")):
+        resp = getattr(early, method)(path)
+        assert resp.status_code == 401, (method, path, resp.text)
+    # the owner signs in again with the password set at setup
+    assert login("galip@ornek.com", SECRET).get("/api/me").json()["user"]["isOwner"] is True

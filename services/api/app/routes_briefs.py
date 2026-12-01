@@ -40,7 +40,12 @@ class BriefActor:
 def get_brief_actor(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> BriefActor:
-    return BriefActor(id=str(user.id), role="admin" if is_owner(db, user) else str(user.role))
+    if is_owner(db, user):
+        return BriefActor(id=str(user.id), role="admin")
+    # review M-3: an account granted the old platform admin (0008 grant command) keeps that value in
+    # users.role; it is no role any more, so it reaches no brief (can_view knows only brand/creator)
+    role = str(user.role)
+    return BriefActor(id=str(user.id), role="none" if role == "admin" else role)
 
 NOT_FOUND = ("BRIEF_NOT_FOUND", "Brief bulunamadı ya da görüntüleme yetkiniz yok.")
 RULE_STATUS = {"UNAUTHORIZED_ROLE": 403, "IDOR_VIOLATION": 403}
@@ -175,6 +180,9 @@ def list_briefs(
             query = query.filter(Brief.assigned_creator_id == user.id)
         else:
             query = query.filter(Brief.status == "published")
+    elif user.role != "admin":
+        # review M-3: only the owner (admin reach), brands and creators list briefs; any other role sees none
+        return {"briefs": []}
     if status:
         query = query.filter(Brief.status == status)
     briefs = query.order_by(Brief.updated_at.desc(), Brief.id.desc()).all()

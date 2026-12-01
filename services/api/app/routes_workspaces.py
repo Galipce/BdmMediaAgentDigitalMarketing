@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Response
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -174,15 +175,15 @@ def set_member_role(
     require_manager_role(role)
     new_role = validate_role_body(body)
     _target(db, ws, user_id)
-    row = (
-        db.query(WorkspaceMember)
-        .filter(WorkspaceMember.workspace_id == ws.id, WorkspaceMember.user_id == user_id)
-        .first()
+    # review L-3: one atomic upsert, so two first grants at the same moment cannot both insert
+    db.execute(
+        pg_insert(WorkspaceMember)
+        .values(workspace_id=ws.id, user_id=user_id, role=new_role, created_at=now_utc())
+        .on_conflict_do_update(
+            index_elements=[WorkspaceMember.workspace_id, WorkspaceMember.user_id],
+            set_={"role": new_role},
+        )
     )
-    if row is None:
-        db.add(WorkspaceMember(workspace_id=ws.id, user_id=user_id, role=new_role, created_at=now_utc()))
-    else:
-        row.role = new_role
     db.commit()
     return members_payload(db, ws)
 

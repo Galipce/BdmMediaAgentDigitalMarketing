@@ -52,7 +52,7 @@ def test_client_role_fields_ignored(api_client: TestClient, db_session: Session)
         json={"role": "manager", "isOwner": True, "workspaceId": b["id"]},
         headers=spoof,
     )
-    assert resp.status_code in (403, 422)
+    assert (resp.status_code, resp.json()["error"]["code"]) == (403, "ROLE_FORBIDDEN")
     assert member.get(f"/api/workspaces/{b['id']}", headers=spoof).status_code == 404
     assert member.get(f"/api/workspaces/{b['id']}?role=manager&owner=1").status_code == 404
     login_spoof = member.post("/api/auth/login", json={"email": "ece@ornek.com", "password": "yeniSifrem12345", "isOwner": True, "role": "manager"})

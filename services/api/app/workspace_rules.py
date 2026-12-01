@@ -37,8 +37,15 @@ def require_object(body: Any) -> dict[str, Any]:
     return body
 
 
+_I_FOLD = str.maketrans({"İ": "i", "I": "i", "ı": "i"})
+
+
 def name_key(name: str) -> str:
-    return name.strip().lower()
+    """The uniqueness key: trimmed, case-folded the Turkish way (review M-1). Python's lower() maps
+    "I" to "i" and expands "İ" to two code points, so every form of i is folded to one letter first:
+    "IŞIK" and "ışık" clash, "Instagram" and "instagram" still clash, and the key never grows longer
+    than the name (it fits the 80-character column)."""
+    return name.strip().translate(_I_FOLD).lower()
 
 
 def _name(body: dict[str, Any], errors: list[dict[str, str]], required: bool) -> str | None:

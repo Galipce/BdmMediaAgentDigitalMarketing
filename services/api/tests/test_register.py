@@ -10,7 +10,7 @@ from app.models import SessionModel, User
 from tests.org_flow import add_member, create_workspace, owner_client
 
 
-def test_register_success_boundaries(api_client: TestClient, db_session: Session):
+def test_register_closed_and_member_password_boundaries(api_client: TestClient, db_session: Session):
     # spec 0010 AC-1: the register request creates nothing, by any path
     for role in ("brand", "creator", "admin"):
         resp = api_client.post(
@@ -56,7 +56,7 @@ def test_register_success_boundaries(api_client: TestClient, db_session: Session
         ({"email": "a" * 245 + "@example.com", "temporaryPassword": "validPass123"}, "email", "EMAIL_INVALID"),
     ],
 )
-def test_register_rejections(
+def test_member_add_rejections(
     api_client: TestClient,
     db_session: Session,
     payload: dict,
@@ -83,7 +83,7 @@ def test_register_rejections(
     assert db_session.query(SessionModel).count() == sessions_before
 
 
-def test_register_duplicate_normalized(api_client: TestClient, db_session: Session):
+def test_member_add_duplicate_normalized(api_client: TestClient, db_session: Session):
     owner = owner_client()
     resp1 = add_member(owner, "first@example.com")
     assert resp1.status_code == 201
@@ -144,7 +144,7 @@ def test_password_short_message_includes_current_length(api_client: TestClient):
     assert pw_detail["message"] == "Parola en az 10 karakter olmalı (şu an 5)."
 
 
-def test_register_db_integrity_error_returns_409(
+def test_member_add_db_integrity_error_returns_409(
     api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ):
     owner = owner_client()

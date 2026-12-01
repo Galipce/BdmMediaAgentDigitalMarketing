@@ -20,6 +20,7 @@ from .clock import now_utc
 from .db import get_session_factory
 from .models import Organization, OrgMember, User
 from .passwords import hash_password
+from .sessions import revoke_all_user_sessions
 from .workspace_rules import EMAIL_REGEX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN
 
 
@@ -43,6 +44,7 @@ def init_org(db: Session, name: str, owner_email: str, password: str, now: datet
         raise SetupError("PASSWORD_LENGTH", "Parola 10 ile 128 karakter arasında olmalı.")
 
     owner = db.query(User).filter(User.email == email).first()
+    existing = owner is not None
     if owner is None:
         owner = User(email=email, password_hash=hash_password(password), created_at=now, updated_at=now)
         db.add(owner)
@@ -59,6 +61,10 @@ def init_org(db: Session, name: str, owner_email: str, password: str, now: datet
     org = Organization(name=clean_name, owner_user_id=owner.id, created_at=now)
     db.add(org)
     db.commit()
+    if existing:
+        # review M-2: a session opened on this account before setup (0008 had open registration) must
+        # not carry on as the owner; the new password holds from the next sign-in only
+        revoke_all_user_sessions(db, owner.id, now, reason="setup")
     db.refresh(org)
     return org
 
@@ -81,7 +87,7 @@ def utf8_console() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     utf8_console()
-    parser =argparse.ArgumentParser(description="BDM Media kurulum komutu (spec 0010)")
+    parser = argparse.ArgumentParser(description="BDM Media kurulum komutu (spec 0010)")
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init-org", help="Organizasyonu ve sahibini bir kez oluşturur")
     init.add_argument("--name", required=True, help="Organizasyon adı")

@@ -8,7 +8,7 @@ from tests.conftest import create_user
 from tests.org_flow import owner_client
 
 
-def test_contract_register_and_login_payload_shapes(
+def test_contract_login_and_me_payload_shapes(
     api_client: TestClient, db_session: Session
 ) -> None:
     create_user("contract.user@example.com", "validContractPassword123")
@@ -25,6 +25,7 @@ def test_contract_register_and_login_payload_shapes(
     user = login_data["user"]
     assert "id" in user
     assert user["email"] == "contract.user@example.com"
+    assert user["role"] == "creator"
     assert user["isOwner"] is False
     assert user["mustChangePassword"] is False
     assert "createdAt" in user
@@ -36,6 +37,7 @@ def test_contract_register_and_login_payload_shapes(
     me_data = me_resp.json()
     assert me_data["id"] == user["id"]
     assert me_data["email"] == user["email"]
+    assert me_data["role"] == "creator"
     assert me_data["isOwner"] is False
 
 

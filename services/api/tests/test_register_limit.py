@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import LoginAttempt, RegisterAttempt, User
 
 
-def test_register_rate_limit_per_ip(
+def test_register_closed_no_attempt_recorded_per_ip(
     api_client: TestClient, monkeypatch: pytest.MonkeyPatch, db_session: Session
 ):
     monkeypatch.setenv("TRUSTED_PROXIES", "testclient")

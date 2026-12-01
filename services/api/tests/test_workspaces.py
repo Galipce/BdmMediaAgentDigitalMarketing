@@ -91,3 +91,30 @@ def test_non_owner_rejected(api_client: TestClient, db_session: Session):
         assert edited.status_code == 403 and code(edited) == "OWNER_ONLY"
     assert db_session.query(Workspace).count() == 1
     assert db_session.query(Workspace).one().name == "thedidivibe"
+
+
+def test_name_unique_turkish_case(api_client: TestClient, db_session: Session):
+    """Review M-1: the case rule holds for Turkish I/İ, and a name within 1–80 is never a 500."""
+    owner = owner_client()
+    create_workspace(owner, "Badem Kahvaltı")
+    # typed on a Turkish keyboard: dotless ı upper-cases to I
+    for name in ("BADEM KAHVALTI", "badem kahvaltı", "BADEM KAHVALTı"):
+        resp = owner.post("/api/workspaces", json={"name": name, "kind": "local_business"})
+        assert resp.status_code == 409, name
+        assert code(resp) == "WORKSPACE_NAME_TAKEN"
+    create_workspace(owner, "IŞIK")
+    for name in ("ışık", "Işık", "işik"):
+        resp = owner.post("/api/workspaces", json={"name": name, "kind": "creator"})
+        assert resp.status_code == 409 and code(resp) == "WORKSPACE_NAME_TAKEN", name
+    create_workspace(owner, "Instagram Ekibi")
+    resp = owner.post("/api/workspaces", json={"name": "instagram ekibi", "kind": "creator"})
+    assert resp.status_code == 409 and code(resp) == "WORKSPACE_NAME_TAKEN"
+    # İ expands to two code points under Python's lower(); the longest name still fits
+    long_name = create_workspace(owner, "İ" * 80)
+    assert long_name["name"] == "İ" * 80
+    clash = owner.post("/api/workspaces", json={"name": "i" * 80, "kind": "creator"})
+    assert clash.status_code == 409 and code(clash) == "WORKSPACE_NAME_TAKEN"
+    over = owner.post("/api/workspaces", json={"name": "İ" * 81, "kind": "creator"})
+    assert over.status_code == 422
+    assert ("name", "NAME_LENGTH") in [(d["field"], d["code"]) for d in over.json()["error"]["details"]]
+    assert db_session.query(Workspace).count() == 4

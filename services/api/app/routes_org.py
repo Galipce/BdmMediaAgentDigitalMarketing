@@ -174,5 +174,4 @@ def remove_member(user_id: str, member: Member = Depends(require_owner), db: Ses
     return Response(status_code=204)
 
 
-# the active member who has set a password, for routes_workspaces
 __all__ = ["active_users", "current_member", "router", "visible_workspaces", "workspace_view"]
