@@ -47,7 +47,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       assert.ok(doc.body.textContent?.includes("Hesabınızı organizasyon sahibi açar"));
     });
 
-    it("renders empty register state correctly", () => {
+    it("renders only the sign-in form: no register mode, no account type", () => {
       // spec 0010 AC-1: there is no register mode; the only form signs in, with no account type
       const html = renderToString(React.createElement(AuthForm, { mode: "login", initialState: "empty" }));
       const dom = new JSDOM(html);
@@ -186,7 +186,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
       assert.equal(results.violations.length, 0);
     });
 
-    it("passes axe-core accessibility audit on register mode (0 violations)", async () => {
+    it("passes axe-core on the sign-in field-error state, former register case (0 violations)", async () => {
       // spec 0010: no register mode; the sign-in form with its field-error state instead
       const html = renderToString(React.createElement(AuthForm, { mode: "login", initialState: "fieldErrors" }));
       const dom = new JSDOM(html, { runScripts: "dangerously" });
@@ -196,7 +196,7 @@ describe("AuthForm Component (AC-1, AC-13, AC-14)", () => {
   });
 
   describe("Interactive Flow & Form Behavior (AC-1, AC-13, AC-14, H-6, M-3, M-4)", () => {
-    it("successful registration triggers onSuccess / navigation", async () => {
+    it("successful sign-in triggers onSuccess / navigation and never calls register", async () => {
       // spec 0010 AC-1: accounts are opened by the owner; the form signs in and never calls register
       let successCalled = false;
       const urls: string[] = [];

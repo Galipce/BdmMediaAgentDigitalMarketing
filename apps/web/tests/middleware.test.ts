@@ -18,7 +18,7 @@ describe("Web Middleware Session Gate (AC-12)", () => {
     assert.equal(res.headers.get("location"), null);
   });
 
-  it("allows unauthenticated request on public /kayit", () => {
+  it("sends /kayit to /giris with or without a session (registration closed)", () => {
     // spec 0010 AC-1 (plan R-2): registration is closed; /kayit leads to sign-in, with or without a session
     const req = new NextRequest("http://localhost:3000/kayit");
     const res = middleware(req);

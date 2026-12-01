@@ -31,8 +31,9 @@ export function MemberForm({
   onSubmit,
   onCancel,
 }: {
-  workspaceId: string;
-  workspaceName: string;
+  /** The workspace the new member may get a role in; without it (organization view) no role is asked. */
+  workspaceId?: string;
+  workspaceName?: string;
   submitting?: boolean;
   errors?: MemberFieldErrors;
   formError?: string;
@@ -48,7 +49,7 @@ export function MemberForm({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    const { input, errors: found } = checkMemberForm({ email, password, role }, workspaceId);
+    const { input, errors: found } = checkMemberForm({ email, password, role: workspaceId ? role : "" }, workspaceId ?? "");
     setLocal(found);
     if (!input) {
       document.getElementById(found.email ? "mf-email" : "mf-pass")?.focus();
@@ -79,7 +80,7 @@ export function MemberForm({
           style={inputStyle(Boolean(shown.temporaryPassword))} />
         {shown.temporaryPassword ? err("mf-pass", shown.temporaryPassword) : <span id="mf-pass-hint" style={{ fontSize: 13, color: ui.muted }}>10 ile 128 karakter arası.</span>}
       </div>
-      <div style={{ display: "grid", gap: 6 }}>
+      {workspaceId && <div style={{ display: "grid", gap: 6 }}>
         <label htmlFor="mf-role" style={{ fontSize: 14, fontWeight: 600 }}>{workspaceName} şirketindeki rolü</label>
         <select id="mf-role" value={role} onChange={(e) => setRole(e.target.value as WorkspaceRole | "")}
           aria-describedby={shown.workspaces ? "mf-role-err" : undefined} style={inputStyle(Boolean(shown.workspaces))}>
@@ -89,7 +90,7 @@ export function MemberForm({
           ))}
         </select>
         {err("mf-role", shown.workspaces)}
-      </div>
+      </div>}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <button type="submit" aria-disabled={submitting} style={submitting ? busyButton : primaryButton}>
           {submitting ? "Ekleniyor…" : "Üyeyi ekle"}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { WORKSPACE_KIND_LABELS, type Workspace, type WorkspaceInput } from "@bdm/shared";
-import { fieldErrors, workspacesApi, type WorkspacesApi } from "../../lib/workspaces-client";
+import { fieldErrors, isDenied, workspacesApi, type WorkspacesApi } from "../../lib/workspaces-client";
+import { NotFound } from "../no-access";
 import { Alert, card, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
 import { WorkspaceForm, type WorkspaceFieldErrors } from "./workspace-form";
 
@@ -10,11 +11,14 @@ type View = { mode: "list" } | { mode: "create" } | { mode: "edit"; workspace: W
 export function WorkspacesPanel({
   api = workspacesApi,
   onChanged,
+  onDenied,
 }: {
   api?: Pick<WorkspacesApi, "list" | "create" | "edit">;
   onChanged?: (workspace?: Workspace) => void;
+  /** Not the owner any more (review M-6): the page re-reads /api/me. */
+  onDenied?: () => void;
 }) {
-  const [state, setState] = useState<"loading" | "ready" | "offline">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "offline" | "denied">("loading");
   const [items, setItems] = useState<Workspace[]>([]);
   const [view, setView] = useState<View>({ mode: "list" });
   const [submitting, setSubmitting] = useState(false);
@@ -24,10 +28,16 @@ export function WorkspacesPanel({
   const load = useCallback(async () => {
     setState("loading");
     const res = await api.list();
-    if (!res.ok) return setState("offline");
+    if (!res.ok) {
+      if (isDenied(res)) {
+        onDenied?.();
+        return setState("denied");
+      }
+      return setState("offline");
+    }
     setItems(res.data.workspaces);
     setState("ready");
-  }, [api]);
+  }, [api, onDenied]);
 
   useEffect(() => {
     void load();
@@ -49,10 +59,16 @@ export function WorkspacesPanel({
       onChanged?.(res.data.workspace);
       return load();
     }
+    if (res.code === "OWNER_ONLY") {
+      onDenied?.();
+      return setState("denied");
+    }
     if (res.code === "WORKSPACE_NAME_TAKEN") return setErrors({ name: res.message });
     if (res.code === "VALIDATION_FAILED") return setErrors(fieldErrors(res));
     setFormError(res.message);
   };
+
+  if (state === "denied") return <NotFound />;
 
   if (view.mode !== "list") {
     return (

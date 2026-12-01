@@ -114,6 +114,12 @@ export function pickWorkspace(list: Workspace[], remembered: string | null): Wor
   return list.find((w) => w.id === remembered) ?? list[0];
 }
 
+/** A reply that means "you do not reach this" (a role lowered or removed since the page loaded): the
+ * screen shows "not found", never the offline message (spec 0010 UX, review M-6). */
+export function isDenied(failure: ApiFailure): boolean {
+  return !failure.offline && (failure.status === 403 || failure.status === 404);
+}
+
 /** Field errors as the forms show them, keyed by the API's field names. */
 export function fieldErrors(failure: ApiFailure): Record<string, string> {
   const out: Record<string, string> = {};

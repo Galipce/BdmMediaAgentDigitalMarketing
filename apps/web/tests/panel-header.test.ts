@@ -42,7 +42,7 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
     assert.ok(buttons.some((b) => b.textContent?.includes("Çıkış yap")));
   });
 
-  it("displays correct badge for admin role (AC-11)", () => {
+  it("shows the workspace role badge and the switcher, no admin badge (AC-11)", () => {
     // spec 0010 R-5a: no platform admin badge; the role shown is the member's role in the workspace
     const html = renderToString(
       React.createElement(PanelHeader, {
@@ -64,9 +64,28 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
     // no Ayarlar for an Editör
     const tabs = Array.from(doc.querySelectorAll("nav button")).map((b) => b.textContent?.trim());
     assert.deepEqual(tabs, ["Story", "Editör"]);
+    // review L-1: the active tab is still marked
+    const storyBtn = Array.from(doc.querySelectorAll("nav button")).find((b) => b.textContent?.trim() === "Story");
+    assert.equal(storyBtn?.getAttribute("aria-current"), "page");
   });
 
-  it("displays correct badge for creator role", () => {
+  it("marks the Editör tab as current when it is active (review L-1)", () => {
+    const html = renderToString(
+      React.createElement(PanelHeader, {
+        activeTab: "editor",
+        user: { email: "ece@ornek.com" },
+        organization: "BDM Media",
+        workspaces: [ws("a", "thedidivibe", "editor")],
+        currentWorkspaceId: "a",
+      })
+    );
+    const doc = new JSDOM(html).window.document;
+    const buttons = Array.from(doc.querySelectorAll("nav button"));
+    assert.equal(buttons.find((b) => b.textContent?.trim() === "Editör")?.getAttribute("aria-current"), "page");
+    assert.equal(buttons.find((b) => b.textContent?.trim() === "Story")?.getAttribute("aria-current"), null);
+  });
+
+  it("a member with no workspace sees no tabs and no brand/creator badge", () => {
     // spec 0010 R-9: brand/creator no longer mean anything; a member with no workspace sees no tab
     const html = renderToString(
       React.createElement(PanelHeader, {

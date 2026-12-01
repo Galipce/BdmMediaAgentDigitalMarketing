@@ -24,6 +24,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   if (url.includes("/api/auth/me")) return json({ id: "u1", email: me.user.email, role: "brand" });
   if (url === "/api/me") return json(me);
   if (url.includes("/api/workspaces")) return json({ workspaces: [], members: [], candidates: [] });
+  if (url.includes("/api/org/members")) {
+    return json({ members: [{ id: "u4", email: "sahip@ornek.com", isOwner: true, mustChangePassword: false, workspaces: [] }] });
+  }
   if (url.includes("/api/briefs")) return json({ briefs: [] });
   return json({ status: "ok", service: "web", version: "test", timestamp: new Date().toISOString() });
 }) as typeof fetch;
@@ -46,7 +49,7 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     }
   });
 
-  it("one navigation, briefs from the API, no demo briefs", async () => {
+  it("one navigation with Story and Editör, no Briefler tab (AC-9)", async () => {
     // spec 0010 AC-9 (plan R-2): the Briefler tab is gone until 0011; Story and Editör stay
     me = {
       user: { id: "u1", email: "ece@ornek.com", role: "brand", isOwner: false, mustChangePassword: false },
@@ -102,6 +105,8 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     const { container, unmount } = render(React.createElement(HomePage));
     await findByTestId(container, "workspaces-empty");
     assert.ok(container.textContent?.includes("İlk şirketini oluştur"));
+    // review M-5: the organization's members are reachable before any workspace exists
+    await findByTestId(container, "org-members-panel");
     unmount();
   });
 });

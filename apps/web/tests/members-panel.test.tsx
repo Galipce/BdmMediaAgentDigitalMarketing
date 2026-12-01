@@ -78,6 +78,49 @@ describe("Members settings (spec 0010 AC-5, AC-11)", () => {
     unmount();
   });
 
+  it("only the owner in the workspace while the organization has other members (review L-4)", async () => {
+    const { api } = makeApi({ members: [FULL.members[0]], candidates: FULL.candidates });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: true, api }));
+    await findByTestId(container, "members-only-owner");
+    assert.ok(container.querySelector("form[aria-labelledby='ac-title']"));
+    unmount();
+  });
+
+  it("no longer reached: looks like not found, never like offline; the page re-reads the member (review M-6)", async () => {
+    for (const [status, errCode] of [[403, "ROLE_FORBIDDEN"], [404, "WORKSPACE_NOT_FOUND"]] as const) {
+      let denied = 0;
+      const { api } = makeApi(FULL, {
+        members: async () => ({ ok: false, status, offline: false, code: errCode, message: "x", details: [] }),
+      });
+      const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: false, api, onDenied: () => { denied++; } }));
+      await findByTestId(container, "not-found");
+      assert.ok(!container.textContent?.includes("Sunucuya ulaşılamıyor"), errCode);
+      assert.equal(denied, 1);
+      unmount();
+    }
+    // a dead network is still offline, with a retry
+    const { api } = makeApi(FULL, {
+      members: async () => ({ ok: false, status: 0, offline: true, code: "OFFLINE", message: "x", details: [] }),
+    });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: false, api }));
+    await findByText(container, "Sunucuya ulaşılamıyor");
+    assert.equal(container.querySelector("[data-testid='not-found']"), null);
+    unmount();
+  });
+
+  it("removed from the workspace while acting: not found (review M-6)", async () => {
+    let denied = 0;
+    const { api } = makeApi(FULL, {
+      removeFromWorkspace: async () => ({ ok: false, status: 404, offline: false, code: "WORKSPACE_NOT_FOUND", message: "Şirket bulunamadı.", details: [] }),
+    });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: false, api, onDenied: () => { denied++; } }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.click(container.querySelector("button[aria-label='ece@ornek.com üyesini şirketten çıkar']")!);
+    await findByTestId(container, "not-found");
+    assert.equal(denied, 1);
+    unmount();
+  });
+
   it("a rejected role change is shown; no second action while one is in flight", async () => {
     let release: (v: unknown) => void = () => {};
     let calls = 0;

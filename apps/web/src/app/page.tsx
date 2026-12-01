@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { PanelHeader, type PanelTab } from "../components/panel-header";
 import { FirstPassword } from "../components/first-password";
-import { NoAccess } from "../components/no-access";
+import { NoAccess, NotFound } from "../components/no-access";
 import { WorkspacesPanel } from "../components/settings/workspaces-panel";
 import { MembersPanel } from "../components/settings/members-panel";
+import { OrgMembersPanel } from "../components/settings/org-members-panel";
 import { Alert, BriefsStyles, secondaryButton } from "../components/briefs/status-badge";
 import { fetchWithSession } from "../lib/session-client";
 import {
@@ -112,6 +113,12 @@ export default function HomePage() {
   useEffect(() => {
     if (currentUser) void loadMe();
   }, [currentUser, loadMe]);
+
+  // a panel was told "no access" (role lowered or removed meanwhile): re-read the member (review M-6);
+  // stable, so the panels' loaders do not run again on every render
+  const refreshMe = React.useCallback(() => {
+    void loadMe();
+  }, [loadMe]);
 
   const chooseWorkspace = (id: string) => {
     setWorkspaceId(id);
@@ -379,7 +386,8 @@ CTA: ${generatedStory.callToAction}`;
   const isOwner = Boolean(me.user.isOwner);
   const workspace = me.workspaces.find((w) => w.id === workspaceId) ?? null;
   const canSettings = isOwner || workspace?.role === "manager";
-  const tab: ActiveTab = activeTab === "settings" && !canSettings ? "story-studio" : activeTab;
+  // spec 0010 UX: settings a role does not reach look exactly like "not found" (review M-6)
+  const tab: ActiveTab = activeTab;
   const panelTab: PanelTab = tab === "story-studio" ? "story" : tab === "video-editor" ? "editor" : "ayarlar";
 
   // R-7 / G-7: no workspace → the owner creates the first one; a member sees only "no access"
@@ -390,12 +398,16 @@ CTA: ${generatedStory.callToAction}`;
         <PanelHeader user={currentUser} organization={me.organization?.name} showTabs={false} />
         <main style={{ maxWidth: "1200px", margin: "0 auto", padding: "3rem 1.5rem" }}>
           {isOwner ? (
-            <WorkspacesPanel
-              onChanged={(ws) => {
-                if (ws) rememberWorkspace(ws.id);
-                void loadMe();
-              }}
-            />
+            <div style={{ display: "grid", gap: 32 }}>
+              <WorkspacesPanel
+                onChanged={(ws) => {
+                  if (ws) rememberWorkspace(ws.id);
+                  void loadMe();
+                }}
+                onDenied={refreshMe}
+              />
+              <OrgMembersPanel workspaces={me.workspaces} onChanged={refreshMe} onDenied={refreshMe} />
+            </div>
           ) : (
             <NoAccess organization={me.organization?.name} />
           )}
@@ -507,10 +519,12 @@ CTA: ${generatedStory.callToAction}`;
         </header>
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}
-        {tab === "settings" && (
+        {tab === "settings" && !canSettings && <NotFound />}
+        {tab === "settings" && canSettings && (
           <section data-testid="settings-section" style={{ display: "grid", gap: 32, textAlign: "left" }}>
-            {isOwner && <WorkspacesPanel onChanged={() => void loadMe()} />}
-            <MembersPanel key={workspace.id} workspace={workspace} isOwner={isOwner} />
+            {isOwner && <WorkspacesPanel onChanged={refreshMe} onDenied={refreshMe} />}
+            {isOwner && <OrgMembersPanel workspaces={me.workspaces} onChanged={refreshMe} onDenied={refreshMe} />}
+            <MembersPanel key={workspace.id} workspace={workspace} isOwner={isOwner} onDenied={refreshMe} />
           </section>
         )}
 

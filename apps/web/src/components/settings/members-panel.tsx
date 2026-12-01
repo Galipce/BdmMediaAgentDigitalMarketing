@@ -6,8 +6,9 @@ import {
   type WorkspaceMembersResponse,
   type WorkspaceRole,
 } from "@bdm/shared";
-import { fieldErrors, workspacesApi, type WorkspacesApi } from "../../lib/workspaces-client";
+import { fieldErrors, isDenied, workspacesApi, type ApiResult, type WorkspacesApi } from "../../lib/workspaces-client";
 import { Alert, busyButton, card, dangerButton, inputStyle, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
+import { NotFound } from "../no-access";
 import { MemberForm, type MemberFieldErrors } from "./member-form";
 
 const ROLES = Object.keys(WORKSPACE_ROLE_LABELS) as WorkspaceRole[];
@@ -22,12 +23,15 @@ export function MembersPanel({
   workspace,
   isOwner,
   api = workspacesApi,
+  onDenied,
 }: {
   workspace: Workspace;
   isOwner: boolean;
   api?: Api;
+  /** The role was lowered or removed since the page loaded: the page re-reads /api/me (review M-6). */
+  onDenied?: () => void;
 }) {
-  const [state, setState] = useState<"loading" | "ready" | "offline">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "offline" | "denied">("loading");
   const [data, setData] = useState<WorkspaceMembersResponse>({ members: [], candidates: [] });
   const [busy, setBusy] = useState<string | null>(null);
   const [rejected, setRejected] = useState<string | null>(null);
@@ -41,24 +45,37 @@ export function MembersPanel({
   const load = useCallback(async () => {
     setState("loading");
     const res = await api.members(workspace.id);
-    if (!res.ok) return setState("offline");
+    if (!res.ok) {
+      if (isDenied(res)) {
+        onDenied?.();
+        return setState("denied");
+      }
+      return setState("offline");
+    }
     setData(res.data);
     setCandidate(res.data.candidates[0]?.id ?? "");
     setState("ready");
-  }, [api, workspace.id]);
+  }, [api, workspace.id, onDenied]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const act = async (key: string, run: () => Promise<{ ok: boolean; message?: string }>) => {
+  const act = async (key: string, run: () => Promise<ApiResult<unknown>>) => {
     if (busy) return;
     setBusy(key);
     setRejected(null);
     const res = await run();
     setBusy(null);
     if (!res.ok) {
-      setRejected(res.message ?? "İşlem yapılamadı.");
+      // removed from the workspace meanwhile: it now looks like "not found" (review M-6); a lowered role
+      // is a rejected action (spec state "rol işlemi reddedildi"), and the page re-reads the member
+      if (res.code === "WORKSPACE_NOT_FOUND") {
+        onDenied?.();
+        return setState("denied");
+      }
+      if (res.code === "ROLE_FORBIDDEN") onDenied?.();
+      setRejected(res.message || "İşlem yapılamadı.");
       return;
     }
     await load();
@@ -78,6 +95,8 @@ export function MembersPanel({
     setFormError(res.message);
   };
 
+  if (state === "denied") return <NotFound />;
+
   if (adding) {
     return (
       <MemberForm
@@ -92,7 +111,7 @@ export function MembersPanel({
     );
   }
 
-  const onlyOwner = state === "ready" && data.members.length === 1 && data.candidates.length === 0;
+  const onlyOwner = state === "ready" && data.members.length === 1;
   return (
     <section aria-labelledby="mp-title" data-testid="members-panel" style={{ display: "grid", gap: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
