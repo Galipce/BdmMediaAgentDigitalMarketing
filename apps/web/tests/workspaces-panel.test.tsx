@@ -106,4 +106,39 @@ describe("Workspaces settings (spec 0010 AC-3, AC-11)", () => {
     await tick();
     unmount();
   });
+
+  it("no longer the owner: 'not found', never offline; the page re-reads the member (review round 2 M-A)", async () => {
+    const ownerOnly: Fail = { ok: false, status: 403, offline: false, code: "OWNER_ONLY", message: "Bu işlemi yalnızca organizasyon sahibi yapabilir.", details: [] };
+
+    // the list is refused
+    let denied = 0;
+    const listed = apiWith(async () => ownerOnly);
+    const one = render(React.createElement(WorkspacesPanel, { api: listed.api, onDenied: () => { denied++; } }));
+    await findByTestId(one.container, "not-found");
+    assert.ok(!one.container.textContent?.includes("Sunucuya ulaşılamıyor"));
+    assert.equal(denied, 1);
+    one.unmount();
+
+    // saving is refused
+    denied = 0;
+    const saving = apiWith(async () => ({ ok: true, data: { workspaces: [W("a", "thedidivibe")] } }), async () => ownerOnly);
+    const two = render(React.createElement(WorkspacesPanel, { api: saving.api, onDenied: () => { denied++; } }));
+    await findByText(two.container, "thedidivibe");
+    fireEvent.click([...two.container.querySelectorAll("button")].find((b) => b.textContent === "Yeni şirket")!);
+    const form = await findByTestId(two.container, "workspace-form");
+    fireEvent.change(two.container.querySelector("#wf-name")!, { target: { value: "Badem Kahvaltı" } });
+    fireEvent.click(two.container.querySelector("#wf-kind-local_business")!);
+    fireEvent.submit(form);
+    await findByTestId(two.container, "not-found");
+    assert.equal(two.container.querySelector("[data-testid='workspace-form']"), null);
+    assert.equal(denied, 1);
+    assert.equal(saving.sent.length, 1);
+    two.unmount();
+
+    // a dead network stays offline
+    const three = render(React.createElement(WorkspacesPanel, { api: apiWith(async () => OFFLINE).api }));
+    await findByText(three.container, "Sunucuya ulaşılamıyor");
+    assert.equal(three.container.querySelector("[data-testid='not-found']"), null);
+    three.unmount();
+  });
 });

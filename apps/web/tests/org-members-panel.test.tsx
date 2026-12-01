@@ -103,6 +103,24 @@ describe("Organization members (spec 0010 R-4, review M-5)", () => {
     unmount();
   });
 
+  it("adding when no longer the owner looks like not found (review round 2 I-B)", async () => {
+    let denied = 0;
+    const { api } = makeApi(MEMBERS, {
+      addMember: async () => ({ ok: false, status: 403, offline: false, code: "OWNER_ONLY", message: "x", details: [] }),
+    });
+    const { container, unmount } = render(React.createElement(OrgMembersPanel, { workspaces: WORKSPACES, api, onDenied: () => { denied++; } }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
+    const form = await findByTestId(container, "member-form");
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "yeni@ornek.com" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
+    fireEvent.submit(form);
+    await findByTestId(container, "not-found");
+    assert.equal(container.querySelector("[data-testid='member-form']"), null);
+    assert.equal(denied, 1);
+    unmount();
+  });
+
   it("only the owner, offline with retry, and not reached looks like not found", async () => {
     const solo = makeApi([MEMBERS[0]]);
     const one = render(React.createElement(OrgMembersPanel, { workspaces: [], api: solo.api }));

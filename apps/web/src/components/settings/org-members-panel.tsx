@@ -60,6 +60,12 @@ export function OrgMembersPanel({
       onChanged?.();
       return load();
     }
+    if (res.code === "OWNER_ONLY") {
+      // no longer the owner (review round 2 I-B): the same "not found" as loading and removing
+      setAdding(false);
+      onDenied?.();
+      return setState("denied");
+    }
     if (res.code === "EMAIL_TAKEN") return setFormErrors({ email: res.message });
     if (res.code === "VALIDATION_FAILED") return setFormErrors(fieldErrors(res));
     setFormError(res.message);

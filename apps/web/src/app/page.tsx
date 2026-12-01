@@ -120,6 +120,14 @@ export default function HomePage() {
     void loadMe();
   }, [loadMe]);
 
+  // review round 2 L-E: a member joined or left the organization in one settings panel; both member
+  // panels are keyed on this version, so each reloads its list (candidates, roles, rows)
+  const [orgVersion, setOrgVersion] = useState(0);
+  const orgChanged = React.useCallback(() => {
+    setOrgVersion((v) => v + 1);
+    void loadMe();
+  }, [loadMe]);
+
   const chooseWorkspace = (id: string) => {
     setWorkspaceId(id);
     rememberWorkspace(id);
@@ -523,8 +531,8 @@ CTA: ${generatedStory.callToAction}`;
         {tab === "settings" && canSettings && (
           <section data-testid="settings-section" style={{ display: "grid", gap: 32, textAlign: "left" }}>
             {isOwner && <WorkspacesPanel onChanged={refreshMe} onDenied={refreshMe} />}
-            {isOwner && <OrgMembersPanel workspaces={me.workspaces} onChanged={refreshMe} onDenied={refreshMe} />}
-            <MembersPanel key={workspace.id} workspace={workspace} isOwner={isOwner} onDenied={refreshMe} />
+            {isOwner && <OrgMembersPanel key={`org-${orgVersion}`} workspaces={me.workspaces} onChanged={orgChanged} onDenied={refreshMe} />}
+            <MembersPanel key={`${workspace.id}-${orgVersion}`} workspace={workspace} isOwner={isOwner} onDenied={refreshMe} onOrgChanged={orgChanged} />
           </section>
         )}
 
