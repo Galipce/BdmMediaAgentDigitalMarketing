@@ -31,7 +31,9 @@ export function MembersPanel({
   api?: Api;
   /** The role was lowered or removed since the page loaded: the page re-reads /api/me (review M-6). */
   onDenied?: () => void;
-  /** A member joined or left the organization from here: the organization view reloads (review round 2 L-E). */
+  /** Any successful change made here — a member joined or left the organization, or a role was given,
+   * changed or taken away: the organization view, which shows every member's roles, reloads
+   * (review round 2 L-E, round 3 L-2). */
   onOrgChanged?: () => void;
 }) {
   const [state, setState] = useState<"loading" | "ready" | "offline" | "denied">("loading");
@@ -81,6 +83,7 @@ export function MembersPanel({
       setRejected(res.message || "İşlem yapılamadı.");
       return;
     }
+    onOrgChanged?.();
     await load();
   };
 
@@ -183,7 +186,7 @@ export function MembersPanel({
           <p id="rm-desc" style={{ margin: 0, color: ui.muted }}>Açık oturumları hemen kapanır, tüm şirketlerdeki rolleri silinir ve tekrar giriş yapamaz.</p>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button type="button" aria-disabled={busy !== null} style={busy === "remove" ? busyButton : dangerButton}
-              onClick={() => void act("remove", async () => { const r = await api.removeMember(confirm.id); if (r.ok) { setConfirm(null); onOrgChanged?.(); } return r; })}>
+              onClick={() => void act("remove", async () => { const r = await api.removeMember(confirm.id); if (r.ok) setConfirm(null); return r; })}>
               {busy === "remove" ? "Kaldırılıyor…" : "Evet, kaldır"}
             </button>
             <button type="button" style={secondaryButton} onClick={() => setConfirm(null)}>Vazgeç</button>

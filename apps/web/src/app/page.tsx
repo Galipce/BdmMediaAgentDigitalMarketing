@@ -120,8 +120,9 @@ export default function HomePage() {
     void loadMe();
   }, [loadMe]);
 
-  // review round 2 L-E: a member joined or left the organization in one settings panel; both member
-  // panels are keyed on this version, so each reloads its list (candidates, roles, rows)
+  // review round 2 L-E / round 3 L-2: a member joined or left the organization, or a workspace role was
+  // given, changed or taken away, in one settings panel; both member panels are keyed on this version,
+  // so each reloads its list (the workspace's members and candidates, every member's workspace roles)
   const [orgVersion, setOrgVersion] = useState(0);
   const orgChanged = React.useCallback(() => {
     setOrgVersion((v) => v + 1);

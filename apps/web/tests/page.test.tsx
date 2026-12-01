@@ -189,4 +189,62 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     assert.ok(calls.includes("DELETE /api/org/members/e"));
     unmount();
   });
+
+  it("a role given in the workspace panel shows in the organization view (review round 3 L-2)", async () => {
+    me = {
+      user: { id: "u4", email: "sahip@ornek.com", role: "creator", isOwner: true, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "manager")],
+    };
+    let granted = false;
+    answer = (url, init) => {
+      if (url === "/api/workspaces/a/members/e" && init?.method === "PUT") {
+        granted = true;
+        return {
+          status: 200,
+          body: {
+            members: [{ id: "u4", email: "sahip@ornek.com", role: "manager", isOwner: true }, { id: "e", email: "ece@ornek.com", role: "editor", isOwner: false }],
+            candidates: [],
+          },
+        };
+      }
+      if (url === "/api/workspaces/a/members") {
+        const members = [{ id: "u4", email: "sahip@ornek.com", role: "manager", isOwner: true }];
+        if (granted) members.push({ id: "e", email: "ece@ornek.com", role: "editor", isOwner: false });
+        return { status: 200, body: { members, candidates: granted ? [] : [{ id: "e", email: "ece@ornek.com" }] } };
+      }
+      if (url === "/api/org/members") {
+        return {
+          status: 200,
+          body: {
+            members: [
+              { id: "u4", email: "sahip@ornek.com", isOwner: true, mustChangePassword: false, workspaces: [{ workspaceId: "a", role: "manager" }] },
+              { id: "e", email: "ece@ornek.com", isOwner: false, mustChangePassword: false, workspaces: granted ? [{ workspaceId: "a", role: "editor" }] : [] },
+            ],
+          },
+        };
+      }
+      if (url === "/api/workspaces") return { status: 200, body: { workspaces: me.workspaces } };
+      return undefined;
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    fireEvent.click([...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Ayarlar")!);
+    const org = await findByTestId(container, "org-members-panel");
+    await waitFor(() => assert.ok(org.textContent?.includes("Hiçbir şirkette rolü yok")));
+
+    const grant = await waitFor(() => {
+      const form = container.querySelector("form[aria-labelledby='ac-title']");
+      assert.ok(form);
+      return form as HTMLFormElement;
+    });
+    fireEvent.submit(grant);
+    await waitFor(() => {
+      const view = container.querySelector("[data-testid='org-members-panel']");
+      assert.ok(view?.textContent?.includes("thedidivibe: Editör"));
+      assert.ok(!view?.textContent?.includes("Hiçbir şirkette rolü yok"));
+    });
+    assert.ok(calls.includes("PUT /api/workspaces/a/members/e"));
+    unmount();
+  });
 });

@@ -78,6 +78,52 @@ describe("Members settings (spec 0010 AC-5, AC-11)", () => {
     unmount();
   });
 
+  it("every successful change tells the organization view once; a rejected one does not (review round 3 L-1, L-2)", async () => {
+    let changed = 0;
+    let refuse = false;
+    const refusal = { ok: false, status: 403, offline: false, code: "ROLE_FORBIDDEN", message: "Bu işlem için bu şirkette Yönetici rolü gerekir.", details: [] };
+    const { api, log } = makeApi(FULL, {
+      setRole: async (_w: string, u: string, r: string) => (refuse ? refusal : (log.push(`role ${u} ${r}`), { ok: true, data: FULL })),
+    });
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: true, api, onOrgChanged: () => { changed++; } }));
+    await findByText(container, "ece@ornek.com");
+    const step = async (expected: number, what: string) => {
+      await tick();
+      await findByText(container, "ece@ornek.com");
+      assert.equal(changed, expected, what);
+    };
+
+    // a role changed
+    fireEvent.change(container.querySelector("#role-e")!, { target: { value: "viewer" } });
+    await step(1, "role changed");
+    // a role given to a candidate
+    fireEvent.submit(container.querySelector("form[aria-labelledby='ac-title']")!);
+    await step(2, "role given");
+    // out of the workspace
+    fireEvent.click(container.querySelector("button[aria-label='ece@ornek.com üyesini şirketten çıkar']")!);
+    await step(3, "out of the workspace");
+    // out of the organization, after the confirmation
+    fireEvent.click(container.querySelector("button[aria-label='ece@ornek.com üyesini organizasyondan kaldır']")!);
+    const confirm = await findByTestId(container, "remove-confirm");
+    fireEvent.click([...confirm.querySelectorAll("button")].find((b) => b.textContent === "Evet, kaldır")!);
+    await step(4, "out of the organization");
+    // a new account
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
+    const form = await findByTestId(container, "member-form");
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "yeni@ornek.com" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
+    fireEvent.submit(form);
+    await step(5, "new account");
+    assert.deepEqual(log.filter((l) => !l.startsWith("members")), ["role e viewer", "role c editor", "out e", "remove e", "add yeni@ornek.com"]);
+
+    // refused: nothing changed, the organization view is not told
+    refuse = true;
+    fireEvent.change(container.querySelector("#role-e")!, { target: { value: "manager" } });
+    await findByText(container, "İşlem reddedildi");
+    assert.equal(changed, 5);
+    unmount();
+  });
+
   it("only the owner in the workspace while the organization has other members (review L-4)", async () => {
     const { api } = makeApi({ members: [FULL.members[0]], candidates: FULL.candidates });
     const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, isOwner: true, api }));
