@@ -36,6 +36,12 @@ describe("Spec 0012 brand schemas (AC-3)", () => {
     assert.equal(ok({ name: "a", email: "pr.ekip+marka@lavanta-ornek.com.tr" }), true);
   });
 
+  test("each mailto: character alone, with a single @ (review round 2 Low-2)", () => {
+    for (const bad of ["pr@lavanta.com?subject=x", "pr@lavanta.com,ekip.com", "pr@lavanta.com;ekip.com", "pr@lavanta.com&x", "pr@lavanta.com#x", "pr@lavanta.com%20", "pr@lavanta.com/x"]) {
+      assert.equal(ok({ name: "a", email: bad }), false, bad);
+    }
+  });
+
   test("email, website, category 40/41, note 2000/2001", () => {
     assert.equal(ok({ name: "a", email: "pr@lavanta-ornek.com" }), true);
     assert.equal(ok({ name: "a", email: "pr@lavanta" }), false);

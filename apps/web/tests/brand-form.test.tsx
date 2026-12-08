@@ -92,6 +92,16 @@ describe("Brand form (spec 0012)", () => {
     unmount();
   });
 
+  it("the duplicate-handle message lowercases ASCII: @ISIK reads @isik, never @ısık (review round 2 Low-1)", () => {
+    const taken = { field: "instagram" as const, message: "Bu Instagram kullanıcı adıyla bir marka zaten kayıtlı.", brandId: "b1", brandName: "Işık" };
+    const { container, rerender, unmount } = renderForm();
+    fireEvent.change(container.querySelector("#bf-name")!, { target: { value: "Işık 2" } });
+    fireEvent.change(container.querySelector("#bf-instagram")!, { target: { value: "@ISIK" } });
+    rerender(React.createElement(BrandForm, { mode: "add", submitting: false, failure: { taken }, onSubmit: noop, onCancel: noop, onOpenBrand: noop }));
+    assert.equal(container.querySelector("#bf-instagram-help")?.textContent, "@isik bu şirkette zaten kayıtlı (büyük/küçük harf farkı yok sayılır).");
+    unmount();
+  });
+
   it("duplicate through the panel opens the existing brand", async () => {
     const { api } = fakeApi([brand("b1", "Lavanta", "agreed")], {
       create: async () =>

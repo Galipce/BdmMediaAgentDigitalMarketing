@@ -90,6 +90,13 @@ def test_add_all_fields_first_event(api_client: TestClient, db_session: Session,
         ({"name": "x", "email": "pr@lavanta.com&body=x"}, "email", False),
         ({"name": "x", "email": "pr@lavanta.com,b@c.co"}, "email", False),
         ({"name": "x", "email": "pr.ekip+marka@lavanta.com.tr"}, "email", True),
+        # review round 2 Low-2: each character alone, a single @
+        ({"name": "x", "email": "pr@lavanta.com?subject=x"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com,ekip.com"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com;ekip.com"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com#x"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com%20"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com/x"}, "email", False),
     ],
 )
 def test_field_limits(api_client: TestClient, db_session: Session, fixed_now, body, field, ok):
