@@ -90,6 +90,9 @@ def test_add_all_fields_first_event(api_client: TestClient, db_session: Session,
         ({"name": "x", "email": "pr@lavanta.com&body=x"}, "email", False),
         ({"name": "x", "email": "pr@lavanta.com,b@c.co"}, "email", False),
         ({"name": "x", "email": "pr.ekip+marka@lavanta.com.tr"}, "email", True),
+        # verify round 1 G-5: the upper limits are accepted exactly
+        ({"name": "x", "email": "a" * 244 + "@ornek.com"}, "email", True),
+        ({"name": "x", "website": "https://" + "a" * 2036 + ".com"}, "website", True),
         # review round 2 Low-2: each character alone, a single @
         ({"name": "x", "email": "pr@lavanta.com?subject=x"}, "email", False),
         ({"name": "x", "email": "pr@lavanta.com,ekip.com"}, "email", False),

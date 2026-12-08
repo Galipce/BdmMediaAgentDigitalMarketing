@@ -143,6 +143,16 @@ describe("Brand form (spec 0012)", () => {
     unmount();
   });
 
+  it("opening the form moves the focus to its title (verify round 1 G-3)", () => {
+    const add = renderForm();
+    assert.equal(document.activeElement, add.container.querySelector("#bf-title"));
+    assert.equal(document.activeElement?.textContent, "Marka ekle");
+    add.unmount();
+    const edit = renderForm({ mode: "edit", initial: { ...EMPTY_VALUES, name: "Lavanta" }, brandName: "Lavanta" });
+    assert.equal(document.activeElement?.textContent, "Markayı düzenle");
+    edit.unmount();
+  });
+
   it("edit mode: title, back link with the brand's name, no stage field", () => {
     const { container, unmount } = renderForm({ mode: "edit", initial: { ...EMPTY_VALUES, name: "Lavanta" }, brandName: "Lavanta" });
     assert.equal(container.querySelector("h2")?.textContent, "Markayı düzenle");

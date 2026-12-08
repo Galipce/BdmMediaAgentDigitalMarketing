@@ -40,18 +40,41 @@ export function BrandDetail(props: BrandDetailProps) {
   const [confirming, setConfirming] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
 
   // a new stage from the server (saved, or someone else's) becomes the starting choice
   useEffect(() => setChoice(brand.stage), [brand.stage]);
-
-  useEffect(() => {
-    if (confirming) cancelRef.current?.focus();
-  }, [confirming]);
 
   const closeDialog = () => {
     setConfirming(false);
     setTimeout(() => deleteRef.current?.focus(), 0);
   };
+
+  // Verify round 1 G-2: the modal keeps the focus — Tab cycles between its two buttons, and Esc closes
+  // it wherever the focus is (listened on the document, not only inside the dialog).
+  useEffect(() => {
+    if (!confirming) return;
+    cancelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeDialog();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const first = cancelRef.current;
+      const last = confirmRef.current;
+      const active = document.activeElement;
+      const inside = dialogRef.current?.contains(active) ?? false;
+      if (!inside || (e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirming]); // closeDialog only touches state setters and refs
 
   const value = (v: string) => (v ? v : <span style={{ color: ui.muted }}>—</span>);
 
@@ -157,19 +180,16 @@ export function BrandDetail(props: BrandDetailProps) {
 
       {confirming && (
         <div
-          onKeyDown={(e) => {
-            if (e.key === "Escape") closeDialog();
-          }}
           style={{ position: "fixed", inset: 0, zIndex: 10, background: "rgba(3, 6, 15, 0.72)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "160px 24px 24px", boxSizing: "border-box" }}
         >
-          <section role="alertdialog" aria-modal="true" aria-labelledby="bd-del-title" aria-describedby="bd-del-desc" style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", padding: 28, borderRadius: 16, background: ui.surface, border: `1px solid ${ui.inputBorder}`, display: "flex", flexDirection: "column", gap: 16 }}>
+          <section ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="bd-del-title" aria-describedby="bd-del-desc" style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", padding: 28, borderRadius: 16, background: ui.surface, border: `1px solid ${ui.inputBorder}`, display: "flex", flexDirection: "column", gap: 16 }}>
             <h3 id="bd-del-title" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{brand.name} kalıcı olarak silinsin mi?</h3>
             <p id="bd-del-desc" style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: "#D1D5DB" }}>
               Markanın bilgileri, notu ve aşama geçmişi kalıcı olarak silinir. Bu işlem geri alınamaz.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>
               <button ref={cancelRef} type="button" onClick={closeDialog} disabled={deleting} style={secondaryButton}>Vazgeç</button>
-              <button type="button" onClick={props.onDelete} aria-disabled={deleting} style={{ ...primaryButton, background: deleting ? "#7F1D1D" : "#B91C1C" }}>
+              <button ref={confirmRef} type="button" onClick={props.onDelete} aria-disabled={deleting} style={{ ...primaryButton, background: deleting ? "#7F1D1D" : "#B91C1C" }}>
                 {deleting ? "Siliniyor…" : "Kalıcı olarak sil"}
               </button>
             </div>

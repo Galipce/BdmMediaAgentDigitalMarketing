@@ -169,6 +169,34 @@ describe("Brand detail (spec 0012)", () => {
     unmount();
   });
 
+  it("the delete dialog keeps the focus: Tab cycles inside, Esc closes even with the focus outside (verify round 1 G-2)", async () => {
+    const { container, unmount } = renderDetail();
+    const del = byText(container, "Markayı sil")!;
+    fireEvent.click(del);
+    await tick();
+    const dialog = container.querySelector("[role='alertdialog']")!;
+    const cancel = byText(dialog, "Vazgeç")!;
+    const confirm = byText(dialog, "Kalıcı olarak sil")!;
+    assert.equal(document.activeElement, cancel);
+    // Tab from the last button wraps to the first; Shift+Tab from the first wraps to the last
+    confirm.focus();
+    fireEvent.keyDown(confirm, { key: "Tab" });
+    assert.equal(document.activeElement, cancel);
+    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
+    assert.equal(document.activeElement, confirm);
+    // the focus escaped to the page: Tab brings it back, Esc still closes and returns it to "Markayı sil"
+    (document.activeElement as HTMLElement).blur();
+    assert.equal(document.activeElement, document.body);
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    assert.equal(document.activeElement, cancel);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await tick();
+    assert.equal(container.querySelector("[role='alertdialog']"), null);
+    assert.equal(document.activeElement, del);
+    unmount();
+  });
+
   it("an editor has no delete; a refused delete keeps the brand with the reason", async () => {
     const editor = renderDetail({ canDelete: false });
     assert.equal(byText(editor.container, "Markayı sil"), undefined);

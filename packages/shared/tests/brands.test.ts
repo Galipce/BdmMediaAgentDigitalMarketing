@@ -42,6 +42,13 @@ describe("Spec 0012 brand schemas (AC-3)", () => {
     }
   });
 
+  test("e-mail 254 and website 2048 accepted at the limit (verify round 1 G-5)", () => {
+    assert.equal(ok({ name: "a", email: "a".repeat(244) + "@ornek.com" }), true);
+    assert.equal(ok({ name: "a", email: "a".repeat(245) + "@ornek.com" }), false);
+    assert.equal(ok({ name: "a", website: "https://" + "a".repeat(2036) + ".com" }), true);
+    assert.equal(ok({ name: "a", website: "https://" + "a".repeat(2037) + ".com" }), false);
+  });
+
   test("email, website, category 40/41, note 2000/2001", () => {
     assert.equal(ok({ name: "a", email: "pr@lavanta-ornek.com" }), true);
     assert.equal(ok({ name: "a", email: "pr@lavanta" }), false);

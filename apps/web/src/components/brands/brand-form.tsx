@@ -132,6 +132,10 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
   const [values, setValues] = useState<BrandFormValues>(initial ?? EMPTY_VALUES);
   const [local, setLocal] = useState<BrandFieldErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  // verify round 1 G-3: opening the form moves the focus to its title (it was left on the page body)
+  useEffect(() => titleRef.current?.focus(), []);
 
   const serverFields: BrandFieldErrors = { ...(failure?.fields ?? {}) };
   if (failure?.taken) {
@@ -214,7 +218,7 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
         ‹ {mode === "edit" ? brandName : "Markalara dön"}
       </button>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <h2 id="bf-title" style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>{mode === "edit" ? "Markayı düzenle" : "Marka ekle"}</h2>
+        <h2 ref={titleRef} id="bf-title" tabIndex={-1} style={{ margin: 0, fontSize: 28, fontWeight: 700, outline: "none" }}>{mode === "edit" ? "Markayı düzenle" : "Marka ekle"}</h2>
         <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: ui.muted }}>Yalnızca marka adı zorunlu. Diğer bilgileri sonra da ekleyebilirsiniz.</p>
       </div>
 

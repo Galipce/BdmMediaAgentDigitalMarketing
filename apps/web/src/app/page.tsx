@@ -1203,7 +1203,8 @@ CTA: ${generatedStory.callToAction}`;
           paddingTop: "1.5rem",
           borderTop: "1px solid rgba(255, 255, 255, 0.08)",
           textAlign: "center",
-          color: "#6B7280",
+          // spec 0012 verify round 1 G-1 (B-020): #6B7280 was 3.96:1 on the panel background; AA needs 4.5:1
+          color: "#9CA3AF",
           fontSize: "0.875rem"
         }}
       >
