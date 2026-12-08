@@ -2,6 +2,8 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
+    Identity,
     Text,
     Boolean,
     DateTime,
@@ -146,3 +148,50 @@ class WorkspaceMember(Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# --- Spec 0012: the brand pipeline of a creator workspace --------------------------------------------
+
+
+class Brand(Base):
+    __tablename__ = "brands"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    # unique per workspace with workspace_id (R-5); Turkish case folding as the workspace names
+    name_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    instagram: Mapped[str] = mapped_column(String(30), nullable=False, default="")
+    # null when no handle, so the partial unique index only covers brands that have one
+    instagram_key: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # contact data (sensitive area: contact-data): never logged, never echoed in a rejection
+    email: Mapped[str] = mapped_column(String(254), nullable=False, default="")
+    website: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    category: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    stage: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BrandStageEvent(Base):
+    """One line of a brand's stage history (R-4); goes with the brand (R-7, ON DELETE CASCADE)."""
+
+    __tablename__ = "brand_stage_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    # insertion order: events written in the same instant still read newest first
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("brands.id", ondelete="CASCADE"), nullable=False
+    )
+    from_stage: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    to_stage: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # kept when the member later leaves the organization (G-2)
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

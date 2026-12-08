@@ -27,7 +27,7 @@ from app.sessions import create_session
 from app.tokens import create_access_token
 
 TABLES = (
-    "workspace_members, workspaces, org_members, organizations, "
+    "brand_stage_events, brands, workspace_members, workspaces, org_members, organizations, "
     "register_attempts, login_attempts, sessions, users"
 )
 
