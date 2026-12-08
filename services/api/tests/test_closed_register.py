@@ -1,4 +1,5 @@
-"""Spec 0010 AC-1 (registration closed, the rest of 0008 unchanged) and AC-9 (briefs parked)."""
+"""Spec 0010 AC-1 (registration closed, the rest of 0008 unchanged); AC-9 (briefs parked) converted by
+spec 0012 AC-13 (plan T-3): the briefs are removed, not parked."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.clock import advance_clock
 from app.main import create_app
-from app.models import Brief, User
-from tests.conftest import create_user, make_actor, make_owner, valid_brief_body
-from tests.org_flow import new_client
+from app.models import User
+from tests.conftest import create_user
+from tests.org_flow import create_workspace, login, new_client, owner_client
 
 
 def test_register_route_gone(api_client: TestClient, db_session: Session):
@@ -47,63 +48,47 @@ def test_login_refresh_logout_lock_unchanged(api_client: TestClient, fixed_now):
     assert c.post("/api/auth/login", json={"email": "eski@ornek.com", "password": "eskiSifresi123"}).status_code == 200
 
 
-def test_briefs_404_by_default_data_kept(monkeypatch: pytest.MonkeyPatch, db_session: Session, fixed_now):
-    # a brief written while the flag was on (0009 data)
-    brand = make_actor("marka-a@ornek.com", "brand")
-    created = brand.client.post("/api/briefs", json=valid_brief_body(fixed_now))
-    assert created.status_code == 201
-    brief_id = created.json()["brief"]["id"]
-
-    # the app as it ships: BRIEFS_ENABLED unset
-    monkeypatch.delenv("BRIEFS_ENABLED", raising=False)
-    shipped = TestClient(create_app(), base_url="https://testserver")
-    shipped.cookies.update(brand.client.cookies)
+def test_briefs_gone_even_with_flag(monkeypatch: pytest.MonkeyPatch, db_session: Session, fixed_now):
+    """Plan 0012 T-3 (was test_briefs_404_by_default_data_kept): with the old BRIEFS_ENABLED flag set,
+    no brief path is served and the brief tables no longer exist (spec 0012 AC-13)."""
+    owner = owner_client()
+    monkeypatch.setenv("BRIEFS_ENABLED", "1")
+    flagged = TestClient(create_app(), base_url="https://testserver")
+    flagged.cookies.update(owner.cookies)
     for method, path in (
         ("get", "/api/briefs"),
         ("post", "/api/briefs"),
-        ("get", f"/api/briefs/{brief_id}"),
-        ("post", f"/api/briefs/{brief_id}/applications"),
+        ("get", "/api/briefs/00000000-0000-7000-8000-000000000000"),
+        ("post", "/api/briefs/00000000-0000-7000-8000-000000000000/applications"),
         ("get", "/api/me/applications"),
     ):
-        resp = getattr(shipped, method)(path)
+        resp = getattr(flagged, method)(path)
         assert resp.status_code == 404, (method, path)
         assert resp.json()["error"]["code"] == "NOT_FOUND"
 
-    # the records are kept
-    assert db_session.query(Brief).filter_by(id=brief_id).count() == 1
-    assert db_session.execute(text("select count(*) from briefs")).scalar_one() == 1
+    # the records are gone with their tables
+    for table in ("briefs", "brief_applications"):
+        assert db_session.execute(text("select to_regclass(:t)"), {"t": table}).scalar_one() is None
 
 
-def test_old_admin_value_reaches_no_brief(db_session: Session, fixed_now):
-    """Review M-3: an account the 0008 grant command made admin keeps users.role='admin'; with the
-    briefs flag on it must reach nothing (the owner alone holds the old admin's reach)."""
-    brand = make_actor("marka-a@ornek.com", "brand")
-    draft = brand.client.post("/api/briefs", json=valid_brief_body(fixed_now))
-    assert draft.status_code == 201
-    published = brand.client.post("/api/briefs", json=valid_brief_body(fixed_now, title="Yayındaki brief"))
-    assert published.status_code == 201
-    pub_id = published.json()["brief"]["id"]
-    assert brand.client.post(f"/api/briefs/{pub_id}/transitions", json={"to": "published", "expectedStatus": "draft"}).status_code == 200
-
-    owner = create_user("sahip@ornek.com", "sahipSifresi123")
+def test_old_admin_value_reaches_nothing(db_session: Session, fixed_now):
+    """Review M-3 (0010), converted by plan 0012 T-3 (was test_old_admin_value_reaches_no_brief): an
+    account the 0008 grant command made admin keeps users.role='admin'; it must reach no workspace and
+    nothing inside one (the owner alone holds the old admin's reach, R-5a)."""
+    # the old account exists before the organization, so it joins as a member (0010 R-9 migration)
     create_user("eski.admin@ornek.com", "validPass123", role="admin")
-    make_owner(owner.id)
-    old_admin = new_client()
-    assert old_admin.post("/api/auth/login", json={"email": "eski.admin@ornek.com", "password": "validPass123"}).status_code == 200
+    owner = owner_client()
+    ws = create_workspace(owner, "thedidivibe")
+    old_admin = login("eski.admin@ornek.com", "validPass123")
 
-    assert old_admin.get("/api/briefs").json() == {"briefs": []}
-    for brief_id in (draft.json()["brief"]["id"], pub_id):
-        resp = old_admin.get(f"/api/briefs/{brief_id}")
-        assert resp.status_code == 404 and resp.json()["error"]["code"] == "BRIEF_NOT_FOUND"
-        resp = old_admin.get(f"/api/briefs/{brief_id}/applications")
-        assert resp.status_code == 404 and resp.json()["error"]["code"] == "BRIEF_NOT_FOUND"
-    created = old_admin.post("/api/briefs", json=valid_brief_body(fixed_now))
-    assert created.status_code == 403 and created.json()["error"]["code"] == "UNAUTHORIZED_ROLE"
+    assert old_admin.get("/api/workspaces").json() == {"workspaces": []}
+    for path in (f"/api/workspaces/{ws['id']}", f"/api/workspaces/{ws['id']}/members"):
+        resp = old_admin.get(path)
+        assert resp.status_code == 404 and resp.json()["error"]["code"] == "WORKSPACE_NOT_FOUND"
+    assert old_admin.get("/api/org/members").json()["error"]["code"] == "OWNER_ONLY"
 
-    # the owner still reads every brief (R-5a)
-    owner_c = new_client()
-    assert owner_c.post("/api/auth/login", json={"email": "sahip@ornek.com", "password": "sahipSifresi123"}).status_code == 200
-    assert len(owner_c.get("/api/briefs").json()["briefs"]) == 2
+    # the owner still reads every workspace (R-5a)
+    assert [w["id"] for w in owner.get("/api/workspaces").json()["workspaces"]] == [ws["id"]]
 
 
 def test_method_not_allowed_and_unexpected_error_have_fixed_codes(api_client: TestClient):

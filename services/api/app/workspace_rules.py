@@ -2,7 +2,7 @@
 
 Every rejection is a fixed reason code with a Turkish message (R-10); a field sent as null is invalid
 (FIELD_NULL), an unknown field is rejected (FIELD_UNKNOWN) and a value of the wrong type is FIELD_TYPE,
-the same shape as the 0009 brief rules.
+the same shape as the 0009 brief rules (helpers in field_rules.py since spec 0012).
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .brief_rules import detail, null_and_unknown_details
+from .field_rules import detail, null_and_unknown_details
 from .errors import APIError
 
 KINDS = ("creator", "local_business")

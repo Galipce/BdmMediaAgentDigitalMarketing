@@ -2,7 +2,6 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger,
     Text,
     Boolean,
     DateTime,
@@ -10,7 +9,6 @@ from sqlalchemy import (
     Integer,
     String,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .clock import now_utc
@@ -27,8 +25,8 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    # 0008/0009 brand/creator role: no permission meaning since spec 0010 (R-9); kept only for the parked
-    # brief code (plan 0010 R-3)
+    # 0008/0009 brand/creator role: no permission meaning since spec 0010 (R-9); still in the session
+    # payload, its removal is B-022 (spec 0012 Revision 1)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="creator")
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, nullable=False)
@@ -98,45 +96,6 @@ def generate_uuid7() -> str:
     value |= 0b10 << 62
     value |= rand & ((1 << 62) - 1)
     return str(uuid.UUID(int=value))
-
-
-class Brief(Base):
-    __tablename__ = "briefs"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
-    brand_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    title: Mapped[str] = mapped_column(String(120), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    category: Mapped[str] = mapped_column(String(32), nullable=False)
-    budget_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
-    assigned_creator_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
-    )
-    deliverable_url: Mapped[str | None] = mapped_column(Text, nullable=True)
-    guidelines: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-
-
-class BriefApplication(Base):
-    __tablename__ = "brief_applications"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
-    brief_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("briefs.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    creator_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    withdrawn_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
 
 
 # --- Spec 0010: one organization, its workspaces and per-workspace roles -----------------------------

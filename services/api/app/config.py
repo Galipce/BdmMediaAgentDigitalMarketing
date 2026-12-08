@@ -19,11 +19,6 @@ def get_jwt_secret() -> str:
     return secret
 
 
-def briefs_enabled() -> bool:
-    """Spec 0010 R-8 / plan R-3: the brief endpoints are served only when BRIEFS_ENABLED=1."""
-    return os.environ.get("BRIEFS_ENABLED", "") == "1"
-
-
 def get_trusted_proxies() -> list[str]:
     raw = os.environ.get("TRUSTED_PROXIES", "")
     return [p.strip() for p in raw.split(",") if p.strip()]

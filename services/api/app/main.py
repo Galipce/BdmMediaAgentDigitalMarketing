@@ -6,10 +6,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import briefs_enabled, get_database_url, get_jwt_secret
+from .config import get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
-from .routes_briefs import router as briefs_router
 from .routes_org import router as org_router
 from .routes_workspaces import router as workspaces_router
 from .schemas import HealthResponse
@@ -31,7 +30,7 @@ async def api_error_handler(request: Request, exc: Exception):
 
 
 async def http_error_handler(request: Request, exc: Exception):
-    """Spec 0010 R-10: a path the API does not serve (the closed /api/auth/register, the parked briefs)
+    """Spec 0010 R-10: a path the API does not serve (the closed /api/auth/register, the removed briefs)
     answers with a fixed reason code like every other rejection."""
     assert isinstance(exc, StarletteHTTPException)
     if exc.status_code == 404:
@@ -90,10 +89,6 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(org_router)
     app.include_router(workspaces_router)
-    # spec 0010 R-8: the briefs are parked until 0011; their data and code stay, their endpoints are
-    # not served unless BRIEFS_ENABLED=1 (plan 0010 R-3)
-    if briefs_enabled():
-        app.include_router(briefs_router)
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
