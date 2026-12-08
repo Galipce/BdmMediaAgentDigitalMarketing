@@ -9,8 +9,9 @@
 
 ## 2. OWASP Top 10 (API & Web Güvenliği)
 - **A01 — Broken Access Control (Kırık Erişim Kontrolü):**
-  - Şirket (workspace) bazlı katı RBAC uygulanır: her istek, kullanıcının o şirketteki rolüyle sunucuda doğrulanır (ADR 0002; geçiş döneminde 0008–0009 Brand/Creator rolleri).
-  - Bir kullanıcının yalnızca kendi ID'sine ve projesine ait verilere erişebildiği her servis çağrısında doğrulanır (IDOR koruması).
+  - Şirket (workspace) bazlı katı RBAC uygulanır: her istek, kullanıcının o şirketteki rolüyle sunucuda doğrulanır (ADR 0002, spec 0010). Eski Brand/Creator hesap rolü hiçbir yetki vermez (0012).
+  - Bir kullanıcının yalnızca kendi ID'sine ve projesine ait verilere erişebildiği her servis çağrısında doğrulanır (IDOR koruması). Şirkete ait kayıtlar (örn. markalar) kimlik **ve** şirket kimliğiyle birlikte aranır; başka şirketin kaydı var olmayan kayıtla aynı yanıtı alır. İstek gövdesindeki şirket, rol ya da sahiplik alanları yok sayılır (0012).
+  - **Kişisel veri (`contact-data`, KVKK):** markanın e-postası ve notu yalnızca o şirkette rolü olan üyelere döner; liste yanıtında yoktur; hiçbir log satırına, hata yanıtına ya da ret mesajına değeri yazılmaz; marka silinince geçmişiyle birlikte kalıcı olarak silinir (0012 R-7, R-10).
 - **A02 — Cryptographic Failures (Kriptografik Hatalar):**
   - İletişim TLS 1.3 ile şifrelenir.
   - Parola saklama: `Argon2id` veya `bcrypt`.

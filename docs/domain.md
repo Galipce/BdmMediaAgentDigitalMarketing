@@ -1,8 +1,9 @@
 # Domain
 
 > Ürün yönü ADR 0002 (2026-11-28) ile değişti: açık Brand/Creator pazar yeri yerine
-> **organizasyon → şirketler → üyeler** modeli. 0010 ile bu model kodda yaşıyor; Brand/Creator
-> kullanıcı rolü yalnızca park edilmiş brief kodu için veritabanında kalır (0011'de kalkar, B-022).
+> **organizasyon → şirketler → üyeler** modeli. 0010 ile bu model kodda yaşıyor; 0012 ile brief kodu
+> kalktı. Eski Brand/Creator hesap rolü yalnızca `users.role` sütununda ve oturum yanıtında kalır, yetki
+> anlamı yoktur (B-022).
 
 ## Ubiquitous language
 
@@ -13,12 +14,13 @@
 | **Owner** (Sahip) | Organizasyonu kurulum komutuyla açan tek üye; üye ekler/kaldırır, şirket açar/düzenler, her şirkette her zaman Yönetici'dir ve bu rolü değiştirilemez. | Platform `admin` rolü değildir (0010'da kalktı). |
 | **Member** (Üye) | Organizasyona sahip tarafından geçici şifreyle eklenmiş kullanıcı; ilk girişte kendi şifresini belirler. Her şirkette ayrı bir role sahip olabilir ya da hiç erişimi olmayabilir. | Dış Brand değildir; giriş yapan ekip üyesidir. Açık kayıt yoktur. |
 | **WorkspaceRole** (Şirket rolü) | Üyenin bir şirketteki yetki seviyesi: **Yönetici** (`manager`: her şeyi görür ve yapar, şirkete üye ekler, rol değiştirir, çıkarır), **Editör** (`editor`: görür, oluşturur, düzenler; onay ve üye yönetimi yok), **İzleyici** (`viewer`: yalnızca görür). Şirket başına en fazla bir rol. | Eski genel Brand/Creator kayıt rolünün yerini alır. |
-| **Brand** (Dış marka) | thedidivibe'nin iş birliği yapmak istediği dışarıdaki marka; sistemin kullanıcısı değil, iletişim kurulan taraftır. | Geçiş: park edilmiş 0009 brief kodunda "brand" hâlâ bir kullanıcı rolüdür (B-022). |
-| **Creator** | İçerik üreten hesap. Yeni modelde thedidivibe gibi creator tipi bir şirkettir (şirket türü `creator`; diğeri `local_business`). | Geçiş: park edilmiş 0009 brief kodunda "creator" hâlâ bir kullanıcı rolüdür (B-022). |
+| **Brand** (Dış marka) | thedidivibe'nin iş birliği yapmak istediği dışarıdaki marka; sistemin kullanıcısı değil, iletişim kurulan taraftır. | Yalnızca creator türü şirkette, şirkete ait kayıttır (0012): ad, Instagram adı, e-posta, web sitesi, kategori, not ve aşama. E-posta ve not kişisel veridir (`contact-data`). |
+| **Creator** | İçerik üreten hesap. Yeni modelde thedidivibe gibi creator tipi bir şirkettir (şirket türü `creator`; diğeri `local_business`). | Eski `users.role` değeri `creator` yetki anlamı taşımaz (B-022). |
+| **BrandStage** (Marka aşaması) | Marka hattındaki yer: Aday · İletişime geçildi · Görüşülüyor · Anlaşıldı · Tamamlandı · Olumsuz. Her aşamadan her aşamaya geçilir; her geçiş geçmişe yazılır (0012). | Anlaşma bedeli ya da ödeme durumu değildir. |
 | **Outreach** (İletişim taslağı) | Bir dış markaya gidecek, AI ile markaya özel hazırlanmış e-posta ya da DM metni. | Gönderilmiş mesaj değildir; onaydan geçmeden gitmez. |
 | **Approval** (Onay) | Dışarıya gidecek her içeriğin (e-posta, DM, paylaşım, yorum cevabı) yetkili bir üye tarafından açıkça kabul edilmesi. | Otomatik kontrol değildir; insan kararıdır. |
 | **Campaign** | Belirli bir bütçe, teslim tarihi ve hedef kitleye sahip pazarlama projesi. | Tekil video veya post ile karıştırılmamalıdır. |
-| **Brief** | Markanın üreticiden beklediği video formatı, mesajı, kancası (hook) ve yönergeler bütünü. | Geçiş: 0011'de thedidivibe iş birliği hattının (anlaşma) parçasına dönüşür. |
+| **Brief** | Markanın üreticiden beklediği video formatı, mesajı, kancası (hook) ve yönergeler bütünü. | 0009 brief özelliği 0012'de kalktı; kavram anlaşma ayrıntısı olarak ileride kendi spec'iyle dönebilir. |
 | **DailyStory** | Günlük içerik motoru tarafından üretilen kanca, görsel yönlendirme ve metin içeren dikey hikaye tasarımı. | Nihai video çıktısı değil, kurgulanacak içerik planıdır. |
 | **VoiceCommand** | Kullanıcının mikrofona söylediği doğal dildeki kurgu talimatı (örn. "ilk 3 saniyedeki sessizliği at"). | Doğrudan kod değildir; LLM tarafından TimelineOp'a çevrilir. |
 | **TimelineOp** | Video zaman çizelgesine uygulanan atomik kurgu işlemi (`trim`, `cut`, `caption`, `b_roll`, `filter`). | FFmpeg komut dizisi değil, soyut kurgu eylemidir. |
@@ -26,7 +28,7 @@
 | **VideoExport** | Kuyrukta render edilmiş, yayına hazır yüksek çözünürlüklü dikey MP4 dosyası. | İstemcideki anlık WebGL/Canvas önizlemesi değildir. |
 
 ## Business rules
-- **BR-1:** İçerik üreticisi, yalnızca markanın onayladığı aktif bir Brief için video teslimatı yapabilir. (Geçiş: 0011'de iş birliği hattına göre yeniden yazılır.)
+- **BR-1:** Bir marka aynı şirkette tektir: aynı ad ya da aynı Instagram adı (büyük/küçük harf Türkçe kurallarıyla, boşluk ve baştaki `@` farkı yok sayılarak) ikinci kez eklenemez. Marka aşamasını Editör ve Yönetici değiştirir; her değişiklik kim, ne zaman, eski → yeni olarak değiştirilemez geçmişe yazılır; markayı yalnızca Yönetici kalıcı olarak siler (geçmişiyle birlikte, çöp kutusu yok) (0012).
 - **BR-2:** Sesli komutlarla yapılan tüm TimelineOp işlemleri istemcide yerel olarak geri alınabilir (undo/redo) ve düzenlenebilir olmalıdır.
 - **BR-3:** Render kuyruğuna alınan her VideoExport işlemi için maksimum bir zaman aşımı (timeout: 10 dakika) uygulanır; başarısız işler kuyrukta zombi kalamaz.
 - **BR-4:** Yüklenen ham videolar ve render edilen çıktılar süreli imzalı URL'ler (Presigned URL) üzerinden maksimum 1 saatlik erişimle sunulur.
@@ -42,4 +44,4 @@
 - `Sensitive area: raw-media-confidentiality` — Yayınlanmamış ham kamera kayıtları, ticari sırlar veya taslak reklam metinleri.
 - `Sensitive area: user-authentication` — JWT token'ları, mobil refresh token'ları ve OAuth2 üçüncü taraf entegrasyonları.
 - `Sensitive area: external-accounts` — Bağlı dış hesapların (Gmail, Meta/Instagram, Google İşletme Profili) erişim token'ları ve bu hesaplar adına yapılan gönderimler.
-- `Sensitive area: contact-data` — Dış markaların iletişim bilgileri ve yazışmaları (kişisel veri; KVKK).
+- `Sensitive area: contact-data` — Dış markaların iletişim bilgileri ve yazışmaları (kişisel veri; KVKK). 0012'den beri: markanın e-postası ve notu.
