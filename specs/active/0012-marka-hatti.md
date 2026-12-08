@@ -6,8 +6,11 @@
 - Self-critique: done
 - Source: ADR 0002 yol haritası (iş birliği hattı); 0011 ANALYZE kararları (Galip Badem, 2026-12-08:
   yalnızca creator türü şirket, elle giriş, sabit aşamalar, bedel yok, rol yetkileri, brief kodu
-  silinir — B-022, B-023). Bu spec'in netleştirme kararları C-1–C-7, Galip Badem, 2026-12-08
+  silinir — B-022). Bu spec'in netleştirme kararları C-1–C-7, Galip Badem, 2026-12-08
   (önerilerin hepsi kabul).
+- Revision 1 (PLAN, R-10; Galip Badem, 2026-12-08): eski Brand/Creator hesap rolü oturum
+  yanıtlarında da döndüğü için kaldırılması 0008 oturum sözleşmesini değiştirir; rol bu işten
+  çıkarıldı (R-12, AC-13 daraltıldı). Rol ve kayıt şemaları B-022 / B-023 olarak backlog'da kalır.
 - Design: https://claude.ai/artifact/3L2bfTEVSuZezp7uQQGKS5 — sürüm `1796737021-4df5`,
   2026-12-08, 0010/0011 görsel diliyle; "Spec 0012" bölümü
 
@@ -58,9 +61,10 @@ tamamen kalkar.
 - R-11 — Her ret sabit bir sebep kodu ve Türkçe bir mesajla döner; `null` gönderilen alan geçersiz
   sayılır (0009 R-9 kuralı). Başka şirketin markası ya da rolü olmayan şirketin markası, var olmayan
   markayla aynı yanıtı alır (0010 izolasyon kuralı).
-- R-12 — Park edilmiş 0009 brief özelliği kalkar: brief ekranı, brief istekleri, brief verisi, brief
-  özellik bayrağı ve hesapların eski Brand/Creator rolü silinir (B-022, B-023). Var olan hesaplar
-  giriş yapmaya ve 0010/0011 davranışına aynen devam eder.
+- R-12 — Park edilmiş 0009 brief özelliği kalkar: brief ekranı, brief istekleri, brief verisi ve
+  brief özellik bayrağı silinir (B-022'nin brief kısmı). Hesapların eski Brand/Creator rolü ve oturum
+  yanıtlarındaki karşılığı bu işte değişmez (Revision 1). Var olan hesaplar giriş yapmaya ve
+  0010/0011 davranışına aynen devam eder.
 
 ## User experience
 - **Flow (Editör / Yönetici):**
@@ -117,6 +121,8 @@ tamamen kalkar.
   - Silinen markayı geri alma; çöp kutusu (C-2).
   - Yerel işletme türü şirketlere özel ekranlar (0015+).
   - Mobil uygulama; dil desteği.
+  - Hesapların eski Brand/Creator rolünün ve kayıt şemalarının kaldırılması (B-022 rol kısmı, B-023;
+    user-authentication alanı, kendi işinde).
 - Split: proposed 0012a (marka hattı) · 0012b (brief özelliğinin kaldırılması, R-12 / AC-13); kept
   as one — Galip Badem, 2026-12-08, brief silme mekanik ve B-022/B-023 bu işe bağlı; bölmek yol
   haritasını yeniden kaydırır. Planda brief kaldırma ilk ve ayrı adımdır, review'da ayrı okunur (G-1).
@@ -162,9 +168,9 @@ tamamen kalkar.
   (telefon genişliği dahil); gönderilirken düğmeler ikinci gönderime izin vermez; akışlar yalnızca
   klavyeyle tamamlanır ve gerçek tarayıcıda otomatik erişilebilirlik denetimi (WCAG AA, kontrast
   dahil) + ekran görüntüleriyle kanıtlanır.
-- [ ] AC-13 — Brief özelliği kalkar: brief istekleri yoktur, brief verisi ve hesapların eski
-  Brand/Creator rolü veritabanından silinir, brief bayrağı açılsa bile hiçbir brief yolu çalışmaz;
-  var olan hesaplar giriş yapar ve 0010/0011 testleri (plan listesindeki brief dönüşümleri dışında)
+- [ ] AC-13 — Brief özelliği kalkar: brief istekleri yoktur, brief verisi veritabanından silinir,
+  brief bayrağı açılsa bile hiçbir brief yolu çalışmaz; var olan hesaplar giriş yapar, oturum
+  yanıtları değişmez ve 0008/0010/0011 testleri (plan listesindeki brief dönüşümleri dışında)
   değiştirilmeden geçer.
 
 ## Definition of Done
