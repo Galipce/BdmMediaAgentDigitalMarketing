@@ -1,6 +1,6 @@
 # Spec 0013 — AI ile iletişim taslağı (e-posta ve DM)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0013-plan.md`
 - Self-critique: done
