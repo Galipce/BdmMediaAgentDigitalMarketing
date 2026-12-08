@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 
@@ -10,33 +10,241 @@ Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, co
 globalThis.HTMLElement = dom.window.HTMLElement;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+type Me = {
+  user: { id: string; email: string; role: string; isOwner: boolean; mustChangePassword: boolean };
+  organization: { name: string } | null;
+  workspaces: { id: string; name: string; kind: string; description: string; role: string }[];
+};
+let me: Me;
 const calls: string[] = [];
-globalThis.fetch = (async (input: RequestInfo | URL) => {
+/** A test may answer chosen requests itself (status + body); every other request gets the defaults. */
+let answer: ((url: string, init?: RequestInit) => { status: number; body: unknown } | undefined) | null = null;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
-  calls.push(url);
-  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-  if (url.includes("/api/auth/me")) return json({ id: "u1", email: "yeni.marka@ornek.com", role: "brand" });
+  calls.push(`${init?.method ?? "GET"} ${url}`.replace(/^GET /, ""));
+  const json = (body: unknown, status = 200) =>
+    new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const custom = answer?.(url, init);
+  if (custom) return json(custom.body, custom.status);
+  if (url.includes("/api/auth/me")) return json({ id: "u1", email: me.user.email, role: "brand" });
+  if (url === "/api/me") return json(me);
+  if (url.includes("/api/workspaces")) return json({ workspaces: [], members: [], candidates: [] });
+  if (url.includes("/api/org/members")) {
+    return json({ members: [{ id: "u4", email: "sahip@ornek.com", isOwner: true, mustChangePassword: false, workspaces: [] }] });
+  }
   if (url.includes("/api/briefs")) return json({ briefs: [] });
   return json({ status: "ok", service: "web", version: "test", timestamp: new Date().toISOString() });
 }) as typeof fetch;
 
 const React = await import("react");
-const { render, findByTestId, configure } = await import("@testing-library/react");
+const { render, findByTestId, findByText, fireEvent, waitFor, configure } = await import("@testing-library/react");
 // R-03: under machine load the API-driven renders can exceed the 1 s default wait.
 configure({ asyncUtilTimeout: 5000 });
 const { default: HomePage } = await import("../src/app/page.tsx");
 
+const ws = (id: string, name: string, role: string) => ({ id, name, kind: "creator", description: "", role });
+
 describe("Panel page (spec 0009 AC-13, B-013)", () => {
-  it("one navigation, briefs from the API, no demo briefs", async () => {
+  beforeEach(() => {
+    calls.length = 0;
+    answer = null;
+    try {
+      window.localStorage.clear();
+    } catch {
+      /* storage may be missing */
+    }
+  });
+
+  it("one navigation with Story and Editör, no Briefler tab (AC-9)", async () => {
+    // spec 0010 AC-9 (plan R-2): the Briefler tab is gone until 0011; Story and Editör stay
+    me = {
+      user: { id: "u1", email: "ece@ornek.com", role: "brand", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "editor")],
+    };
     const { container, unmount } = render(React.createElement(HomePage));
-    await findByTestId(container, "briefs-empty-state");
+    await findByTestId(container, "story-studio-section");
     assert.equal(container.querySelectorAll("nav").length, 1);
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Briefler", "Story", "Editör"]);
-    for (const gone of ["Marka Brief Paneli", "AI Kanca & Story Stüdyosu", "brief-001", "Yeni Kampanya Briefi"]) {
+    assert.deepEqual(tabs, ["Story", "Editör"]);
+    for (const gone of ["Briefler", "Marka Brief Paneli", "brief-001", "Yeni Kampanya Briefi"]) {
       assert.ok(!container.innerHTML.includes(gone), gone);
     }
-    assert.ok(calls.some((u) => u === "/api/briefs"));
+    assert.ok(!calls.some((u) => u.includes("/api/briefs")));
+    assert.ok(calls.includes("/api/me"));
+    unmount();
+  });
+
+  it("a member with no workspace role sees only 'no access' (AC-10)", async () => {
+    me = {
+      user: { id: "u2", email: "eski@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [],
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "no-access");
+    assert.equal(container.querySelectorAll("nav button").length, 0);
+    assert.equal(container.querySelector("[data-testid='story-studio-section']"), null);
+    assert.ok(container.textContent?.includes("BDM Media"));
+    unmount();
+  });
+
+  it("the first sign-in shows only the password step (AC-4)", async () => {
+    me = {
+      user: { id: "u3", email: "yeni@ornek.com", role: "creator", isOwner: false, mustChangePassword: true },
+      organization: { name: "BDM Media" },
+      workspaces: [],
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByText(container, "Şifreni belirle");
+    assert.equal(container.querySelectorAll("nav button").length, 0);
+    assert.equal(container.querySelector("[data-testid='story-studio-section']"), null);
+    unmount();
+  });
+
+  it("the owner without workspaces is asked for the first one", async () => {
+    me = {
+      user: { id: "u4", email: "sahip@ornek.com", role: "creator", isOwner: true, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [],
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "workspaces-empty");
+    assert.ok(container.textContent?.includes("İlk şirketini oluştur"));
+    // review M-5: the organization's members are reachable before any workspace exists
+    await findByTestId(container, "org-members-panel");
+    unmount();
+  });
+
+  it("a Yönetici lowered to Editör while opening Ayarlar sees 'not found', never offline (review round 2 M-A)", async () => {
+    me = {
+      user: { id: "u5", email: "yonetici@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "manager")],
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    const settingsTab = [...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Ayarlar");
+    assert.ok(settingsTab, "a Yönetici has the Ayarlar tab");
+
+    // the owner lowers the role meanwhile: the server now says ROLE_FORBIDDEN and /api/me says editor
+    me = { ...me, workspaces: [ws("a", "thedidivibe", "editor")] };
+    answer = (url) =>
+      url.includes("/api/workspaces/a/members")
+        ? { status: 403, body: { error: { code: "ROLE_FORBIDDEN", message: "Bu işlem için bu şirkette Yönetici rolü gerekir.", details: [] } } }
+        : undefined;
+    fireEvent.click(settingsTab!);
+    await findByTestId(container, "not-found");
+    await waitFor(() => assert.equal(container.querySelector("[data-testid='settings-section']"), null));
+    assert.ok(!container.textContent?.includes("Sunucuya ulaşılamıyor"));
+    assert.equal(container.querySelector("[data-testid='story-studio-section']"), null);
+    // the member was re-read after the refusal
+    assert.ok(calls.filter((u) => u === "/api/me").length >= 2);
+    unmount();
+  });
+
+  it("removing a member from the organization reloads the workspace's members (review round 2 L-E)", async () => {
+    me = {
+      user: { id: "u4", email: "sahip@ornek.com", role: "creator", isOwner: true, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "manager")],
+    };
+    let removed = false;
+    answer = (url, init) => {
+      if (url === "/api/org/members/e" && init?.method === "DELETE") {
+        removed = true;
+        return { status: 204, body: null };
+      }
+      if (url === "/api/org/members") {
+        const members = [{ id: "u4", email: "sahip@ornek.com", isOwner: true, mustChangePassword: false, workspaces: [{ workspaceId: "a", role: "manager" }] }];
+        if (!removed) members.push({ id: "e", email: "ece@ornek.com", isOwner: false, mustChangePassword: false, workspaces: [{ workspaceId: "a", role: "editor" }] });
+        return { status: 200, body: { members } };
+      }
+      if (url === "/api/workspaces/a/members") {
+        const members = [{ id: "u4", email: "sahip@ornek.com", role: "manager", isOwner: true }];
+        if (!removed) members.push({ id: "e", email: "ece@ornek.com", role: "editor", isOwner: false });
+        return { status: 200, body: { members, candidates: [] } };
+      }
+      if (url === "/api/workspaces") return { status: 200, body: { workspaces: me.workspaces } };
+      return undefined;
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    fireEvent.click([...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Ayarlar")!);
+    const workspaceMembers = await findByTestId(container, "members-panel");
+    await waitFor(() => assert.ok(workspaceMembers.textContent?.includes("ece@ornek.com")));
+    const before = calls.filter((u) => u === "/api/workspaces/a/members").length;
+
+    const org = await findByTestId(container, "org-members-panel");
+    await waitFor(() => assert.ok(org.querySelector("button[aria-label='ece@ornek.com üyesini organizasyondan kaldır']")));
+    fireEvent.click(org.querySelector("button[aria-label='ece@ornek.com üyesini organizasyondan kaldır']")!);
+    const confirm = await findByTestId(container, "org-remove-confirm");
+    fireEvent.click([...confirm.querySelectorAll("button")].find((b) => b.textContent === "Evet, kaldır")!);
+
+    await waitFor(() => assert.ok(calls.filter((u) => u === "/api/workspaces/a/members").length > before));
+    await waitFor(() => {
+      const panel = container.querySelector("[data-testid='members-panel']");
+      assert.ok(panel && !panel.textContent?.includes("ece@ornek.com"));
+    });
+    assert.ok(calls.includes("DELETE /api/org/members/e"));
+    unmount();
+  });
+
+  it("a role given in the workspace panel shows in the organization view (review round 3 L-2)", async () => {
+    me = {
+      user: { id: "u4", email: "sahip@ornek.com", role: "creator", isOwner: true, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "manager")],
+    };
+    let granted = false;
+    answer = (url, init) => {
+      if (url === "/api/workspaces/a/members/e" && init?.method === "PUT") {
+        granted = true;
+        return {
+          status: 200,
+          body: {
+            members: [{ id: "u4", email: "sahip@ornek.com", role: "manager", isOwner: true }, { id: "e", email: "ece@ornek.com", role: "editor", isOwner: false }],
+            candidates: [],
+          },
+        };
+      }
+      if (url === "/api/workspaces/a/members") {
+        const members = [{ id: "u4", email: "sahip@ornek.com", role: "manager", isOwner: true }];
+        if (granted) members.push({ id: "e", email: "ece@ornek.com", role: "editor", isOwner: false });
+        return { status: 200, body: { members, candidates: granted ? [] : [{ id: "e", email: "ece@ornek.com" }] } };
+      }
+      if (url === "/api/org/members") {
+        return {
+          status: 200,
+          body: {
+            members: [
+              { id: "u4", email: "sahip@ornek.com", isOwner: true, mustChangePassword: false, workspaces: [{ workspaceId: "a", role: "manager" }] },
+              { id: "e", email: "ece@ornek.com", isOwner: false, mustChangePassword: false, workspaces: granted ? [{ workspaceId: "a", role: "editor" }] : [] },
+            ],
+          },
+        };
+      }
+      if (url === "/api/workspaces") return { status: 200, body: { workspaces: me.workspaces } };
+      return undefined;
+    };
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    fireEvent.click([...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Ayarlar")!);
+    const org = await findByTestId(container, "org-members-panel");
+    await waitFor(() => assert.ok(org.textContent?.includes("Hiçbir şirkette rolü yok")));
+
+    const grant = await waitFor(() => {
+      const form = container.querySelector("form[aria-labelledby='ac-title']");
+      assert.ok(form);
+      return form as HTMLFormElement;
+    });
+    fireEvent.submit(grant);
+    await waitFor(() => {
+      const view = container.querySelector("[data-testid='org-members-panel']");
+      assert.ok(view?.textContent?.includes("thedidivibe: Editör"));
+      assert.ok(!view?.textContent?.includes("Hiçbir şirkette rolü yok"));
+    });
+    assert.ok(calls.includes("PUT /api/workspaces/a/members/e"));
     unmount();
   });
 });

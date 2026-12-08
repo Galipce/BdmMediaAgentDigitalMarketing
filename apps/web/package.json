@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/middleware.test.ts tests/session-client.test.ts tests/panel-header.test.ts tests/auth-form.test.ts tests/briefs-client.test.tsx tests/brief-list.test.tsx tests/brief-form.test.tsx tests/brief-detail.test.tsx tests/page.test.tsx"
+    "test": "tsx --test tests/middleware.test.ts tests/session-client.test.ts tests/panel-header.test.ts tests/auth-form.test.ts tests/briefs-client.test.tsx tests/brief-list.test.tsx tests/brief-form.test.tsx tests/brief-detail.test.tsx tests/page.test.tsx tests/workspaces-client.test.tsx tests/workspace-switcher.test.tsx tests/first-password.test.tsx tests/workspaces-panel.test.tsx tests/members-panel.test.tsx tests/org-members-panel.test.tsx"
   },
   "dependencies": {
     "@bdm/shared": "*",

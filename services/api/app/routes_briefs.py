@@ -7,6 +7,7 @@ the rules to the state read under that lock (plan 0009 R-4).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,9 +22,30 @@ from .clock import now_utc
 from .db import get_db
 from .errors import APIError
 from .models import Brief, BriefApplication, User
+from .org_state import is_owner
 from .routes_auth import get_current_user
 
 router = APIRouter(tags=["briefs"])
+
+
+@dataclass(frozen=True)
+class BriefActor:
+    """Who acts on a brief. Spec 0010 parks the briefs (plan R-3) and drops the platform admin (R-5a):
+    the organization owner now holds the old admin's reach; everyone else keeps the 0009 role."""
+
+    id: str
+    role: str
+
+
+def get_brief_actor(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> BriefActor:
+    if is_owner(db, user):
+        return BriefActor(id=str(user.id), role="admin")
+    # review M-3: an account granted the old platform admin (0008 grant command) keeps that value in
+    # users.role; it is no role any more, so it reaches no brief (can_view knows only brand/creator)
+    role = str(user.role)
+    return BriefActor(id=str(user.id), role="none" if role == "admin" else role)
 
 NOT_FOUND = ("BRIEF_NOT_FOUND", "Brief bulunamadı ya da görüntüleme yetkiniz yok.")
 RULE_STATUS = {"UNAUTHORIZED_ROLE": 403, "IDOR_VIOLATION": 403}
@@ -68,7 +90,7 @@ async def read_object(request: Request) -> dict[str, Any]:
     return body
 
 
-def visible(brief: Brief, user: User) -> bool:
+def visible(brief: Brief, user: BriefActor) -> bool:
     return rules.can_view(
         role=user.role,
         user_id=user.id,
@@ -78,7 +100,7 @@ def visible(brief: Brief, user: User) -> bool:
     )
 
 
-def load_visible(db: Session, brief_id: str, user: User, *, lock: bool) -> Brief:
+def load_visible(db: Session, brief_id: str, user: BriefActor, *, lock: bool) -> Brief:
     query = db.query(Brief).filter(Brief.id == brief_id)
     if lock:
         query = query.with_for_update()
@@ -89,7 +111,7 @@ def load_visible(db: Session, brief_id: str, user: User, *, lock: bool) -> Brief
 
 
 def serialize(
-    db: Session, brief: Brief, user: User, *, applicant_count: int | None = None
+    db: Session, brief: Brief, user: BriefActor, *, applicant_count: int | None = None
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": brief.id,
@@ -147,7 +169,7 @@ def serialize(
 def list_briefs(
     view: str = "open",
     status: str | None = None,
-    user: User = Depends(get_current_user),
+    user: BriefActor = Depends(get_brief_actor),
     db: Session = Depends(get_db),
 ):
     query = db.query(Brief)
@@ -158,6 +180,9 @@ def list_briefs(
             query = query.filter(Brief.assigned_creator_id == user.id)
         else:
             query = query.filter(Brief.status == "published")
+    elif user.role != "admin":
+        # review M-3: only the owner (admin reach), brands and creators list briefs; any other role sees none
+        return {"briefs": []}
     if status:
         query = query.filter(Brief.status == status)
     briefs = query.order_by(Brief.updated_at.desc(), Brief.id.desc()).all()
@@ -167,7 +192,7 @@ def list_briefs(
 @router.post("/api/briefs", status_code=201)
 async def create_brief(
     request: Request,
-    user: User = Depends(get_current_user),
+    user: BriefActor = Depends(get_brief_actor),
     db: Session = Depends(get_db),
 ):
     body = await read_object(request)
@@ -205,7 +230,7 @@ async def create_brief(
 
 @router.get("/api/briefs/{brief_id}")
 def get_brief(
-    brief_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    brief_id: str, user: BriefActor = Depends(get_brief_actor), db: Session = Depends(get_db)
 ):
     brief = load_visible(db, brief_id, user, lock=False)
     return {"brief": serialize(db, brief, user)}
@@ -215,7 +240,7 @@ def get_brief(
 async def edit_brief(
     brief_id: str,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: BriefActor = Depends(get_brief_actor),
     db: Session = Depends(get_db),
 ):
     body = await read_object(request)
@@ -275,7 +300,7 @@ def _validate_transition_body(body: dict[str, Any]) -> list[dict[str, str]]:
 async def transition_brief(
     brief_id: str,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: BriefActor = Depends(get_brief_actor),
     db: Session = Depends(get_db),
 ):
     body = await read_object(request)
@@ -347,7 +372,7 @@ async def transition_brief(
 
 @router.post("/api/briefs/{brief_id}/applications", status_code=201)
 def apply_to_brief(
-    brief_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    brief_id: str, user: BriefActor = Depends(get_brief_actor), db: Session = Depends(get_db)
 ):
     brief = load_visible(db, brief_id, user, lock=True)
     if user.role != "creator":
@@ -391,7 +416,7 @@ def apply_to_brief(
 
 @router.delete("/api/briefs/{brief_id}/applications/me")
 def withdraw_application(
-    brief_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    brief_id: str, user: BriefActor = Depends(get_brief_actor), db: Session = Depends(get_db)
 ):
     brief = db.query(Brief).filter(Brief.id == brief_id).with_for_update().one_or_none()
     # R-4: an invisible brief answers exactly like a missing one, even to a past applicant.
@@ -423,7 +448,7 @@ def withdraw_application(
 
 @router.get("/api/briefs/{brief_id}/applications")
 def list_applicants(
-    brief_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    brief_id: str, user: BriefActor = Depends(get_brief_actor), db: Session = Depends(get_db)
 ):
     brief = load_visible(db, brief_id, user, lock=False)
     if not (user.role == "admin" or (user.role == "brand" and brief.brand_id == user.id)):
@@ -444,7 +469,7 @@ def list_applicants(
 
 
 @router.get("/api/me/applications")
-def my_applications(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def my_applications(user: BriefActor = Depends(get_brief_actor), db: Session = Depends(get_db)):
     if user.role != "creator":
         raise unauthorized_role("Yetkisiz işlem: başvurular yalnızca 'creator' içindir.")
     rows = (

@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RegisterInputSchema, LoginInputSchema } from "@bdm/shared";
+import { LoginInputSchema } from "@bdm/shared";
 
-export type AuthMode = "login" | "register";
+// Spec 0010 R-1: registration is closed; the form only signs in.
+export type AuthMode = "login";
 export type AuthState =
   | "empty"
   | "focused"
@@ -14,8 +14,7 @@ export type AuthState =
   | "locked"
   | "offline"
   | "expired"
-  | "fieldErrors"
-  | "rateLimited";
+  | "fieldErrors";
 
 interface AuthFormProps {
   mode: AuthMode;
@@ -30,23 +29,19 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
   } catch {
     // Outside Next.js App Router context (e.g. testing)
   }
-  const isRegister = mode === "register";
 
   const [state, setState] = useState<AuthState>(initialState);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"brand" | "creator" | "">("");
   const [showPassword, setShowPassword] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [retryMinutes, setRetryMinutes] = useState<number | null>(null);
 
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [roleError, setRoleError] = useState<string | null>(null);
 
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
-  const roleBrandInputRef = useRef<HTMLInputElement>(null);
 
   // Parse URL query parameter for ?oturum=bitti
   useEffect(() => {
@@ -63,53 +58,24 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
 
   const validateClientSide = (): boolean => {
     let hasErr = false;
-    let firstInvalid: "email" | "password" | "role" | null = null;
+    let firstInvalid: "email" | "password" | null = null;
     setEmailError(null);
     setPasswordError(null);
-    setRoleError(null);
 
-    if (isRegister) {
-      const parsed = RegisterInputSchema.safeParse({
-        email,
-        password,
-        role: role || undefined,
-      });
-      if (!parsed.success) {
-        hasErr = true;
-        for (const issue of parsed.error.issues) {
-          const field = issue.path[0];
-          if (field === "email") {
-            setEmailError(issue.message);
-            if (!firstInvalid) firstInvalid = "email";
-          } else if (field === "password") {
-            setPasswordError(
-              password.length < 10
-                ? `Parola en az 10 karakter olmalı (şu an ${password.length}).`
-                : issue.message
-            );
-            if (!firstInvalid) firstInvalid = "password";
-          } else if (field === "role") {
-            setRoleError(issue.message);
-            if (!firstInvalid) firstInvalid = "role";
-          }
-        }
-      }
-    } else {
-      const parsed = LoginInputSchema.safeParse({
-        email,
-        password,
-      });
-      if (!parsed.success) {
-        hasErr = true;
-        for (const issue of parsed.error.issues) {
-          const field = issue.path[0];
-          if (field === "email") {
-            setEmailError(issue.message);
-            if (!firstInvalid) firstInvalid = "email";
-          } else if (field === "password") {
-            setPasswordError(issue.message);
-            if (!firstInvalid) firstInvalid = "password";
-          }
+    const parsed = LoginInputSchema.safeParse({
+      email,
+      password,
+    });
+    if (!parsed.success) {
+      hasErr = true;
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (field === "email") {
+          setEmailError(issue.message);
+          if (!firstInvalid) firstInvalid = "email";
+        } else if (field === "password") {
+          setPasswordError(issue.message);
+          if (!firstInvalid) firstInvalid = "password";
         }
       }
     }
@@ -118,7 +84,6 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
       setState("fieldErrors");
       if (firstInvalid === "email") emailInputRef.current?.focus();
       else if (firstInvalid === "password") passwordInputRef.current?.focus();
-      else if (firstInvalid === "role") roleBrandInputRef.current?.focus();
       return false;
     }
     return true;
@@ -134,14 +99,11 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
 
     setState("submitting");
 
-    const endpoint = isRegister ? "/api/auth/register" : "/api/auth/login";
+    const endpoint = "/api/auth/login";
     const body: Record<string, string> = {
       email: email.trim().toLowerCase(),
       password,
     };
-    if (isRegister && role) {
-      body.role = role;
-    }
 
     try {
       const res = await fetch(endpoint, {
@@ -177,7 +139,6 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
       }
 
       const retryAfterHeader = res.headers.get("Retry-After");
-      const code = data?.error?.code;
 
       if (res.status === 429) {
         let waitSec = 900;
@@ -189,11 +150,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
         const waitMin = Math.max(1, Math.ceil(waitSec / 60));
         setRetryMinutes(waitMin);
 
-        if (code === "REGISTER_RATE_LIMITED" || isRegister) {
-          setState("rateLimited");
-        } else {
-          setState("locked");
-        }
+        setState("locked");
         return;
       }
 
@@ -210,12 +167,10 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
             if (!firstField) firstField = d.field;
             if (d.field === "email") setEmailError(d.message || "Geçerli bir e-posta adresi girin.");
             if (d.field === "password") setPasswordError(d.message || `Parola en az 10 karakter olmalı (şu an ${password.length}).`);
-            if (d.field === "role") setRoleError(d.message || "Hesap türünü seçin.");
           }
         }
         if (firstField === "email") emailInputRef.current?.focus();
         else if (firstField === "password") passwordInputRef.current?.focus();
-        else if (firstField === "role") roleBrandInputRef.current?.focus();
         return;
       }
 
@@ -233,15 +188,10 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
     }
   };
 
-  const heading = isRegister ? "Hesap oluştur" : "Giriş yap";
-  const subheading = isRegister
-    ? "Markanız ya da creator profiliniz için yeni bir hesap açın."
-    : "Panelinize e-posta ve parolanızla girin.";
-  const submitLabel = isRegister ? "Hesap oluştur" : "Giriş yap";
-  const submittingLabel = isRegister ? "Hesap oluşturuluyor…" : "Giriş yapılıyor…";
-  const switchPrompt = isRegister ? "Zaten hesabınız var mı?" : "Hesabınız yok mu?";
-  const switchLink = isRegister ? "Giriş yap" : "Hesap oluştur";
-  const switchHref = isRegister ? "/giris" : "/kayit";
+  const heading = "Giriş yap";
+  const subheading = "Panelinize e-posta ve parolanızla girin.";
+  const submitLabel = "Giriş yap";
+  const submittingLabel = "Giriş yapılıyor…";
 
   return (
     <div
@@ -351,7 +301,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
           </div>
 
           {/* Expired Session Status (AC-6 / AC-8) */}
-          {!isRegister && state === "expired" && (
+          {state === "expired" && (
             <div
               role="status"
               aria-live="polite"
@@ -392,7 +342,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
           )}
 
           {/* Error Alert (AC-4 / AC-5) */}
-          {!isRegister && state === "error" && (
+          {state === "error" && (
             <div
               role="alert"
               style={{
@@ -429,7 +379,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
           )}
 
           {/* Locked Account Alert (AC-5) */}
-          {!isRegister && state === "locked" && (
+          {state === "locked" && (
             <div
               role="alert"
               style={{
@@ -467,44 +417,6 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
             </div>
           )}
 
-          {/* Rate Limited Alert (AC-16) */}
-          {isRegister && state === "rateLimited" && (
-            <div
-              role="alert"
-              style={{
-                display: "flex",
-                gap: "12px",
-                alignItems: "flex-start",
-                padding: "14px 16px",
-                borderRadius: "10px",
-                background: "#2A1F08",
-                border: "1px solid #78350F",
-                color: "#FCD34D",
-                fontSize: "14px",
-                lineHeight: 1.5,
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ flex: "none", marginTop: "1px" }}
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-              <span>
-                <strong style={{ fontWeight: 600 }}>Bu ağdan çok fazla kayıt denemesi yapıldı.</strong>{" "}
-                Yaklaşık {retryMinutes ?? 48} dakika sonra tekrar deneyebilirsiniz.
-              </span>
-            </div>
-          )}
 
           {/* Offline Server Unreachable Alert */}
           {state === "offline" && (
@@ -593,7 +505,7 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
                 border: 0,
               }}
             >
-              {hasFieldErrors && [emailError, passwordError, roleError].filter(Boolean).join(". ")}
+              {hasFieldErrors && [emailError, passwordError].filter(Boolean).join(". ")}
             </div>
             {/* Email Field */}
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -676,16 +588,12 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
                   ref={passwordInputRef}
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  autoComplete={isRegister ? "new-password" : "current-password"}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={hasFieldErrors && !!passwordError ? "true" : undefined}
                   aria-describedby={
-                    hasFieldErrors && passwordError
-                      ? "password-error"
-                      : isRegister
-                      ? "password-hint"
-                      : undefined
+                    hasFieldErrors && passwordError ? "password-error" : undefined
                   }
                   style={{
                     flex: "1 1 auto",
@@ -790,156 +698,8 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
                 </p>
               )}
 
-              {isRegister && !hasFieldErrors && (
-                <p id="password-hint" style={{ margin: 0, fontSize: "13px", color: "#9CA3AF" }}>
-                  10–128 karakter. Harf, rakam ya da sembol zorunlu değil.
-                </p>
-              )}
             </div>
 
-            {/* Role Fieldset (Register Only) */}
-            {isRegister && (
-              <fieldset
-                aria-describedby={hasFieldErrors && roleError ? "role-error" : undefined}
-                style={{
-                  margin: 0,
-                  padding: 0,
-                  border: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px",
-                }}
-              >
-                <legend
-                  style={{
-                    padding: 0,
-                    marginBottom: "8px",
-                    fontSize: "14px",
-                    fontWeight: 500,
-                    color: "#E5E7EB",
-                  }}
-                >
-                  Hesap türü
-                </legend>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                    gap: "10px",
-                  }}
-                >
-                  <label
-                    htmlFor="role-brand"
-                    style={{
-                      display: "flex",
-                      gap: "10px",
-                      alignItems: "flex-start",
-                      padding: "12px",
-                      minHeight: "44px",
-                      boxSizing: "border-box",
-                      borderRadius: "10px",
-                      border: `1px solid ${hasFieldErrors && roleError ? "#F87171" : "#374151"}`,
-                      background: "#0B0F19",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      ref={roleBrandInputRef}
-                      id="role-brand"
-                      type="radio"
-                      name="role"
-                      value="brand"
-                      checked={role === "brand"}
-                      onChange={() => setRole("brand")}
-                      style={{
-                        margin: "3px 0 0",
-                        width: "18px",
-                        height: "18px",
-                        accentColor: "#6366F1",
-                      }}
-                    />
-                    <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                      <span style={{ fontSize: "15px", fontWeight: 600 }}>Marka</span>
-                      <span style={{ fontSize: "13px", lineHeight: 1.4, color: "#9CA3AF" }}>
-                        Kampanya ve brief verir
-                      </span>
-                    </span>
-                  </label>
-
-                  <label
-                    htmlFor="role-creator"
-                    style={{
-                      display: "flex",
-                      gap: "10px",
-                      alignItems: "flex-start",
-                      padding: "12px",
-                      minHeight: "44px",
-                      boxSizing: "border-box",
-                      borderRadius: "10px",
-                      border: `1px solid ${hasFieldErrors && roleError ? "#F87171" : "#374151"}`,
-                      background: "#0B0F19",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      id="role-creator"
-                      type="radio"
-                      name="role"
-                      value="creator"
-                      checked={role === "creator"}
-                      onChange={() => setRole("creator")}
-                      style={{
-                        margin: "3px 0 0",
-                        width: "18px",
-                        height: "18px",
-                        accentColor: "#6366F1",
-                      }}
-                    />
-                    <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                      <span style={{ fontSize: "15px", fontWeight: 600 }}>Creator</span>
-                      <span style={{ fontSize: "13px", lineHeight: 1.4, color: "#9CA3AF" }}>
-                        İçerik üretir ve teslim eder
-                      </span>
-                    </span>
-                  </label>
-                </div>
-
-                {hasFieldErrors && roleError && (
-                  <p
-                    id="role-error"
-                    style={{
-                      margin: 0,
-                      display: "flex",
-                      gap: "6px",
-                      alignItems: "center",
-                      fontSize: "13px",
-                      color: "#FCA5A5",
-                    }}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="12" y1="8" x2="12" y2="12" />
-                      <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                    {roleError}
-                  </p>
-                )}
-
-                <p style={{ margin: 0, fontSize: "13px", color: "#9CA3AF" }}>
-                  Hesap türü sonradan değiştirilemez.
-                </p>
-              </fieldset>
-            )}
 
             {/* Submit Button */}
             {isSubmitting ? (
@@ -997,20 +757,9 @@ export function AuthForm({ mode, initialState = "empty", onSuccess }: AuthFormPr
             )}
           </form>
 
-          {/* Switch Link */}
+          {/* Spec 0010 R-1: no open registration; the organization owner opens accounts */}
           <p style={{ margin: 0, textAlign: "center", fontSize: "14px", color: "#9CA3AF" }}>
-            {switchPrompt}{" "}
-            <Link
-              href={switchHref}
-              style={{
-                color: "#A5B4FC",
-                fontWeight: 600,
-                textDecoration: "underline",
-                textUnderlineOffset: "3px",
-              }}
-            >
-              {switchLink}
-            </Link>
+            Hesabınızı organizasyon sahibi açar; ilk girişte geçici şifrenizle girip kendi şifrenizi belirlersiniz.
           </p>
         </div>
       </main>

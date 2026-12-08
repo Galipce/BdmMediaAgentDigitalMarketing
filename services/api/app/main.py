@@ -1,14 +1,20 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import get_database_url, get_jwt_secret
+from .config import briefs_enabled, get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
 from .routes_briefs import router as briefs_router
+from .routes_org import router as org_router
+from .routes_workspaces import router as workspaces_router
 from .schemas import HealthResponse
+
+logger = logging.getLogger("bdm.api")
 
 
 @asynccontextmanager
@@ -18,21 +24,46 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="BDM Media Auth & Core API", version="0.1.0", lifespan=lifespan)
-
-app.include_router(auth_router)
-app.include_router(briefs_router)
-
-
-
-@app.exception_handler(APIError)
-async def api_error_handler(request: Request, exc: APIError):
+async def api_error_handler(request: Request, exc: Exception):
+    assert isinstance(exc, APIError)
     headers = exc.headers or {}
     return JSONResponse(status_code=exc.status_code, content=exc.to_dict(), headers=headers)
 
 
-@app.exception_handler(RequestValidationError)
-async def validation_error_handler(request: Request, exc: RequestValidationError):
+async def http_error_handler(request: Request, exc: Exception):
+    """Spec 0010 R-10: a path the API does not serve (the closed /api/auth/register, the parked briefs)
+    answers with a fixed reason code like every other rejection."""
+    assert isinstance(exc, StarletteHTTPException)
+    if exc.status_code == 404:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "NOT_FOUND", "message": "Bulunamadı.", "details": []}},
+        )
+    if exc.status_code == 405:
+        # review L-7: a method the path does not serve gets a fixed code and a Turkish message too
+        return JSONResponse(
+            status_code=405,
+            content={"error": {"code": "METHOD_NOT_ALLOWED", "message": "Bu işlem bu adreste yapılamaz.", "details": []}},
+            headers=getattr(exc, "headers", None),
+        )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": "HTTP_ERROR", "message": str(exc.detail), "details": []}},
+        headers=getattr(exc, "headers", None),
+    )
+
+
+async def unhandled_error_handler(request: Request, exc: Exception):
+    """Review L-7: an unexpected failure answers with a fixed code and no internal detail."""
+    logger.exception("unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"error": {"code": "INTERNAL_ERROR", "message": "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.", "details": []}},
+    )
+
+
+async def validation_error_handler(request: Request, exc: Exception):
+    assert isinstance(exc, RequestValidationError)
     details = []
     for err in exc.errors():
         loc = err.get("loc", [])
@@ -54,6 +85,25 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     )
 
 
-@app.get("/health", response_model=HealthResponse)
-def get_health():
-    return HealthResponse(status="ok", service="bdm-media-api")
+def create_app() -> FastAPI:
+    app = FastAPI(title="BDM Media Auth & Core API", version="0.1.0", lifespan=lifespan)
+    app.include_router(auth_router)
+    app.include_router(org_router)
+    app.include_router(workspaces_router)
+    # spec 0010 R-8: the briefs are parked until 0011; their data and code stay, their endpoints are
+    # not served unless BRIEFS_ENABLED=1 (plan 0010 R-3)
+    if briefs_enabled():
+        app.include_router(briefs_router)
+    app.add_exception_handler(APIError, api_error_handler)
+    app.add_exception_handler(StarletteHTTPException, http_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(Exception, unhandled_error_handler)
+
+    @app.get("/health", response_model=HealthResponse)
+    def get_health():
+        return HealthResponse(status="ok", service="bdm-media-api")
+
+    return app
+
+
+app = create_app()

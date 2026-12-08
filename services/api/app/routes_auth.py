@@ -1,9 +1,7 @@
-import re
 from typing import Any
 
 import jwt
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .clock import now_utc
@@ -14,13 +12,13 @@ from .config import (
 from .db import get_db
 from .errors import APIError
 from .limits import (
-    check_and_record_register_attempt,
     check_login_lockout,
     get_client_ip,
     record_login_attempt,
 )
 from .models import User
-from .passwords import fake_verify, hash_password, verify_password
+from .org_state import is_removed_member, user_payload
+from .passwords import fake_verify, verify_password
 from .sessions import (
     create_session,
     get_session_by_id,
@@ -33,163 +31,6 @@ from .tokens import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-def validate_register_payload(payload: dict[str, Any]) -> tuple[str, str, str]:
-    details: list[dict[str, Any]] = []
-
-    raw_email = payload.get("email")
-    email = ""
-    if not raw_email or not isinstance(raw_email, str):
-        details.append({
-            "field": "email",
-            "code": "EMAIL_INVALID",
-            "message": "Geçerli bir e-posta adresi girin.",
-        })
-    else:
-        email = raw_email.strip().lower()
-        if len(email) > 254 or not EMAIL_REGEX.match(email):
-            details.append({
-                "field": "email",
-                "code": "EMAIL_INVALID",
-                "message": "Geçerli bir e-posta adresi girin.",
-            })
-
-    raw_password = payload.get("password")
-    password = ""
-    if not raw_password or not isinstance(raw_password, str):
-        details.append({
-            "field": "password",
-            "code": "PASSWORD_LENGTH",
-            "message": "Parola en az 10 karakter olmalı (şu an 0).",
-        })
-    else:
-        password = raw_password
-        if len(password) < 10:
-            details.append({
-                "field": "password",
-                "code": "PASSWORD_LENGTH",
-                "message": f"Parola en az 10 karakter olmalı (şu an {len(password)}).",
-            })
-        elif len(password) > 128:
-            details.append({
-                "field": "password",
-                "code": "PASSWORD_LENGTH",
-                "message": "Parola en fazla 128 karakter olmalı.",
-            })
-
-    raw_role = payload.get("role")
-    role = ""
-    if not raw_role or not isinstance(raw_role, str) or raw_role not in ("brand", "creator"):
-        details.append({
-            "field": "role",
-            "code": "ROLE_INVALID",
-            "message": "Hesap türünü seçin.",
-        })
-    else:
-        role = raw_role
-
-    if details:
-        raise APIError(
-            status_code=422,
-            code="VALIDATION_FAILED",
-            message="Girilen bilgiler geçersiz.",
-            details=details,
-        )
-
-    return email, password, role
-
-
-@router.post("/register", status_code=201)
-async def register(
-    request: Request,
-    response: Response,
-    payload: dict[str, Any],
-    db: Session = Depends(get_db),
-):
-    now = now_utc()
-    client_ip = get_client_ip(request)
-
-    # 1. Check rate limit
-    check_and_record_register_attempt(db, client_ip, now)
-
-    # 2. Validate input
-    email, password, role = validate_register_payload(payload)
-
-    # 3. Check duplicate email (case-insensitive and trimmed)
-    existing = db.query(User).filter(User.email == email).first()
-    if existing:
-        raise APIError(
-            status_code=409,
-            code="EMAIL_TAKEN",
-            message="Bu e-posta adresi zaten kullanımda.",
-        )
-
-    # 4. Hash password with Argon2id
-    pwd_hash = hash_password(password)
-
-    # 5. Create user record
-    user = User(
-        email=email,
-        password_hash=pwd_hash,
-        role=role,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(user)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise APIError(
-            status_code=409,
-            code="EMAIL_TAKEN",
-            message="Bu e-posta adresi zaten kullanımda.",
-        ) from None
-    db.refresh(user)
-
-    # 6. Create session
-    session, raw_refresh = create_session(db, user, now)
-
-    # 7. Create access token (JWT containing sub, email, role, sid)
-    access_token = create_access_token(
-        user_id=str(user.id),
-        email=str(user.email),
-        role=str(user.role),
-        session_id=str(session.id),
-        exp_minutes=ACCESS_TOKEN_EXPIRE_MINUTES,
-    )
-
-
-    # 8. Set HttpOnly, Secure, SameSite=Strict cookies
-    response.set_cookie(
-        key="access_token",
-        value=access_token,
-        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
-        path="/",
-        httponly=True,
-        secure=True,
-        samesite="strict",
-    )
-    response.set_cookie(
-        key="refresh_token",
-        value=raw_refresh,
-        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
-        path="/api/auth",
-        httponly=True,
-        secure=True,
-        samesite="strict",
-    )
-
-    return {
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "role": user.role,
-            "createdAt": user.created_at.isoformat(),
-        }
-    }
 
 
 @router.post("/login")
@@ -230,6 +71,11 @@ async def login(
         is_valid = verify_password(str(user.password_hash), raw_password)
     else:
         fake_verify()
+
+    # spec 0010 R-4: a member removed from the organization cannot sign in; the answer is the uniform
+    # INVALID_CREDENTIALS, so it does not tell whether the account exists (plan 0010 R-5)
+    if is_valid and user is not None and is_removed_member(db, str(user.id)):
+        is_valid = False
 
     if not is_valid:
         # Record failure
@@ -281,12 +127,7 @@ async def login(
     )
 
     return {
-        "user": {
-            "id": str(user.id),
-            "email": str(user.email),
-            "role": str(user.role),
-            "createdAt": user.created_at.isoformat(),
-        }
+        "user": user_payload(db, user)
     }
 
 
@@ -351,6 +192,14 @@ def get_current_user(
             message="Kullanıcı bulunamadı.",
         )
 
+    # spec 0010 AC-7: removed from the organization -> the next request ends here
+    if is_removed_member(db, str(user.id)):
+        raise APIError(
+            status_code=401,
+            code="SESSION_REVOKED",
+            message="Oturum geçersiz.",
+        )
+
     return user
 
 
@@ -392,12 +241,7 @@ async def refresh(
     )
 
     return {
-        "user": {
-            "id": str(user.id),
-            "email": str(user.email),
-            "role": str(user.role),
-            "createdAt": user.created_at.isoformat(),
-        }
+        "user": user_payload(db, user)
     }
 
 
@@ -419,12 +263,7 @@ async def logout(
 
 
 @router.get("/me")
-async def me(user: User = Depends(get_current_user)):
-    return {
-        "id": str(user.id),
-        "email": str(user.email),
-        "role": str(user.role),
-        "createdAt": user.created_at.isoformat(),
-    }
+async def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return user_payload(db, user)
 
 

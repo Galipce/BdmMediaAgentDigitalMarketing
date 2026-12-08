@@ -1,7 +1,7 @@
 # Architecture
 
 ## System overview
-BDM Media Digital Marketing, içerik üreticileri (Creator) ve markaları buluşturan, yapay zeka destekli çok platformlu bir dijital pazarlama ve video kurgu ekosistemidir.
+BDM Media Digital Marketing, bir organizasyonun birden çok şirketinin (örn. creator hesabı thedidivibe, yerel işletme Badem Kahvaltı) pazarlamasını uçtan uca yöneten, yapay zeka destekli çok platformlu bir dijital pazarlama ve video kurgu sistemidir (ADR 0002): marka iş birliği iletişimi, içerik üretimi, sosyal medya ve Google İşletme Profili yönetimi. Dışarıya giden her içerik insan onayından geçer. Önce ürün sahibinin şirketlerinde denenir, sonra SaaS olur.
 Sistem, monorepo mimarisi altında:
 1. İçerik üreticileri için mobil öncelikli bir stüdyo (`apps/mobile` - React Native Expo),
 2. Marka ve ajanslar için yönetim paneli (`apps/web` - Next.js 15),
@@ -13,14 +13,14 @@ olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikme
 | Module | Single responsibility | Owns |
 |---|---|---|
 | `apps/mobile` | (Ertelendi — kendi spec'iyle döner) İçerik üreticisi mobil deneyimi: kamera çekimi, sesli komut yakalama, anlık timeline önizlemesi ve story üretimi. | Yerel taslaklar, mikrofon/kamera oturumu, mobil istemci durumu. |
-| `apps/web` | Marka/Ajans paneli: kampanya yönetimi, creator briefleri, video revizyonları ve onay süreçleri. | Web UI oturumu, kampanya arayüz durumu. |
+| `apps/web` | Ekip paneli: şirket seçimi, marka iş birliği hattı, içerik ve paylaşım yönetimi, video revizyonları ve onay süreçleri (ADR 0002). | Web UI oturumu, kampanya arayüz durumu. |
 | `services/ai-engine` | Ses/STT (Whisper), LLM ajan mantığı (Claude/Gemini), video kurgu motoru (FFmpeg) ve niş şablon render. | Video render işleri, transkriptler, şablon kütüphanesi, AI istemleri. |
-| `services/api` | Kimlik doğrulama, kullanıcı profilleri, marka-creator iş birliği ve oturum yönetimi (ADR 0001: FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Argon2id + JWT HttpOnly çerezler). | Kullanıcılar, oturumlar (sessions), kilit ve kayıt hız limitleri, briefler ve brief başvuruları (spec 0009: brief kuralları sunucuda tek otorite, `app/brief_rules.py`; TS `transitionBrief` ile ortak vaka tablosu `packages/shared/tests/fixtures/brief-transitions.json`), veritabanı kayıtları. |
+| `services/api` | Kimlik doğrulama, organizasyon/şirket/üye yönetimi, şirket rolleri ve izolasyon, oturum yönetimi (ADR 0001: FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Argon2id + JWT HttpOnly çerezler). | Kullanıcılar, oturumlar (sessions), giriş kilidi; organizasyon (tek satır, kurulum komutu `python -m app.setup_cli init-org`), şirketler, organizasyon üyelikleri ve şirket rolleri (spec 0010: rol ve şirket erişimi her istekte veritabanından okunur, `app/access.py`; görünmeyen şirket = var olmayan şirket, 404 `WORKSPACE_NOT_FOUND`); `BRIEFS_ENABLED=1` olmadıkça bağlanmayan park edilmiş briefler ve brief başvuruları (spec 0009: brief kuralları sunucuda tek otorite, `app/brief_rules.py`; TS `transitionBrief` ile ortak vaka tablosu `packages/shared/tests/fixtures/brief-transitions.json`), veritabanı kayıtları. |
 | `packages/shared` | Web ve Mobil arasında paylaşılan Zod şemaları, veri modelleri ve API istemci tipleri. | Ortak TypeScript tip tanımları ve doğrulama kuralları. |
 
 ## Communication rules
 - `apps/mobile` ve `apps/web`, arka uç ile yalnızca REST API ve WebSocket (canlı mesajlaşma ve render ilerlemesi için) üzerinden haberleşir.
-- `apps/web` tarayıcıya yalnızca kendi kökenini gösterir; `/api/auth/*`, `/api/briefs`, `/api/briefs/*` ve `/api/me/*` istekleri Next `rewrites` ile `services/api` servisine iletilir (spec 0008, 0009). Brief değiştiren her istek brief satırını kilitleyerek (`SELECT … FOR UPDATE`) çalışır.
+- `apps/web` tarayıcıya yalnızca kendi kökenini gösterir; `/api/auth/*`, `/api/me`, `/api/me/*`, `/api/org/*`, `/api/workspaces`, `/api/workspaces/*` (ve park edilmiş `/api/briefs*`) istekleri Next `rewrites` ile `services/api` servisine iletilir (spec 0008, 0009, 0010). Açık kayıt yoktur: kullanıcıyı yalnızca organizasyon sahibi üye olarak ekler (spec 0010). Brief değiştiren her istek brief satırını kilitleyerek (`SELECT … FOR UPDATE`) çalışır.
 - Video işleme ve transkripsiyon gibi ağır işlemler senkron HTTP yerine Redis kuyruğu (Celery/Arq) üzerinden asenkron işletilir.
 - İstemciler (Web/Mobile) doğrudan S3/R2 depolamasına erişemez; yükleme ve indirmeler sunucu tarafından üretilen süreli imzalı URL'ler (Presigned URLs) ile yapılır.
 
