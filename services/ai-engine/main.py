@@ -1,10 +1,19 @@
+import hmac
+import os
 import re
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import Enum
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+
+import outreach
 
 app = FastAPI(title="BDM Media AI Engine", version="0.1.0")
 
@@ -694,3 +703,57 @@ def interpret_voice_command(req: VoiceCommandRequest) -> VoiceCommandResponse:
         failureCode=failure_code,
         failureReason=failure_reason,
     )
+
+
+# --- Spec 0013 / ADR 0004: outreach drafts (internal; services/api is the only caller) -----------
+
+OUTREACH_FAILURE_STATUS = {
+    "AI_TIMEOUT": 504,
+    "AI_UNAVAILABLE": 503,
+    "AI_REFUSED": 422,
+    "AI_BAD_OUTPUT": 502,
+}
+
+
+def outreach_client_factory() -> Callable[[], outreach.ModelClient]:
+    """Builds the model client inside the request (a missing key is a fixed failure, not a 500);
+    tests override this dependency with a fake factory, so no test reaches the network."""
+    return outreach.default_client
+
+
+def require_internal_token(
+    x_internal_token: Annotated[str | None, Header()] = None,
+) -> None:
+    expected = os.environ.get("AI_ENGINE_TOKEN", "")
+    given = x_internal_token or ""
+    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="UNAUTHORIZED")
+
+
+@app.post("/internal/v1/outreach/draft", dependencies=[Depends(require_internal_token)])
+def outreach_draft(
+    req: outreach.DraftRequest,
+    client_factory: Annotated[
+        Callable[[], outreach.ModelClient], Depends(outreach_client_factory)
+    ],
+) -> JSONResponse:
+    try:
+        result = outreach.generate_draft(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+async def internal_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """AC-12: an internal request that fails validation is refused with a fixed code; FastAPI's
+    default answer echoes the sent values (`input`), which may hold contact data. Other routes keep
+    the default answer they already had."""
+    if request.url.path.startswith("/internal/"):
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_REQUEST"}})
+    return await request_validation_exception_handler(request, exc)
+
+
+app.add_exception_handler(RequestValidationError, internal_validation_error)  # type: ignore[arg-type]
