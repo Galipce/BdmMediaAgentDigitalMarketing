@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { WORKSPACE_KIND_LABELS, WORKSPACE_LIMITS, type Workspace, type WorkspaceInput, type WorkspaceKind } from "@bdm/shared";
-import { Alert, busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
+import { Alert, busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 
 export type WorkspaceFieldErrors = Partial<Record<"name" | "kind" | "description", string>>;
 

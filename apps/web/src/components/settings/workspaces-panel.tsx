@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { WORKSPACE_KIND_LABELS, type Workspace, type WorkspaceInput } from "@bdm/shared";
 import { fieldErrors, isDenied, workspacesApi, type WorkspacesApi } from "../../lib/workspaces-client";
 import { NotFound } from "../no-access";
-import { Alert, card, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
+import { Alert, card, primaryButton, secondaryButton, ui } from "../ui";
 import { WorkspaceForm, type WorkspaceFieldErrors } from "./workspace-form";
 
 type View = { mode: "list" } | { mode: "create" } | { mode: "edit"; workspace: Workspace };

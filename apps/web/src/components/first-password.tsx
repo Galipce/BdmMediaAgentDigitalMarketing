@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { WORKSPACE_LIMITS } from "@bdm/shared";
 import { workspacesApi, type WorkspacesApi } from "../lib/workspaces-client";
-import { Alert, BriefsStyles, busyButton, card, inputStyle, primaryButton, ui } from "./briefs/status-badge";
+import { Alert, PanelStyles, busyButton, card, inputStyle, primaryButton, ui } from "./ui";
 
 type Errors = { newPassword?: string; repeat?: string };
 
@@ -49,8 +49,8 @@ export function FirstPassword({
   };
 
   return (
-    <main className="bdm-briefs" style={{ minHeight: "100vh", background: ui.bg, color: ui.text, display: "grid", placeItems: "center", padding: 24 }}>
-      <BriefsStyles />
+    <main className="bdm-panel" style={{ minHeight: "100vh", background: ui.bg, color: ui.text, display: "grid", placeItems: "center", padding: 24 }}>
+      <PanelStyles />
       <form noValidate onSubmit={submit} aria-labelledby="fp-title" style={{ ...card, width: "100%", maxWidth: 440, display: "grid", gap: 18 }}>
         <div style={{ display: "grid", gap: 6 }}>
           <h1 id="fp-title" style={{ margin: 0, fontSize: 24 }}>Şifreni belirle</h1>

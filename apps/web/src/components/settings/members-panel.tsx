@@ -7,7 +7,7 @@ import {
   type WorkspaceRole,
 } from "@bdm/shared";
 import { fieldErrors, isDenied, workspacesApi, type ApiResult, type WorkspacesApi } from "../../lib/workspaces-client";
-import { Alert, busyButton, card, dangerButton, inputStyle, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
+import { Alert, busyButton, card, dangerButton, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 import { NotFound } from "../no-access";
 import { MemberForm, type MemberFailure, type MemberFieldErrors } from "./member-form";
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { WORKSPACE_LIMITS, WORKSPACE_ROLE_LABELS, type MemberInput, type WorkspaceRole } from "@bdm/shared";
-import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
+import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 
 export type MemberFieldErrors = Partial<Record<"email" | "temporaryPassword" | "workspaces", string>>;
 /** What the server said about the last attempt: field errors, the e-mail is taken, or any other refusal

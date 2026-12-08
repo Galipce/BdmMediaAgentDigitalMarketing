@@ -7,7 +7,7 @@ import { NoAccess, NotFound } from "../components/no-access";
 import { WorkspacesPanel } from "../components/settings/workspaces-panel";
 import { MembersPanel } from "../components/settings/members-panel";
 import { OrgMembersPanel } from "../components/settings/org-members-panel";
-import { Alert, BriefsStyles, secondaryButton } from "../components/briefs/status-badge";
+import { Alert, PanelStyles, secondaryButton } from "../components/ui";
 import { fetchWithSession } from "../lib/session-client";
 import {
   pickWorkspace,
@@ -378,8 +378,8 @@ CTA: ${generatedStory.callToAction}`;
 
   if (!me) {
     return meError ? (
-      <main className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6", padding: 32 }}>
-        <BriefsStyles />
+      <main className="bdm-panel" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6", padding: 32 }}>
+        <PanelStyles />
         <Alert tone="error" title="Sunucuya ulaşılamıyor" action={<button type="button" style={secondaryButton} onClick={() => void loadMe()}>Tekrar dene</button>}>
           {meError}
         </Alert>
@@ -402,8 +402,8 @@ CTA: ${generatedStory.callToAction}`;
   // R-7 / G-7: no workspace → the owner creates the first one; a member sees only "no access"
   if (!workspace) {
     return (
-      <div className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
-        <BriefsStyles />
+      <div className="bdm-panel" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+        <PanelStyles />
         <PanelHeader user={currentUser} organization={me.organization?.name} showTabs={false} />
         <main style={{ maxWidth: "1200px", margin: "0 auto", padding: "3rem 1.5rem" }}>
           {isOwner ? (
@@ -426,8 +426,8 @@ CTA: ${generatedStory.callToAction}`;
   }
 
   return (
-    <div className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
-      <BriefsStyles />
+    <div className="bdm-panel" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+      <PanelStyles />
       <PanelHeader
         activeTab={panelTab}
         onTabChange={(t) => setActiveTab(t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings")}

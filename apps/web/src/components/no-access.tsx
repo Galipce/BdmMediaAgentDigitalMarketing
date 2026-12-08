@@ -1,5 +1,5 @@
 import React from "react";
-import { card, ui } from "./briefs/status-badge";
+import { card, ui } from "./ui";
 
 /** Spec 0010 R-7 / G-7: a member with no role in any workspace sees only this, no tab. */
 export function NoAccess({ organization }: { organization?: string | null }) {

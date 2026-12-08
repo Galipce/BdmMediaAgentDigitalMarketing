@@ -1,6 +1,6 @@
 import React from "react";
 import { WORKSPACE_ROLE_LABELS, type Workspace } from "@bdm/shared";
-import { ui } from "./briefs/status-badge";
+import { ui } from "./ui";
 
 /**
  * Spec 0010 R-7: the member moves between the workspaces they can reach. A native select is the
