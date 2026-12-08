@@ -3,7 +3,7 @@ import { WORKSPACE_ROLE_LABELS, type MemberInput, type OrgMember } from "@bdm/sh
 import { fieldErrors, isDenied, workspacesApi, type WorkspacesApi } from "../../lib/workspaces-client";
 import { Alert, busyButton, card, dangerButton, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
 import { NotFound } from "../no-access";
-import { MemberForm, type MemberFieldErrors } from "./member-form";
+import { MemberForm, type MemberFailure, type MemberFieldErrors } from "./member-form";
 
 type Api = Pick<WorkspacesApi, "orgMembers" | "addMember" | "removeMember">;
 
@@ -28,8 +28,7 @@ export function OrgMembersPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [rejected, setRejected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [formErrors, setFormErrors] = useState<MemberFieldErrors>({});
-  const [formError, setFormError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<MemberFailure | undefined>();
   const [confirm, setConfirm] = useState<{ id: string; email: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -66,9 +65,10 @@ export function OrgMembersPanel({
       onDenied?.();
       return setState("denied");
     }
-    if (res.code === "EMAIL_TAKEN") return setFormErrors({ email: res.message });
-    if (res.code === "VALIDATION_FAILED") return setFormErrors(fieldErrors(res));
-    setFormError(res.message);
+    // spec 0011 CB-4: every refusal ends in the form's summary; the input stays
+    if (res.code === "EMAIL_TAKEN") return setFailure({ fields: { email: res.message }, emailTaken: true });
+    if (res.code === "VALIDATION_FAILED") return setFailure({ fields: fieldErrors(res) as MemberFieldErrors });
+    setFailure({ message: res.message });
   };
 
   const remove = async (id: string) => {
@@ -95,9 +95,9 @@ export function OrgMembersPanel({
   if (adding) {
     return (
       <MemberForm
+        workspaces={workspaces}
         submitting={busy === "add-member"}
-        errors={formErrors}
-        formError={formError}
+        failure={failure}
         onSubmit={add}
         onCancel={() => setAdding(false)}
       />
@@ -117,7 +117,7 @@ export function OrgMembersPanel({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <h2 id="om-title" style={{ margin: 0, fontSize: 20 }}>Organizasyon üyeleri</h2>
         {state === "ready" && (
-          <button type="button" style={primaryButton} onClick={() => { setFormErrors({}); setFormError(undefined); setAdding(true); }}>
+          <button type="button" style={primaryButton} onClick={() => { setFailure(undefined); setAdding(true); }}>
             Üye ekle
           </button>
         )}

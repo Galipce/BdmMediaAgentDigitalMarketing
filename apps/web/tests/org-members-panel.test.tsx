@@ -92,7 +92,7 @@ describe("Organization members (spec 0010 R-4, review M-5)", () => {
     await findByText(container, "ece@ornek.com");
     fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
     const form = await findByTestId(container, "member-form");
-    assert.deepEqual([...form.querySelectorAll("input, select, button")].map((e) => e.id || e.textContent), ["mf-email", "mf-pass", "Üyeyi ekle", "Vazgeç"]);
+    assert.deepEqual([...form.querySelectorAll("input, select, button")].map((e) => e.id || e.textContent), ["mf-email", "mf-pass", "mf-role-a", "mf-role-b", "Üyeyi ekle", "Vazgeç"]);
     assert.deepEqual(await axeViolations(form), []);
     fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "Yeni.Uye@Ornek.com " } });
     fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
@@ -147,5 +147,66 @@ describe("Organization members (spec 0010 R-4, review M-5)", () => {
     assert.ok(!three.container.textContent?.includes("Sunucuya ulaşılamıyor"));
     assert.equal(denied, 1);
     three.unmount();
+  });
+
+  it("adds a member with roles in two workspaces and shows them (spec 0011 CB-2)", async () => {
+    const members = [...MEMBERS];
+    let changed = 0;
+    const { api, log } = makeApi(members, {
+      orgMembers: async () => { log.push("list"); return { ok: true, data: { members: [...members] } }; },
+      addMember: async (i: { email: string; workspaces?: { workspaceId: string; role: "manager" | "editor" | "viewer" }[] }) => {
+        log.push(`add ${i.email} ${JSON.stringify(i.workspaces ?? null)}`);
+        members.push({ id: "n", email: i.email, isOwner: false, mustChangePassword: true, workspaces: i.workspaces ?? [] });
+        return { ok: true, data: { member: {} } };
+      },
+    });
+    const { container, unmount } = render(React.createElement(OrgMembersPanel, { workspaces: WORKSPACES, api, onChanged: () => { changed++; } }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
+    const form = await findByTestId(container, "member-form");
+    // opened from the organization view: none preselected
+    assert.deepEqual([...form.querySelectorAll("select")].map((s) => (s as HTMLSelectElement).value), ["", ""]);
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "iki.rol@ornek.com" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
+    fireEvent.change(form.querySelector("#mf-role-a")!, { target: { value: "manager" } });
+    fireEvent.change(form.querySelector("#mf-role-b")!, { target: { value: "viewer" } });
+    fireEvent.submit(form);
+    await findByText(container, "iki.rol@ornek.com");
+    assert.ok(log.includes('add iki.rol@ornek.com [{"workspaceId":"a","role":"manager"},{"workspaceId":"b","role":"viewer"}]'));
+    // the organization view shows the new roles without a page reload
+    const row = [...container.querySelectorAll("[data-testid='org-member']")].find((r) => r.textContent?.includes("iki.rol@ornek.com"));
+    assert.ok(row?.textContent?.includes("thedidivibe: Yönetici · Badem Kahvaltı: İzleyici"));
+    assert.equal(changed, 1);
+    unmount();
+  });
+
+  it("a refused or failed add ends in the form's summary (spec 0011 CB-4)", async () => {
+    const answers = [
+      { ok: false, status: 409, offline: false, code: "EMAIL_TAKEN", message: "Bu e-posta adresi zaten kullanımda.", details: [] },
+      { ok: false, status: 404, offline: false, code: "WORKSPACE_NOT_FOUND", message: "Şirket bulunamadı.", details: [] },
+      { ok: false, status: 0, offline: true, code: "OFFLINE", message: "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.", details: [] },
+    ];
+    const { api } = makeApi(MEMBERS, { addMember: async () => answers.shift() });
+    const { container, unmount } = render(React.createElement(OrgMembersPanel, { workspaces: WORKSPACES, api }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
+    const form = await findByTestId(container, "member-form");
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "ece@ornek.com" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
+    fireEvent.change(form.querySelector("#mf-role-b")!, { target: { value: "editor" } });
+    const summary = () => form.querySelector("[data-testid='member-form-summary']")!.textContent;
+    for (const expected of [
+      "Üye eklenmedi: bu e-postayla bir hesap zaten var.",
+      "Üye eklenmedi: Şirket bulunamadı.",
+      "Üye eklenmedi: Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.",
+    ]) {
+      fireEvent.submit(form);
+      await tick();
+      assert.equal(summary(), expected);
+      assert.equal((form.querySelector("#mf-email") as HTMLInputElement).value, "ece@ornek.com");
+      assert.equal((form.querySelector("#mf-role-b") as HTMLSelectElement).value, "editor");
+      assert.equal(container.querySelector("[data-testid='not-found']"), null);
+    }
+    unmount();
   });
 });

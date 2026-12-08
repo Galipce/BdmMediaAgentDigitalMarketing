@@ -201,7 +201,7 @@ describe("Members settings (spec 0010 AC-5, AC-11)", () => {
     await findByText(container, "ece@ornek.com");
     fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
     const form = await findByTestId(container, "member-form");
-    assert.deepEqual([...form.querySelectorAll("input, select, button")].map((e) => e.id || e.textContent), ["mf-email", "mf-pass", "mf-role", "Üyeyi ekle", "Vazgeç"]);
+    assert.deepEqual([...form.querySelectorAll("input, select, button")].map((e) => e.id || e.textContent), ["mf-email", "mf-pass", "mf-role-a", "Üyeyi ekle", "Vazgeç"]);
     assert.deepEqual(await axeViolations(form), []);
 
     fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "olmaz" } });
@@ -226,6 +226,42 @@ describe("Members settings (spec 0010 AC-5, AC-11)", () => {
     assert.equal(calls, 2);
     release({ ok: true, data: { member: {} } });
     await tick();
+    unmount();
+  });
+
+  it("summary on taken email, refusal and offline keeps the input (spec 0011 CB-1, CB-4)", async () => {
+    const answers = [
+      { ok: false, status: 409, offline: false, code: "EMAIL_TAKEN", message: "Bu e-posta adresi zaten kullanımda.", details: [] },
+      { ok: false, status: 404, offline: false, code: "WORKSPACE_NOT_FOUND", message: "Şirket bulunamadı.", details: [] },
+      { ok: false, status: 0, offline: true, code: "OFFLINE", message: "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.", details: [] },
+    ];
+    const sent: unknown[] = [];
+    const { api } = makeApi(FULL, { addMember: async (i: unknown) => { sent.push(i); return answers.shift(); } });
+    const workspaces = [{ id: "b", name: "Badem Kahvaltı" }, { id: "a", name: "thedidivibe" }];
+    const { container, unmount } = render(React.createElement(MembersPanel, { workspace: WS, workspaces, isOwner: true, api }));
+    await findByText(container, "ece@ornek.com");
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Üye ekle")!);
+    const form = await findByTestId(container, "member-form");
+    // the same list as the organization view, in the given order, nothing preselected — not even this workspace
+    assert.deepEqual([...form.querySelectorAll("select")].map((s) => [s.id, (s as HTMLSelectElement).value]), [["mf-role-b", ""], ["mf-role-a", ""]]);
+    assert.deepEqual(await axeViolations(form), []);
+
+    fireEvent.change(form.querySelector("#mf-email")!, { target: { value: "ece@ornek.com" } });
+    fireEvent.change(form.querySelector("#mf-pass")!, { target: { value: "geciciSifre123" } });
+    fireEvent.change(form.querySelector("#mf-role-b")!, { target: { value: "manager" } });
+    const summary = () => form.querySelector("[data-testid='member-form-summary']")!.textContent;
+    for (const expected of [
+      "Üye eklenmedi: bu e-postayla bir hesap zaten var.",
+      "Üye eklenmedi: Şirket bulunamadı.",
+      "Üye eklenmedi: Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.",
+    ]) {
+      fireEvent.submit(form);
+      await tick();
+      assert.equal(summary(), expected);
+      assert.equal((form.querySelector("#mf-email") as HTMLInputElement).value, "ece@ornek.com");
+      assert.equal((form.querySelector("#mf-role-b") as HTMLSelectElement).value, "manager");
+    }
+    assert.deepEqual(sent[0], { email: "ece@ornek.com", temporaryPassword: "geciciSifre123", workspaces: [{ workspaceId: "b", role: "manager" }] });
     unmount();
   });
 });

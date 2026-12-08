@@ -533,7 +533,7 @@ CTA: ${generatedStory.callToAction}`;
           <section data-testid="settings-section" style={{ display: "grid", gap: 32, textAlign: "left" }}>
             {isOwner && <WorkspacesPanel onChanged={refreshMe} onDenied={refreshMe} />}
             {isOwner && <OrgMembersPanel key={`org-${orgVersion}`} workspaces={me.workspaces} onChanged={orgChanged} onDenied={refreshMe} />}
-            <MembersPanel key={`${workspace.id}-${orgVersion}`} workspace={workspace} isOwner={isOwner} onDenied={refreshMe} onOrgChanged={orgChanged} />
+            <MembersPanel key={`${workspace.id}-${orgVersion}`} workspace={workspace} workspaces={me.workspaces} isOwner={isOwner} onDenied={refreshMe} onOrgChanged={orgChanged} />
           </section>
         )}
 
