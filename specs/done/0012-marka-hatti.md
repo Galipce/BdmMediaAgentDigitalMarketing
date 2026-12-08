@@ -1,6 +1,6 @@
 # Spec 0012 — Marka hattı
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0012-plan.md`
 - Self-critique: done
@@ -130,62 +130,62 @@ tamamen kalkar.
   2026-12-08.
 
 ## Acceptance criteria
-- [ ] AC-1 — Creator türü şirkette "Markalar" sekmesi görünür; yerel işletme türü şirkette görünmez
+- [x] AC-1 — Creator türü şirkette "Markalar" sekmesi görünür; yerel işletme türü şirkette görünmez
   ve o şirket için her marka isteği var olmayan markayla aynı yanıtı alır; markası olan şirketin türü
   yerel işletmeye çevrilip geri creator yapılınca markalar ve geçmişleri aynen durur (G-5).
-- [ ] AC-2 — Editör ve Yönetici yalnızca adla da, bütün alanlarla da marka ekler; başlangıç aşaması
+- [x] AC-2 — Editör ve Yönetici yalnızca adla da, bütün alanlarla da marka ekler; başlangıç aşaması
   seçilmezse Aday olur; eklenen marka listede ve kendi sayfasında görünür ve geçmişin ilk satırı
   "Eklendi · <aşama>", ekleyen üye ve zamanla yazılır.
-- [ ] AC-3 — Alan sınırları: ad 1 ve 80 karakter kabul, boş ve 81 red; Instagram adı 30 kabul, 31,
+- [x] AC-3 — Alan sınırları: ad 1 ve 80 karakter kabul, boş ve 81 red; Instagram adı 30 kabul, 31,
   boşluklu ya da izin dışı karakterli ad red, `@lavanta` ile `lavanta` aynı kaydedilir; geçersiz
   e-posta, `http(s)://` ile başlamayan web adresi, 41 karakter kategori, 2001 karakter not ve `null`
   gönderilen her alan sabit bir sebep koduyla reddedilir.
-- [ ] AC-4 — Aynı şirkette aynı ad ya da aynı Instagram adı (büyük/küçük harf, Türkçe `İ/i`, boşluk
+- [x] AC-4 — Aynı şirkette aynı ad ya da aynı Instagram adı (büyük/küçük harf, Türkçe `İ/i`, boşluk
   ve `@` farkıyla) eklemede de düzenlemede de reddedilir ve ret var olan markayı gösterir; başka
   şirkette aynı marka eklenebilir; aynı anda gönderilen iki eş ekleme tek kayıt bırakır.
-- [ ] AC-5 — Editör ve Yönetici markanın bilgilerini düzenler; düzenleme aşamayı değiştirmez ve
+- [x] AC-5 — Editör ve Yönetici markanın bilgilerini düzenler; düzenleme aşamayı değiştirmez ve
   geçmişe satır eklemez.
-- [ ] AC-6 — Aşama her aşamadan her aşamaya (Olumsuz'dan geri dahil) değiştirilir; her değişiklik
+- [x] AC-6 — Aşama her aşamadan her aşamaya (Olumsuz'dan geri dahil) değiştirilir; her değişiklik
   geçmişe kim, ne zaman, eski → yeni olarak yazılır ve en yenisi üstte gösterilir; aynı aşama
   seçilirse hiçbir şey değişmez ve geçmişe satır eklenmez.
-- [ ] AC-7 — Üye sayfayı açtıktan sonra başka bir üye aşamayı değiştirdiyse aşama kaydı reddedilir,
+- [x] AC-7 — Üye sayfayı açtıktan sonra başka bir üye aşamayı değiştirdiyse aşama kaydı reddedilir,
   marka değişmez ve ekran güncel aşamayı gösterir; aynı anda gönderilen iki aşama değişikliğinden
   yalnızca biri uygulanır.
-- [ ] AC-8 — Yalnızca Yönetici (sahip dahil) onay sorusundan sonra markayı siler; silinen markanın
+- [x] AC-8 — Yalnızca Yönetici (sahip dahil) onay sorusundan sonra markayı siler; silinen markanın
   bilgileri, notu ve geçmişi kalıcı olarak gider (veritabanında satırı kalmaz); silinmiş markanın
   sayfası "Marka bulunamadı" gösterir ve o marka için açık kalmış bir düzenleme ya da aşama isteği
   aynı yanıtı alır (G-3). Editör ve İzleyici'nin silme isteği reddedilir.
-- [ ] AC-9 — İzleyici listeyi ve marka sayfasını görür; ekleme, düzenleme, aşama değiştirme ve silme
+- [x] AC-9 — İzleyici listeyi ve marka sayfasını görür; ekleme, düzenleme, aşama değiştirme ve silme
   istekleri reddedilir ve ekranda bu kontroller hiç yoktur. Rolü olmayan şirketin ya da başka
   şirketin markasına yapılan her istek (okuma dahil) var olmayan markayla aynı yanıtı alır; istekte
   gönderilen şirket, rol ya da sahiplik bilgisi yok sayılır.
-- [ ] AC-10 — Liste: aşama filtresi her aşamanın sayısını gösterir ve listeyi süzer; arama ad ve
+- [x] AC-10 — Liste: aşama filtresi her aşamanın sayısını gösterir ve listeyi süzer; arama ad ve
   Instagram adında büyük/küçük harf ve Türkçe karakterden bağımsız eşleşir; sıralama en son
   değişen üstte; 500 markalı şirkette liste 1 saniyeden kısa sürede açılır.
-- [ ] AC-11 — Kişisel veri: markanın e-postası ve notu hiçbir log satırına ve hata yanıtına
+- [x] AC-11 — Kişisel veri: markanın e-postası ve notu hiçbir log satırına ve hata yanıtına
   yazılmaz; ret mesajları bu alanların değerini içermez.
-- [ ] AC-12 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir
+- [x] AC-12 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir
   (telefon genişliği dahil); gönderilirken düğmeler ikinci gönderime izin vermez; akışlar yalnızca
   klavyeyle tamamlanır ve gerçek tarayıcıda otomatik erişilebilirlik denetimi (WCAG AA, kontrast
   dahil) + ekran görüntüleriyle kanıtlanır.
-- [ ] AC-13 — Brief özelliği kalkar: brief istekleri yoktur, brief verisi veritabanından silinir,
+- [x] AC-13 — Brief özelliği kalkar: brief istekleri yoktur, brief verisi veritabanından silinir,
   brief bayrağı açılsa bile hiçbir brief yolu çalışmaz; var olan hesaplar giriş yapar, oturum
   yanıtları değişmez ve 0008/0010/0011 testleri (plan listesindeki brief dönüşümleri dışında)
   değiştirilmeden geçer.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
-| Builder · Claude subagent tokens (review + verify) | |
+| Spec revisions | 1 (Revision 1, PLAN R-10: hesap rolünün kaldırılması kapsamdan çıktı) |
+| Fix rounds | 3 (review 1 → fix-1, review 2 → fix-2, verify 1 → fix-3; R-06 sınırında durdu) |
+| Review findings: real / noise / deferred | 18 / 11 / 4 (B-035, B-037 ×2, B-030 genişletildi); ek: B-036 açıldı, B-019 yeniden açıldı; B-016/B-018/B-020 kapandı |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
+| Builder · Claude subagent tokens (review + verify) | Claude Code (ADR 0003 kural 7 istisnası) · ~265k review (4 tur) + ~317k verify (2 tur) |
