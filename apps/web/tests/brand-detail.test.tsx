@@ -102,6 +102,8 @@ describe("Brand detail (spec 0012)", () => {
     await findAllByText(container, "Lavanta");
     fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
     const detail = await findByTestId(container, "brand-detail");
+    // CI flake (PR #9): let the detail's mount effects run before choosing, or they reset the choice
+    await tick();
     fireEvent.change(detail.querySelector("#bd-stage-select")!, { target: { value: "contacted" } });
     fireEvent.submit(detail.querySelector("form[aria-labelledby='bd-stage']")!);
     await findByText(container, "Olumsuz → İletişime geçildi");
@@ -127,6 +129,7 @@ describe("Brand detail (spec 0012)", () => {
     await findAllByText(container, "Lavanta");
     fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
     const detail = await findByTestId(container, "brand-detail");
+    await tick(); // as above: mount effects first (CI flake, PR #9)
     // meanwhile another member moved it on
     brands.set("b1", { ...brands.get("b1")!, stage: "negotiating" });
     fireEvent.change(detail.querySelector("#bd-stage-select")!, { target: { value: "agreed" } });
