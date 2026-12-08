@@ -7,9 +7,6 @@ os.environ.setdefault(
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+psycopg2://postgres:postgres@localhost:5432/bdm_test"
 )
-# spec 0010 parks the brief endpoints (plan R-3); the 0009 brief tests run them with the flag on
-os.environ.setdefault("BRIEFS_ENABLED", "1")
-
 from typing import Any
 
 import pytest
@@ -30,7 +27,7 @@ from app.sessions import create_session
 from app.tokens import create_access_token
 
 TABLES = (
-    "workspace_members, workspaces, org_members, organizations, brief_applications, briefs, "
+    "brand_stage_events, brands, workspace_members, workspaces, org_members, organizations, "
     "register_attempts, login_attempts, sessions, users"
 )
 
@@ -146,68 +143,6 @@ def make_owner(user_id: str, name: str = "BDM Media") -> None:
         db.commit()
 
 
-# --- Spec 0009: logged-in actors for brief tests --------------------------------
-
-
-class Actor:
-    """A logged-in user with its own cookie jar."""
-
-    def __init__(self, client: TestClient, user_id: str, email: str, role: str):
-        self.client = client
-        self.id = user_id
-        self.email = email
-        self.role = role
-
-    def relogin(self) -> None:
-        """Open a fresh session at the current (possibly shifted) server clock."""
-        self.client.cookies.clear()
-        resp = self.client.post(
-            "/api/auth/login", json={"email": self.email, "password": "validPass123"}
-        )
-        assert resp.status_code == 200, resp.text
-
-
-def make_actor(email: str, role: str) -> Actor:
-    # spec 0010 R-5a: the platform admin is gone; the 0009 brief tests' "admin" is the organization
-    # owner, who holds the old admin's reach over the parked briefs (plan 0010 R-3)
-    reg_role = "brand" if role == "admin" else role
-    c = TestClient(seed_app, base_url="https://testserver")
-    resp = c.post(
-        "/api/auth/register",
-        json={"email": email, "password": "validPass123", "role": reg_role},
-    )
-    assert resp.status_code == 201, resp.text
-    user_id = resp.json()["user"]["id"]
-    if role == "admin":
-        make_owner(user_id)
-    return Actor(c, user_id, email, role)
-
-
-@pytest.fixture
-def brand(fixed_now) -> Actor:
-    return make_actor("marka-a@ornek.com", "brand")
-
-
-@pytest.fixture
-def brand_b(fixed_now) -> Actor:
-    return make_actor("marka-b@ornek.com", "brand")
-
-
-@pytest.fixture
-def creator(fixed_now) -> Actor:
-    return make_actor("deniz.creator@ornek.com", "creator")
-
-
-@pytest.fixture
-def creator_b(fixed_now) -> Actor:
-    return make_actor("ayse.creator@ornek.com", "creator")
-
-
-@pytest.fixture
-def admin(fixed_now) -> Actor:
-    return make_actor("yonetici@ornek.com", "admin")
-
-
 @pytest.fixture
 def fixed_now():
     """Freeze the server clock (spec 0009: time-shifted rules).
@@ -228,17 +163,3 @@ def fixed_now():
 def iso(dt) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
-
-def valid_brief_body(now, **overrides):
-    from datetime import timedelta
-
-    body = {
-        "title": "Kış koleksiyonu için dikey tanıtım",
-        "description": "Yeni kış koleksiyonunu tanıtan doğal ışıkta dikey video.",
-        "category": "fashion",
-        "budgetCents": 1_800_000,
-        "deadline": iso(now + timedelta(days=14)),
-        "guidelines": ["İlk 3 saniyede ürünü gösterin"],
-    }
-    body.update(overrides)
-    return body

@@ -7,7 +7,8 @@ import { NoAccess, NotFound } from "../components/no-access";
 import { WorkspacesPanel } from "../components/settings/workspaces-panel";
 import { MembersPanel } from "../components/settings/members-panel";
 import { OrgMembersPanel } from "../components/settings/org-members-panel";
-import { Alert, BriefsStyles, secondaryButton } from "../components/briefs/status-badge";
+import { BrandsPanel } from "../components/brands/brands-panel";
+import { Alert, PanelStyles, secondaryButton } from "../components/ui";
 import { fetchWithSession } from "../lib/session-client";
 import {
   pickWorkspace,
@@ -33,7 +34,7 @@ import {
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
-type ActiveTab = "story-studio" | "video-editor" | "settings";
+type ActiveTab = "brands" | "story-studio" | "video-editor" | "settings";
 
 const INITIAL_TIMELINE: TimelineState = {
   trackId: "track-main-01",
@@ -378,8 +379,8 @@ CTA: ${generatedStory.callToAction}`;
 
   if (!me) {
     return meError ? (
-      <main className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6", padding: 32 }}>
-        <BriefsStyles />
+      <main className="bdm-panel" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6", padding: 32 }}>
+        <PanelStyles />
         <Alert tone="error" title="Sunucuya ulaşılamıyor" action={<button type="button" style={secondaryButton} onClick={() => void loadMe()}>Tekrar dene</button>}>
           {meError}
         </Alert>
@@ -395,15 +396,18 @@ CTA: ${generatedStory.callToAction}`;
   const isOwner = Boolean(me.user.isOwner);
   const workspace = me.workspaces.find((w) => w.id === workspaceId) ?? null;
   const canSettings = isOwner || workspace?.role === "manager";
+  // spec 0012 R-1: Markalar exists in a creator workspace only; another workspace falls back to Story
+  const showBrands = workspace?.kind === "creator";
   // spec 0010 UX: settings a role does not reach look exactly like "not found" (review M-6)
-  const tab: ActiveTab = activeTab;
-  const panelTab: PanelTab = tab === "story-studio" ? "story" : tab === "video-editor" ? "editor" : "ayarlar";
+  const tab: ActiveTab = activeTab === "brands" && !showBrands ? "story-studio" : activeTab;
+  const panelTab: PanelTab =
+    tab === "brands" ? "markalar" : tab === "story-studio" ? "story" : tab === "video-editor" ? "editor" : "ayarlar";
 
   // R-7 / G-7: no workspace → the owner creates the first one; a member sees only "no access"
   if (!workspace) {
     return (
-      <div className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
-        <BriefsStyles />
+      <div className="bdm-panel" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+        <PanelStyles />
         <PanelHeader user={currentUser} organization={me.organization?.name} showTabs={false} />
         <main style={{ maxWidth: "1200px", margin: "0 auto", padding: "3rem 1.5rem" }}>
           {isOwner ? (
@@ -426,17 +430,20 @@ CTA: ${generatedStory.callToAction}`;
   }
 
   return (
-    <div className="bdm-briefs" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
-      <BriefsStyles />
+    <div className="bdm-panel" style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6" }}>
+      <PanelStyles />
       <PanelHeader
         activeTab={panelTab}
-        onTabChange={(t) => setActiveTab(t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings")}
+        onTabChange={(t) =>
+          setActiveTab(t === "markalar" ? "brands" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings")
+        }
         user={currentUser}
         organization={me.organization?.name}
         workspaces={me.workspaces}
         currentWorkspaceId={workspace.id}
         onWorkspaceChange={chooseWorkspace}
         canSettings={canSettings}
+        showBrands={showBrands}
       />
       <main
       style={{
@@ -526,6 +533,11 @@ CTA: ${generatedStory.callToAction}`;
           </p>
 
         </header>
+
+        {/* MARKALAR (Spec 0012): the brand pipeline of a creator workspace */}
+        {tab === "brands" && (
+          <BrandsPanel key={workspace.id} workspace={workspace} onDenied={refreshMe} />
+        )}
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}
         {tab === "settings" && !canSettings && <NotFound />}
@@ -1191,7 +1203,8 @@ CTA: ${generatedStory.callToAction}`;
           paddingTop: "1.5rem",
           borderTop: "1px solid rgba(255, 255, 255, 0.08)",
           textAlign: "center",
-          color: "#6B7280",
+          // spec 0012 verify round 1 G-1 (B-020): #6B7280 was 3.96:1 on the panel background; AA needs 4.5:1
+          color: "#9CA3AF",
           fontSize: "0.875rem"
         }}
       >

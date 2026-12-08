@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { WORKSPACE_ROLE_LABELS, type MemberInput, type OrgMember } from "@bdm/shared";
 import { fieldErrors, isDenied, workspacesApi, type WorkspacesApi } from "../../lib/workspaces-client";
-import { Alert, busyButton, card, dangerButton, primaryButton, secondaryButton, ui } from "../briefs/status-badge";
+import { Alert, busyButton, card, dangerButton, primaryButton, secondaryButton, ui } from "../ui";
 import { NotFound } from "../no-access";
 import { MemberForm, type MemberFailure, type MemberFieldErrors } from "./member-form";
 

@@ -1,28 +1,10 @@
+/**
+ * Shared panel UI: tokens, buttons, card, inputs, alert, status pill and the focus/visually-hidden
+ * styles. Moved from the 0009 briefs folder when the briefs were removed (spec 0012, plan step 2).
+ */
 import React from "react";
-import type { ApplicationOutcome, BriefStatus } from "@bdm/shared";
 
-type Tone = { label: string; bg: string; fg: string; bd: string };
-
-export const STATUS_TONES: Record<BriefStatus, Tone> = {
-  draft: { label: "Taslak", bg: "#1F2937", fg: "#E5E7EB", bd: "#4B5563" },
-  published: { label: "Yayında", bg: "#1E1B4B", fg: "#C7D2FE", bd: "#4F46E5" },
-  assigned: { label: "Atandı", bg: "#0F1D3A", fg: "#BFDBFE", bd: "#1E40AF" },
-  submitted: { label: "Teslim edildi", bg: "#2A1F08", fg: "#FCD34D", bd: "#92400E" },
-  approved: { label: "Onaylandı", bg: "#062A1E", fg: "#6EE7B7", bd: "#047857" },
-  completed: { label: "Tamamlandı", bg: "#042F2E", fg: "#5EEAD4", bd: "#0F766E" },
-  cancelled: { label: "İptal edildi", bg: "#2A1215", fg: "#FCA5A5", bd: "#991B1B" },
-};
-
-export const OUTCOME_TONES: Record<ApplicationOutcome, Tone> = {
-  pending: { label: "Başvuru beklemede", bg: "#1E1B4B", fg: "#C7D2FE", bd: "#4F46E5" },
-  selected: { label: "Seçildiniz", bg: "#062A1E", fg: "#6EE7B7", bd: "#047857" },
-  not_selected: { label: "Seçilmedi", bg: "#1F2937", fg: "#D1D5DB", bd: "#4B5563" },
-  brief_cancelled: { label: "Brief iptal edildi", bg: "#2A1215", fg: "#FCA5A5", bd: "#991B1B" },
-  withdrawn: { label: "Geri çekildi", bg: "#1F2937", fg: "#D1D5DB", bd: "#4B5563" },
-};
-
-export const OPEN_TONE: Tone = { label: "Açık", bg: "#0F1D3A", fg: "#BFDBFE", bd: "#1E40AF" };
-export const APPLIED_TONE: Tone = { label: "Başvurdunuz", bg: "#1E1B4B", fg: "#C7D2FE", bd: "#4F46E5" };
+export type Tone = { label: string; bg: string; fg: string; bd: string };
 
 /** Status pill: carries its text, never colour alone (spec 0009 accessibility). */
 export function Pill({ tone, srPrefix }: { tone: Tone; srPrefix?: string }) {
@@ -49,15 +31,7 @@ export function Pill({ tone, srPrefix }: { tone: Tone; srPrefix?: string }) {
   );
 }
 
-export function StatusBadge({ status }: { status: BriefStatus }) {
-  return <Pill tone={STATUS_TONES[status]} srPrefix="Durum: " />;
-}
-
-export function OutcomeBadge({ outcome }: { outcome: ApplicationOutcome }) {
-  return <Pill tone={OUTCOME_TONES[outcome]} srPrefix="Başvuru: " />;
-}
-
-/** Shared tokens for the briefs screens (design: spec 0009, version 5). */
+/** Shared tokens for the panel screens (design: spec 0009 version 5; moved here by spec 0012). */
 export const ui = {
   bg: "#0B0F19",
   surface: "#111827",
@@ -134,12 +108,15 @@ export const inputStyle = (invalid: boolean): React.CSSProperties => ({
   fontSize: 16,
 });
 
-/** Visually-hidden text and the focus ring (inline styles cannot express them). */
-export function BriefsStyles() {
+/** Visually-hidden text, the focus ring and the brand list's phone layout (spec 0012: the table becomes
+ * cards under 640 px); inline styles cannot express them. */
+export function PanelStyles() {
   return (
     <style>{`.bdm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.bdm-briefs a:focus-visible,.bdm-briefs button:focus-visible,.bdm-briefs input:focus-visible,.bdm-briefs select:focus-visible,.bdm-briefs textarea:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
-@media (prefers-reduced-motion: reduce){.bdm-briefs *{transition:none!important;animation:none!important}}`}</style>
+.bdm-panel a:focus-visible,.bdm-panel button:focus-visible,.bdm-panel input:focus-visible,.bdm-panel select:focus-visible,.bdm-panel textarea:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.bdm-panel *{transition:none!important;animation:none!important}}
+.bdm-brand-cards{display:none}
+@media (max-width: 640px){.bdm-brand-table{display:none}.bdm-brand-cards{display:flex}}`}</style>
   );
 }
 

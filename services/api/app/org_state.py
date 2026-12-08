@@ -29,8 +29,9 @@ def is_removed_member(db: Session, user_id: str) -> bool:
 
 
 def user_payload(db: Session, user: User) -> dict[str, object]:
-    """The user as login, refresh and /api/auth/me return it. `role` stays for the parked brief code
-    (plan 0010 R-3, A-1); permissions come from isOwner and the workspace roles."""
+    """The user as login, refresh and /api/auth/me return it. `role` is the old 0008 account role with no
+    permission meaning (its removal is B-022, spec 0012 Revision 1); permissions come from isOwner and
+    the workspace roles."""
     return {
         "id": str(user.id),
         "email": str(user.email),
