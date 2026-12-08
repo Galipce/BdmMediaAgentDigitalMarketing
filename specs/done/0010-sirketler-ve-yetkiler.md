@@ -1,6 +1,6 @@
 # Spec 0010 — Şirketler ve yetkiler
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0010-plan.md`
 - Self-critique: done
@@ -119,53 +119,53 @@ faturalama, şirket içi içerik modülleri (0011+), şablon paylaşımı (0017)
 - Alan sınırları (G-5): şirket adı 1–80, açıklama 0–500 karakter (baştaki/sondaki boşluk sayılmaz).
 
 ## Acceptance criteria
-- [ ] AC-1 — Kayıt kapalı: kayıt ekranı ve kayıt isteği hiçbir yoldan hesap oluşturmaz; giriş,
+- [x] AC-1 — Kayıt kapalı: kayıt ekranı ve kayıt isteği hiçbir yoldan hesap oluşturmaz; giriş,
   yenileme, çıkış, kilit ve hız sınırı 0008'deki gibi çalışır.
-- [ ] AC-2 — Kurulum komutu boş sistemde organizasyonu (ad) ve tek sahibi oluşturur; şifre çıktıda
+- [x] AC-2 — Kurulum komutu boş sistemde organizasyonu (ad) ve tek sahibi oluşturur; şifre çıktıda
   ve loglarda görünmez; ikinci çalıştırma sabit bir sebep koduyla reddedilir ve hiçbir kayıt
   değişmez. Organizasyon adı panel başlığında görünür.
-- [ ] AC-3 — Sahip şirket oluşturur ve düzenler; ad 1 ve 80 karakter kabul, boş ve 81 karakter red;
+- [x] AC-3 — Sahip şirket oluşturur ve düzenler; ad 1 ve 80 karakter kabul, boş ve 81 karakter red;
   açıklama 0–500 karakter, 501 red; aynı ad (büyük/küçük harf ve boşluk farkıyla) red. Sahip
   olmayan herkesin şirket oluşturma/düzenleme isteği reddedilir.
-- [ ] AC-4 — Sahip üye ekler; aynı e-posta ikinci kez eklenemez; şifre kuralına uymayan geçici şifre
+- [x] AC-4 — Sahip üye ekler; aynı e-posta ikinci kez eklenemez; şifre kuralına uymayan geçici şifre
   reddedilir. Yeni üye geçici şifreyle girer ve şifresini belirlemeden hiçbir şirket verisine ya da
   ayara erişemez; yeni şifreyle sonraki girişler doğrudan panele açılır. Geçici şifre hiçbir yanıtta
   görünmez.
-- [ ] AC-5 — Roller: Yönetici şirkete organizasyon üyesi ekler, rol değiştirir, şirketten çıkarır;
+- [x] AC-5 — Roller: Yönetici şirkete organizasyon üyesi ekler, rol değiştirir, şirketten çıkarır;
   Editör ve İzleyici bunları yapamaz; İzleyici hiçbir değiştirme isteği yapamaz; kimse sahibin
   rolünü değiştiremez ya da onu çıkaramaz; Yönetici yeni hesap açamaz, şirket oluşturamaz. Her ret
   sabit bir sebep koduyla döner.
-- [ ] AC-6 — İzolasyon: A şirketinde rolü olup B'de olmayan üye, B'yi ve verisini hiçbir istekle
+- [x] AC-6 — İzolasyon: A şirketinde rolü olup B'de olmayan üye, B'yi ve verisini hiçbir istekle
   göremez ve değiştiremez; yanıt var olmayan bir şirketle aynıdır (durum kodu, sebep kodu, mesaj).
   İstekte gönderilen rol, şirket ya da sahiplik bilgisi yok sayılır.
-- [ ] AC-7 — Rol değişikliği ve şirketten çıkarma, üyenin bir sonraki isteğinde geçerlidir;
+- [x] AC-7 — Rol değişikliği ve şirketten çıkarma, üyenin bir sonraki isteğinde geçerlidir;
   organizasyondan kaldırılan üyenin açık oturumları sona erer ve giriş yapamaz.
-- [ ] AC-8 — Şirket seçici yalnızca erişilebilir şirketleri listeler; geçiş paneli seçili şirkete
+- [x] AC-8 — Şirket seçici yalnızca erişilebilir şirketleri listeler; geçiş paneli seçili şirkete
   taşır; son seçim aynı tarayıcıda hatırlanır; erişimi kalkan şirket hatırlanmışsa erişilebilen ilk
   şirket açılır; hiçbir şirkette rolü olmayan üye "erişim yok" durumunu görür.
-- [ ] AC-9 — Briefler sekmesi panelde görünmez ve brief istekleri dışarıdan yanıt vermez; brief
+- [x] AC-9 — Briefler sekmesi panelde görünmez ve brief istekleri dışarıdan yanıt vermez; brief
   kayıtları veritabanında korunur. Story ve Editör sekmeleri önceki gibi çalışır.
-- [ ] AC-10 — Geçiş: var olan hesaplar giriş yapabilir, organizasyon üyesidir ve hiçbir şirkette rolü
+- [x] AC-10 — Geçiş: var olan hesaplar giriş yapabilir, organizasyon üyesidir ve hiçbir şirkette rolü
   yoktur; yalnızca "erişim yok" durumunu görür, Story ve Editör dahil hiçbir sekmeye erişemez.
   Platform `admin` rolü ve admin atama komutu yoktur; sahip her şirketin tüm verisini okur.
-- [ ] AC-11 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; işlem
+- [x] AC-11 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; işlem
   gönderiliyorken düğme ikinci gönderime izin vermez; akışlar yalnızca klavyeyle tamamlanır ve
   otomatik erişilebilirlik denetimi (WCAG AA) + ekran görüntüleriyle kanıtlanır.
-- [ ] AC-12 — `null` gönderilen her alan sabit bir sebep koduyla reddedilir; değişmesi planda
+- [x] AC-12 — `null` gönderilen her alan sabit bir sebep koduyla reddedilir; değişmesi planda
   listelenen 0008/0009 testleri dışındaki tüm mevcut testler değiştirilmeden geçer.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (BUILD başında test kurulumu notu, plan R-2; Galip Badem, 2026-12-01) |
+| Fix rounds | 3 (fix-1…fix-3; review round 1–4, verify round 1; R-06 tetiklenmedi) |
+| Review findings: real / noise / deferred | 23 / 7 / 8 (B-024…B-031) |
+| Regressions introduced | 0 (round 2 L-E ve round 3 L-2: fix-1 ile eklenen organizasyon görünümünde eksik tazeleme; önceden çalışan davranış bozulmadı) |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
