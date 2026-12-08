@@ -31,7 +31,8 @@ export const BRAND_STAGE_LABELS: Record<BrandStage, string> = {
 };
 
 export const INSTAGRAM_PATTERN = /^@?[A-Za-z0-9._]{1,30}$/;
-export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** Review round 1 L-1: no character that would add mailto: parameters or recipients (? & # % / , ;). */
+export const EMAIL_PATTERN = /^[^@\s?&#%/,;]+@[^@\s?&#%/,;]+\.[^@\s?&#%/,;]+$/;
 export const WEBSITE_PATTERN = /^https?:\/\/\S+$/i;
 
 const optionalText = (max: number) => z.string().trim().max(max);

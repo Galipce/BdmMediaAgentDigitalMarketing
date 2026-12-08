@@ -224,6 +224,7 @@ def edit_brand(
     clash = find_clash(db, ws, key, ig_key, brand.id)
     if clash is not None:
         raise clash
+    before = {f: getattr(brand, f) for f in ("name", "instagram", "email", "website", "category", "note")}
     if "name" in data and key is not None:
         brand.name, brand.name_key = data["name"], key
     if "instagram" in data:
@@ -231,7 +232,10 @@ def edit_brand(
     for field in ("email", "website", "category", "note"):
         if field in data:
             setattr(brand, field, data[field])
-    brand.updated_at = now_utc()  # G-4: the last save wins; the stage is untouched (AC-5)
+    # G-4: the last save wins; the stage is untouched (AC-5). Review round 1 L-3: a save that changes
+    # nothing does not move the brand up the "last changed" list (R-8).
+    if any(getattr(brand, f) != v for f, v in before.items()):
+        brand.updated_at = now_utc()
     commit_or_taken(db, ws, key, ig_key, brand.id)
     db.refresh(brand)
     return detail_payload(db, brand)

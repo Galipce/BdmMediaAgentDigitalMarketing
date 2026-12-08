@@ -29,6 +29,13 @@ describe("Spec 0012 brand schemas (AC-3)", () => {
     assert.equal(ok({ name: "a", instagram: "" }), true);
   });
 
+  test("e-mail never carries mailto: parameters or extra recipients (review round 1 L-1)", () => {
+    for (const bad of ["a@b.co?bcc=x@y.co", "a@b.co&body=x", "a#x@b.co", "a%40@b.co", "a/b@c.co", "a@b.co,c@d.co", "a@b.co;c@d.co"]) {
+      assert.equal(ok({ name: "a", email: bad }), false, bad);
+    }
+    assert.equal(ok({ name: "a", email: "pr.ekip+marka@lavanta-ornek.com.tr" }), true);
+  });
+
   test("email, website, category 40/41, note 2000/2001", () => {
     assert.equal(ok({ name: "a", email: "pr@lavanta-ornek.com" }), true);
     assert.equal(ok({ name: "a", email: "pr@lavanta" }), false);

@@ -137,7 +137,8 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
   if (failure?.taken) {
     serverFields[failure.taken.field] =
       failure.taken.field === "instagram"
-        ? `@${values.instagram.trim().replace(/^@/, "").toLocaleLowerCase("tr")} bu şirkette zaten kayıtlı (büyük/küçük harf farkı yok sayılır).`
+        ? // handles are ASCII and stored with Python's lower(): "I" → "i", never the Turkish "ı" (M-1)
+          `@${values.instagram.trim().replace(/^@/, "").toLowerCase()} bu şirkette zaten kayıtlı (büyük/küçük harf farkı yok sayılır).`
         : "Bu adla bir marka bu şirkette zaten kayıtlı (büyük/küçük harf farkı yok sayılır).";
   }
   const shown: BrandFieldErrors = { ...local, ...serverFields };

@@ -118,6 +118,22 @@ describe("Brands panel (spec 0012)", () => {
     unmount();
   });
 
+  it("search folds every form of i: ikea finds IKEA, ISIK finds the isik handle (review round 1 M-1)", async () => {
+    const { api } = fakeApi([
+      brand("b1", "IKEA", "candidate"),
+      brand("b2", "Kahve Evi", "candidate", { instagram: "isikkahve" }),
+      brand("b3", "Lavanta", "candidate"),
+    ]);
+    const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("viewer"), api }));
+    await findAllByText(container, "Lavanta");
+    const search = container.querySelector("#br-search")!;
+    fireEvent.change(search, { target: { value: "ikea" } });
+    assert.deepEqual(rowNames(container), ["IKEA"]);
+    fireEvent.change(search, { target: { value: "ISIK" } });
+    assert.deepEqual(rowNames(container), ["Kahve Evi"]);
+    unmount();
+  });
+
   it("the list keeps the server's order, newest change first (R-8)", async () => {
     const { api } = fakeApi([
       brand("b2", "Yeni", "candidate", { updatedAt: "2026-12-08T12:00:00Z" }),

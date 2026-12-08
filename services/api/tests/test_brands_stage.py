@@ -123,3 +123,18 @@ def test_concurrent_stage_changes_one_applies(api_client: TestClient, db_session
     db_session.expire_all()
     assert db_session.query(Brand).one().stage == winner
     assert db_session.query(BrandStageEvent).count() == 2
+
+
+def test_history_keeps_email_of_removed_member(api_client: TestClient, db_session: Session, fixed_now):
+    """Spec 0012 R-4 / G-2 (review round 1 I-8): a member removed from the organization stays in the
+    brand's history under their e-mail."""
+    owner = owner_client()
+    ws = create_workspace(owner, "thedidivibe")
+    mert, mert_id = active_member(owner, "mert@ornek.com", [(ws["id"], "editor")])
+    base = f"/api/workspaces/{ws['id']}/brands"
+    brand = mert.post(base, json={"name": "Lavanta Kozmetik"}).json()["brand"]
+    path = f"{base}/{brand['id']}"
+    assert mert.post(f"{path}/stage", json={"to": "contacted", "expectedStage": "candidate"}).status_code == 200
+    assert owner.delete(f"/api/org/members/{mert_id}").status_code == 204
+    history = owner.get(path).json()["history"]
+    assert [h["by"] for h in history] == ["mert@ornek.com", "mert@ornek.com"]

@@ -39,3 +39,15 @@ def test_contact_values_never_logged_or_echoed(
     assert EMAIL not in listed and "GIZLI-NOT" not in listed
     for secret in (EMAIL, "gizli.kisi", "GIZLI-NOT"):
         assert secret not in caplog.text, secret
+
+
+def test_nul_rejection_logs_and_echoes_nothing(api_client: TestClient, fixed_now, caplog: pytest.LogCaptureFixture):
+    """Review round 1 M-2: a NUL in a contact field is a fixed 422, no traceback, no value anywhere."""
+    caplog.set_level(logging.DEBUG)
+    owner = owner_client()
+    ws = create_workspace(owner, "thedidivibe")
+    resp = owner.post(f"/api/workspaces/{ws['id']}/brands", json={"name": "Lavanta", "email": EMAIL, "note": NOTE + "\x00"})
+    assert resp.status_code == 422, resp.text
+    assert "Traceback" not in caplog.text and "INTERNAL_ERROR" not in resp.text
+    for secret in (EMAIL, "gizli.kisi", "GIZLI-NOT"):
+        assert secret not in resp.text and secret not in caplog.text, secret

@@ -87,6 +87,18 @@ def test_old_admin_value_reaches_nothing(db_session: Session, fixed_now):
         assert resp.status_code == 404 and resp.json()["error"]["code"] == "WORKSPACE_NOT_FOUND"
     assert old_admin.get("/api/org/members").json()["error"]["code"] == "OWNER_ONLY"
 
+    # review round 1 I-3: nor any brand inside it, read or write
+    brand = owner.post(f"/api/workspaces/{ws['id']}/brands", json={"name": "Lavanta"}).json()["brand"]
+    for method, path, body in (
+        ("get", f"/api/workspaces/{ws['id']}/brands", None),
+        ("get", f"/api/workspaces/{ws['id']}/brands/{brand['id']}", None),
+        ("post", f"/api/workspaces/{ws['id']}/brands", {"name": "Kuzey"}),
+        ("patch", f"/api/workspaces/{ws['id']}/brands/{brand['id']}", {"note": "x"}),
+        ("delete", f"/api/workspaces/{ws['id']}/brands/{brand['id']}", None),
+    ):
+        resp = getattr(old_admin, method)(path, **({"json": body} if body is not None else {}))
+        assert resp.status_code == 404 and resp.json()["error"]["code"] == "WORKSPACE_NOT_FOUND", (method, path)
+
     # the owner still reads every workspace (R-5a)
     assert [w["id"] for w in owner.get("/api/workspaces").json()["workspaces"]] == [ws["id"]]
 

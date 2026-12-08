@@ -95,5 +95,8 @@ const DATE_TIME = new Intl.DateTimeFormat("tr-TR", {
 export const formatDate = (iso: string) => DATE.format(new Date(iso));
 export const formatDateTime = (iso: string) => DATE_TIME.format(new Date(iso));
 
-/** Case- and Turkish-letter-insensitive search key (AC-10). */
-export const searchKey = (s: string) => s.trim().replace(/^@/, "").toLocaleLowerCase("tr");
+/** Case- and Turkish-letter-insensitive search key (AC-10), the server's `name_key` rule: every form of
+ * i (İ I ı i) is folded to one letter first — `toLocaleLowerCase("tr")` alone turns "I" into "ı", so
+ * "ikea" would miss "IKEA" (review round 1 M-1). */
+export const searchKey = (s: string) =>
+  s.trim().replace(/^@/, "").replace(/[İIı]/g, "i").toLocaleLowerCase("tr");

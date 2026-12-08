@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.clock import advance_clock
 from app.models import Brand, BrandStageEvent
 from tests.org_flow import OWNER_EMAIL, active_member, code, create_workspace, owner_client
 
@@ -80,6 +81,15 @@ def test_add_all_fields_first_event(api_client: TestClient, db_session: Session,
         ({"name": "x", "note": "n" * 2001}, "note", False),
         ({"name": "x", "stage": "won"}, "stage", False),
         ({"name": 5}, "name", False),
+        # review round 1 M-2: NUL is a fixed rejection, never a 500
+        ({"name": "Lav\x00anta"}, "name", False),
+        ({"name": "x", "note": "not\x00"}, "note", False),
+        ({"name": "x", "category": "\x00"}, "category", False),
+        # review round 1 L-1: no mailto: parameters or extra recipients
+        ({"name": "x", "email": "pr@lavanta.com?bcc=a@b.co"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com&body=x"}, "email", False),
+        ({"name": "x", "email": "pr@lavanta.com,b@c.co"}, "email", False),
+        ({"name": "x", "email": "pr.ekip+marka@lavanta.com.tr"}, "email", True),
     ],
 )
 def test_field_limits(api_client: TestClient, db_session: Session, fixed_now, body, field, ok):
@@ -126,3 +136,34 @@ def test_edit_keeps_stage_no_event(api_client: TestClient, db_session: Session, 
     cleared = editor.patch(f"{base}/{created['id']}", json={"instagram": ""}).json()["brand"]
     assert cleared["instagram"] == "" and cleared["stage"] == "contacted"
     assert db_session.query(BrandStageEvent).count() == 1
+
+
+def test_unchanged_edit_keeps_updated_at(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 L-3: a save that changes nothing does not move the brand up the list (R-8)."""
+    owner, editor, base = setup_editor()
+    created = owner.post(base, json={"name": "Kuzey Kahve", "category": "Kahve"}).json()["brand"]
+    path = f"{base}/{created['id']}"
+    advance_clock(60)
+    same = editor.patch(
+        path,
+        json={"name": "Kuzey Kahve", "instagram": "", "email": "", "website": "", "category": "Kahve", "note": ""},
+    )
+    assert same.status_code == 200, same.text
+    assert same.json()["brand"]["updatedAt"] == created["updatedAt"]
+    advance_clock(60)
+    changed = editor.patch(path, json={"category": "Kavurma"}).json()["brand"]
+    assert changed["updatedAt"] > created["updatedAt"]
+
+
+def test_nul_rejected_with_fixed_code(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 M-2: PostgreSQL text holds no NUL; add and edit both answer 422 FIELD_CHARS."""
+    owner, _, base = setup_editor()
+    resp = owner.post(base, json={"name": "Lavanta", "note": "a\x00b"})
+    assert resp.status_code == 422 and code(resp) == "VALIDATION_FAILED"
+    assert resp.json()["error"]["details"] == [
+        {"field": "note", "code": "FIELD_CHARS", "message": "Not geçersiz bir karakter içeriyor."}
+    ]
+    created = owner.post(base, json={"name": "Lavanta"}).json()["brand"]
+    edit = owner.patch(f"{base}/{created['id']}", json={"email": "a\x00@b.co"})
+    assert edit.status_code == 422 and edit.json()["error"]["details"][0]["code"] == "FIELD_CHARS"
+    assert db_session.query(Brand).count() == 1

@@ -1,8 +1,8 @@
 """Spec 0012 field rules for brands. Pure functions: no database, no HTTP.
 
 Every rejection is a fixed reason code with a Turkish message (R-11); a field sent as null is invalid
-(FIELD_NULL), an unknown field is rejected (FIELD_UNKNOWN), a value of the wrong type is FIELD_TYPE.
-Workspace, role and ownership fields a client sends are ignored (AC-9). No message ever carries the
+(FIELD_NULL), an unknown field is rejected (FIELD_UNKNOWN), a value of the wrong type is FIELD_TYPE, text
+holding a NUL character is FIELD_CHARS. Workspace, role and ownership fields a client sends are ignored (AC-9). No message ever carries the
 value that was sent: e-mail and note are contact data (R-10, AC-11).
 """
 
@@ -23,7 +23,8 @@ CATEGORY_MAX = 40
 NOTE_MAX = 2000
 
 INSTAGRAM_REGEX = re.compile(r"^[A-Za-z0-9._]{1,30}$")
-EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Review round 1 L-1: no character that would add mailto: parameters or recipients (? & # % / , ;)
+EMAIL_REGEX = re.compile(r"^[^@\s?&#%/,;]+@[^@\s?&#%/,;]+\.[^@\s?&#%/,;]+$")
 WEBSITE_REGEX = re.compile(r"^https?://\S+$", re.IGNORECASE)
 
 INFO_FIELDS = ("name", "instagram", "email", "website", "category", "note")
@@ -41,6 +42,10 @@ def _text(body: dict[str, Any], field: str, label: str, errors: list[dict[str, s
     raw = body[field]
     if not isinstance(raw, str):
         errors.append(detail(field, "FIELD_TYPE", f"{label} metin olmalıdır."))
+        return None
+    if "\x00" in raw:
+        # review round 1 M-2: PostgreSQL text never holds NUL; a fixed code, never a 500
+        errors.append(detail(field, "FIELD_CHARS", f"{label} geçersiz bir karakter içeriyor."))
         return None
     return raw.strip()
 

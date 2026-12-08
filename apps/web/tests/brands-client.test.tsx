@@ -63,8 +63,12 @@ describe("Brands client (spec 0012)", () => {
 
   it("search key ignores case with Turkish rules, spaces and a leading @; times are Turkey time", () => {
     assert.equal(searchKey("  İPEK "), "ipek");
-    assert.equal(searchKey("IŞIK"), "ışık");
     assert.equal(searchKey("@Lavanta.Co"), "lavanta.co");
+    // review round 1 M-1: every form of i is one letter, as the server's name_key
+    for (const [a, b] of [["IKEA", "ikea"], ["IŞIK", "ışık"], ["ISIK", "isik"], ["İPEK", "ıpek"]]) {
+      assert.equal(searchKey(a), searchKey(b), `${a} = ${b}`);
+    }
+    assert.ok(searchKey("Instagram Shop").includes(searchKey("INSTAGRAM")));
     // 21:30 UTC is 00:30 the next day in Istanbul (UTC+3)
     assert.ok(formatDateTime("2026-12-07T21:30:00Z").includes("8 Ara"));
     assert.ok(formatDateTime("2026-12-07T21:30:00Z").includes("00:30"));
