@@ -1,0 +1,63 @@
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import {
+  BRAND_STAGES,
+  BRAND_STAGE_LABELS,
+  BrandEditSchema,
+  BrandInputSchema,
+  BrandStageInputSchema,
+} from "../src/schemas/brands.ts";
+
+const ok = (b: unknown) => BrandInputSchema.safeParse(b).success;
+
+describe("Spec 0012 brand schemas (AC-3)", () => {
+  test("name 1 and 80 accepted; empty, blank and 81 rejected", () => {
+    assert.equal(ok({ name: "a" }), true);
+    assert.equal(ok({ name: "a".repeat(80) }), true);
+    assert.equal(ok({ name: "" }), false);
+    assert.equal(ok({ name: "   " }), false);
+    assert.equal(ok({ name: "a".repeat(81) }), false);
+  });
+
+  test("instagram: 30 accepted, 31, spaces and other characters rejected, a leading @ allowed", () => {
+    assert.equal(ok({ name: "a", instagram: "a".repeat(30) }), true);
+    assert.equal(ok({ name: "a", instagram: "@" + "a".repeat(30) }), true);
+    assert.equal(ok({ name: "a", instagram: "a".repeat(31) }), false);
+    assert.equal(ok({ name: "a", instagram: "lavanta kozmetik" }), false);
+    assert.equal(ok({ name: "a", instagram: "lavanta-kozmetik" }), false);
+    assert.equal(ok({ name: "a", instagram: "lavanta.kozmetik_1" }), true);
+    assert.equal(ok({ name: "a", instagram: "" }), true);
+  });
+
+  test("email, website, category 40/41, note 2000/2001", () => {
+    assert.equal(ok({ name: "a", email: "pr@lavanta-ornek.com" }), true);
+    assert.equal(ok({ name: "a", email: "pr@lavanta" }), false);
+    assert.equal(ok({ name: "a", website: "https://lavanta-ornek.com" }), true);
+    assert.equal(ok({ name: "a", website: "http://lavanta-ornek.com/yaz" }), true);
+    assert.equal(ok({ name: "a", website: "lavanta-ornek.com" }), false);
+    assert.equal(ok({ name: "a", website: "javascript:alert(1)" }), false);
+    assert.equal(ok({ name: "a", category: "k".repeat(40) }), true);
+    assert.equal(ok({ name: "a", category: "k".repeat(41) }), false);
+    assert.equal(ok({ name: "a", note: "n".repeat(2000) }), true);
+    assert.equal(ok({ name: "a", note: "n".repeat(2001) }), false);
+  });
+
+  test("null is never a value; unknown fields are rejected; edit has no stage", () => {
+    for (const field of ["name", "instagram", "email", "website", "category", "note", "stage"]) {
+      assert.equal(ok({ name: "a", [field]: null }), false, field);
+    }
+    assert.equal(ok({ name: "a", workspaceId: "x" }), false);
+    assert.equal(BrandEditSchema.safeParse({ stage: "agreed" }).success, false);
+    assert.equal(BrandEditSchema.safeParse({ note: "yeni not" }).success, true);
+  });
+
+  test("six fixed stages in order with Turkish labels; a stage change names the expected stage", () => {
+    assert.deepEqual(
+      BRAND_STAGES.map((s) => BRAND_STAGE_LABELS[s]),
+      ["Aday", "İletişime geçildi", "Görüşülüyor", "Anlaşıldı", "Tamamlandı", "Olumsuz"],
+    );
+    assert.equal(BrandStageInputSchema.safeParse({ to: "agreed", expectedStage: "negotiating" }).success, true);
+    assert.equal(BrandStageInputSchema.safeParse({ to: "agreed" }).success, false);
+    assert.equal(BrandStageInputSchema.safeParse({ to: "won", expectedStage: "candidate" }).success, false);
+  });
+});
