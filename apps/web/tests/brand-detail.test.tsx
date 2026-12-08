@@ -1,0 +1,191 @@
+import { axeViolations } from "./dom-setup.ts";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { BrandEvent } from "@bdm/shared";
+import { brand, failure, fakeApi, wsOf } from "./brands-fixtures.ts";
+
+const React = await import("react");
+const { render, fireEvent, act, findByTestId, findByText, findAllByText, configure } = await import("@testing-library/react");
+configure({ asyncUtilTimeout: 5000 });
+const { BrandDetail, historyLine } = await import("../src/components/brands/brand-detail.tsx");
+const { BrandsPanel } = await import("../src/components/brands/brands-panel.tsx");
+
+const noop = () => {};
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const byText = (root: Element, text: string) => [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+const LAVANTA = brand("b1", "Lavanta", "agreed", {
+  instagram: "lavanta.co",
+  email: "isbirligi@lavanta.com",
+  website: "https://lavanta.com",
+  category: "Kozmetik",
+  note: "Kış kampanyası",
+});
+const HISTORY: BrandEvent[] = [
+  { id: "e2", from: "negotiating", to: "agreed", by: "sahip@ornek.com", at: "2026-12-08T10:00:00Z" },
+  { id: "e1", from: "declined", to: "negotiating", by: "ece@ornek.com", at: "2026-12-07T10:00:00Z" },
+  { id: "e0", from: null, to: "declined", by: "ece@ornek.com", at: "2026-12-06T10:00:00Z" },
+];
+
+function renderDetail(props: Record<string, unknown> = {}) {
+  return render(
+    React.createElement(BrandDetail, {
+      brand: LAVANTA,
+      history: HISTORY,
+      canWrite: true,
+      canDelete: true,
+      savingStage: false,
+      stageConflict: null,
+      deleting: false,
+      error: null,
+      onBack: noop,
+      onEdit: noop,
+      onStage: noop,
+      onDelete: noop,
+      ...props,
+    }),
+  );
+}
+
+describe("Brand detail (spec 0012)", () => {
+  it("history newest first (AC-6): who, when, from → to; the add is the last line", async () => {
+    const { container, unmount } = renderDetail();
+    const lines = [...container.querySelectorAll("[data-testid='brand-history'] li")].map((li) => li.textContent ?? "");
+    assert.equal(lines.length, 3);
+    assert.ok(lines[0].startsWith("Görüşülüyor → Anlaşıldı"));
+    assert.ok(lines[0].includes("sahip@ornek.com"));
+    assert.ok(lines[1].startsWith("Olumsuz → Görüşülüyor"), "back from Olumsuz");
+    assert.ok(lines[2].startsWith("Eklendi · Olumsuz"));
+    assert.equal(historyLine(HISTORY[2]), "Eklendi · Olumsuz");
+    // Turkey time: 10:00 UTC is 13:00 in Istanbul
+    assert.ok(lines[0].includes("13:00"));
+    // the stage badge carries text, not colour alone
+    assert.ok(container.querySelector("[data-testid='status-pill']")?.textContent?.includes("Anlaşıldı"));
+    assert.deepEqual(await axeViolations(container), []);
+    unmount();
+  });
+
+  it("links open in a new tab without access to the opener (R-2)", () => {
+    const { container, unmount } = renderDetail();
+    const ig = container.querySelector("a[href^='https://www.instagram.com/']")!;
+    assert.equal(ig.getAttribute("href"), "https://www.instagram.com/lavanta.co");
+    assert.equal(ig.textContent, "@lavanta.co");
+    const web = container.querySelector("a[href='https://lavanta.com']")!;
+    for (const a of [ig, web]) {
+      assert.equal(a.getAttribute("target"), "_blank");
+      assert.equal(a.getAttribute("rel"), "noopener noreferrer");
+    }
+    assert.ok(container.querySelector("a[href='mailto:isbirligi@lavanta.com']"));
+    unmount();
+  });
+
+  it("stage change sends the chosen stage; saving refuses a second send", () => {
+    const sent: string[] = [];
+    const { container, rerender, unmount } = renderDetail({ onStage: (s: string) => sent.push(s) });
+    const select = container.querySelector("#bd-stage-select") as HTMLSelectElement;
+    assert.equal(select.value, "agreed");
+    assert.ok(container.querySelector("label[for='bd-stage-select']"));
+    fireEvent.change(select, { target: { value: "declined" } });
+    fireEvent.submit(container.querySelector("form[aria-labelledby='bd-stage']")!);
+    assert.deepEqual(sent, ["declined"]);
+    rerender(React.createElement(BrandDetail, { brand: LAVANTA, history: HISTORY, canWrite: true, canDelete: true, savingStage: true, stageConflict: null, deleting: false, error: null, onBack: noop, onEdit: noop, onStage: (s: string) => sent.push(s), onDelete: noop }));
+    const button = container.querySelector("form[aria-labelledby='bd-stage'] button[type='submit']")!;
+    assert.equal(button.getAttribute("aria-disabled"), "true");
+    assert.equal(button.textContent, "Kaydediliyor…");
+    fireEvent.submit(container.querySelector("form[aria-labelledby='bd-stage']")!);
+    assert.deepEqual(sent, ["declined"]);
+    unmount();
+  });
+
+  it("stage change through the panel writes history; the same stage adds nothing (AC-6)", async () => {
+    const { api, log, history } = fakeApi([brand("b1", "Lavanta", "declined")]);
+    const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("editor"), api }));
+    await findAllByText(container, "Lavanta");
+    fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
+    const detail = await findByTestId(container, "brand-detail");
+    fireEvent.change(detail.querySelector("#bd-stage-select")!, { target: { value: "contacted" } });
+    fireEvent.submit(detail.querySelector("form[aria-labelledby='bd-stage']")!);
+    await findByText(container, "Olumsuz → İletişime geçildi");
+    assert.ok(log.includes("stage b1 declined->contacted"));
+    // same stage again: the request carries it, nothing new in the history
+    fireEvent.submit(container.querySelector("form[aria-labelledby='bd-stage']")!);
+    await tick();
+    assert.equal(history.get("b1")!.length, 2);
+    assert.equal(container.querySelectorAll("[data-testid='brand-history'] li").length, 2);
+    unmount();
+  });
+
+  it("stage conflict shows current stage (AC-7)", async () => {
+    const start = fakeApi([brand("b1", "Lavanta", "candidate")]);
+    const { api, brands, log } = start;
+    (api as unknown as Record<string, unknown>).stage = async (_w: string, id: string, to: string, expected: string) => {
+      log.push(`stage ${id} ${expected}->${to}`);
+      return failure(409, "BRAND_STAGE_CHANGED", "Marka bu arada başka bir üye tarafından güncellendi.", [
+        { field: "expectedStage", code: "BRAND_STAGE_CHANGED", message: "…", currentStage: "negotiating" },
+      ]);
+    };
+    const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("editor"), api }));
+    await findAllByText(container, "Lavanta");
+    fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
+    const detail = await findByTestId(container, "brand-detail");
+    // meanwhile another member moved it on
+    brands.set("b1", { ...brands.get("b1")!, stage: "negotiating" });
+    fireEvent.change(detail.querySelector("#bd-stage-select")!, { target: { value: "agreed" } });
+    fireEvent.submit(detail.querySelector("form[aria-labelledby='bd-stage']")!);
+    await findByText(container, /Güncel aşama: Görüşülüyor\./);
+    await tick();
+    assert.ok(log.includes("stage b1 candidate->agreed"));
+    // the page now shows the current stage and starts the choice from it
+    assert.ok(container.querySelector("[data-testid='status-pill']")?.textContent?.includes("Görüşülüyor"));
+    assert.equal((container.querySelector("#bd-stage-select") as HTMLSelectElement).value, "negotiating");
+    assert.equal(container.querySelector("[data-testid='stage-conflict']")?.getAttribute("role"), "alert");
+    unmount();
+  });
+
+  it("delete dialog (AC-8): focus on Vazgeç, Esc closes and returns focus, then a permanent delete", async () => {
+    const { api, log } = fakeApi([brand("b1", "Lavanta", "candidate")]);
+    const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("manager"), api }));
+    await findAllByText(container, "Lavanta");
+    fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
+    const detail = await findByTestId(container, "brand-detail");
+    const del = byText(detail, "Markayı sil")!;
+    fireEvent.click(del);
+    const dialog = container.querySelector("[role='alertdialog']")!;
+    assert.ok(dialog);
+    assert.equal(dialog.getAttribute("aria-modal"), "true");
+    assert.ok(dialog.textContent?.includes("Lavanta kalıcı olarak silinsin mi?"));
+    await tick();
+    assert.equal(document.activeElement?.textContent, "Vazgeç");
+    assert.deepEqual(await axeViolations(container), []);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await tick();
+    assert.equal(container.querySelector("[role='alertdialog']"), null);
+    assert.equal(document.activeElement, del);
+    assert.ok(!log.some((l) => l.startsWith("remove")));
+
+    fireEvent.click(del);
+    fireEvent.click(byText(container.querySelector("[role='alertdialog']")!, "Kalıcı olarak sil")!);
+    await findByTestId(container, "brands-empty");
+    assert.ok(log.includes("remove b1"));
+    unmount();
+  });
+
+  it("an editor has no delete; a refused delete keeps the brand with the reason", async () => {
+    const editor = renderDetail({ canDelete: false });
+    assert.equal(byText(editor.container, "Markayı sil"), undefined);
+    assert.ok(byText(editor.container, "Düzenle"));
+    editor.unmount();
+
+    const { api } = fakeApi([brand("b1", "Lavanta", "candidate")], {
+      remove: async () => failure(500, "INTERNAL", "Beklenmeyen bir hata oluştu."),
+    });
+    const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("manager"), api }));
+    await findAllByText(container, "Lavanta");
+    fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
+    await findByTestId(container, "brand-detail");
+    fireEvent.click(byText(container, "Markayı sil")!);
+    fireEvent.click(byText(container.querySelector("[role='alertdialog']")!, "Kalıcı olarak sil")!);
+    await findByText(container, "Marka silinmedi: Beklenmeyen bir hata oluştu.");
+    assert.ok(container.querySelector("[data-testid='brand-detail']"));
+    unmount();
+  });
+});

@@ -108,12 +108,15 @@ export const inputStyle = (invalid: boolean): React.CSSProperties => ({
   fontSize: 16,
 });
 
-/** Visually-hidden text and the focus ring (inline styles cannot express them). */
+/** Visually-hidden text, the focus ring and the brand list's phone layout (spec 0012: the table becomes
+ * cards under 640 px); inline styles cannot express them. */
 export function PanelStyles() {
   return (
     <style>{`.bdm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bdm-panel a:focus-visible,.bdm-panel button:focus-visible,.bdm-panel input:focus-visible,.bdm-panel select:focus-visible,.bdm-panel textarea:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
-@media (prefers-reduced-motion: reduce){.bdm-panel *{transition:none!important;animation:none!important}}`}</style>
+@media (prefers-reduced-motion: reduce){.bdm-panel *{transition:none!important;animation:none!important}}
+.bdm-brand-cards{display:none}
+@media (max-width: 640px){.bdm-brand-table{display:none}.bdm-brand-cards{display:flex}}`}</style>
   );
 }
 

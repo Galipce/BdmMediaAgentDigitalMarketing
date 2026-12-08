@@ -66,7 +66,8 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     await findByTestId(container, "story-studio-section");
     assert.equal(container.querySelectorAll("nav").length, 1);
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Story", "Editör"]);
+    // plan 0012 T-2: a creator workspace now leads with Markalar (spec 0012 AC-1); no Briefler
+    assert.deepEqual(tabs, ["Markalar", "Story", "Editör"]);
     for (const gone of ["Briefler", "Marka Brief Paneli", "brief-001", "Yeni Kampanya Briefi"]) {
       assert.ok(!container.innerHTML.includes(gone), gone);
     }
@@ -245,6 +246,36 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
       assert.ok(!view?.textContent?.includes("Hiçbir şirkette rolü yok"));
     });
     assert.ok(calls.includes("PUT /api/workspaces/a/members/e"));
+    unmount();
+  });
+  it("Markalar tab only for a creator workspace (spec 0012 AC-1)", async () => {
+    me = {
+      user: { id: "u6", email: "ece@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [
+        ws("a", "thedidivibe", "editor"),
+        { id: "b", name: "Badem Kahvaltı", kind: "local_business", description: "", role: "editor" },
+      ],
+    };
+    answer = (url) => (url === "/api/workspaces/a/brands" ? { status: 200, body: { brands: [] } } : undefined);
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    const tabs = () => [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
+    assert.equal(tabs()[0], "Markalar");
+    fireEvent.click([...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Markalar")!);
+    await findByTestId(container, "brands-empty");
+    assert.ok(calls.includes("/api/workspaces/a/brands"));
+
+    // the local business: no Markalar tab, and the open Markalar falls back to Story
+    const select = container.querySelector("header select") as HTMLSelectElement | null;
+    if (select) {
+      fireEvent.change(select, { target: { value: "b" } });
+    } else {
+      fireEvent.click(await findByText(container, "Badem Kahvaltı"));
+    }
+    await findByTestId(container, "story-studio-section");
+    assert.ok(!tabs().includes("Markalar"));
+    assert.equal(container.querySelector("[data-testid='brands-panel']"), null);
     unmount();
   });
 });

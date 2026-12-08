@@ -85,6 +85,26 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
     assert.equal(buttons.find((b) => b.textContent?.trim() === "Story")?.getAttribute("aria-current"), null);
   });
 
+  it("a creator workspace leads with Markalar (plan 0012 T-1, spec 0012 AC-1)", () => {
+    const html = renderToString(
+      React.createElement(PanelHeader, {
+        activeTab: "markalar",
+        user: { email: "sahip@ornek.com" },
+        organization: "BDM Media",
+        workspaces: [ws("a", "thedidivibe", "manager")],
+        currentWorkspaceId: "a",
+        canSettings: true,
+        showBrands: true,
+      })
+    );
+    const doc = new JSDOM(html).window.document;
+    const tabs = Array.from(doc.querySelectorAll("nav button")).map((b) => b.textContent?.trim());
+    assert.deepEqual(tabs, ["Markalar", "Story", "Editör", "Ayarlar"]);
+    assert.ok(!tabs.includes("Briefler"));
+    const markalar = Array.from(doc.querySelectorAll("nav button")).find((b) => b.textContent?.trim() === "Markalar");
+    assert.equal(markalar?.getAttribute("aria-current"), "page");
+  });
+
   it("a member with no workspace sees no tabs and no brand/creator badge", () => {
     // spec 0010 R-9: brand/creator no longer mean anything; a member with no workspace sees no tab
     const html = renderToString(

@@ -5,8 +5,9 @@ import type { Workspace } from "@bdm/shared";
 import { logout } from "../lib/session-client";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
-/* Spec 0010: the Briefler tab is gone until 0011 (R-8); Ayarlar shows for the owner and a Yönetici. */
-export type PanelTab = "story" | "editor" | "ayarlar";
+/* Spec 0010: Ayarlar shows for the owner and a Yönetici. Spec 0012: Markalar comes first, in a creator
+   workspace only (R-1); the old Briefler tab is gone for good. */
+export type PanelTab = "markalar" | "story" | "editor" | "ayarlar";
 
 interface PanelHeaderProps {
   activeTab?: PanelTab;
@@ -19,10 +20,12 @@ interface PanelHeaderProps {
   /** false for a member with no workspace (R-7 "erişim yok") or before the first workspace exists */
   showTabs?: boolean;
   canSettings?: boolean;
+  /** spec 0012 R-1: the selected workspace is a creator account */
+  showBrands?: boolean;
   onLogout?: () => void;
 }
 
-const TAB_LABELS: Record<PanelTab, string> = { story: "Story", editor: "Editör", ayarlar: "Ayarlar" };
+const TAB_LABELS: Record<PanelTab, string> = { markalar: "Markalar", story: "Story", editor: "Editör", ayarlar: "Ayarlar" };
 
 export function PanelHeader({
   activeTab = "story",
@@ -34,6 +37,7 @@ export function PanelHeader({
   onWorkspaceChange,
   showTabs = true,
   canSettings = false,
+  showBrands = false,
   onLogout,
 }: PanelHeaderProps) {
   const handleLogout = async () => {
@@ -44,7 +48,12 @@ export function PanelHeader({
     }
   };
 
-  const tabs: PanelTab[] = canSettings ? ["story", "editor", "ayarlar"] : ["story", "editor"];
+  const tabs: PanelTab[] = [
+    ...(showBrands ? (["markalar"] as const) : []),
+    "story",
+    "editor",
+    ...(canSettings ? (["ayarlar"] as const) : []),
+  ];
   const orgName = organization || "BDM Media";
 
   return (
