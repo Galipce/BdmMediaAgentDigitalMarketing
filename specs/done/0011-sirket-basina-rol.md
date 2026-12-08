@@ -1,6 +1,6 @@
 # Spec 0011 — Üye eklerken şirket başına rol (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0011-plan.md`
 - Self-critique: done
@@ -20,37 +20,37 @@ olduğunda formun üstünde bir özet görünür ve geçici parolanın kişiye n
 anlatılır. Sunucunun yetki kuralları değişmez; ADR 0003 düzeninin ilk Antigravity build'idir.
 
 ## Changed behavior
-- [ ] CB-1 — Üye ekle formu "Şirket rolleri (isteğe bağlı, sonra da verilebilir)" başlıklı bir
+- [x] CB-1 — Üye ekle formu "Şirket rolleri (isteğe bağlı, sonra da verilebilir)" başlıklı bir
   grupta organizasyonun her şirketi için ayrı bir rol alanı gösterir: etiket şirket adıdır,
   seçenekler Erişim yok · İzleyici · Editör · Yönetici, varsayılan Erişim yok. Şirketler şirket
   seçicideki sırayla listelenir. Form organizasyon Üyeler ekranından da şirket üyeleri panelinden
   de açılsa aynı listeyi gösterir ve hiçbir şirketin rolü önceden seçili gelmez (G-1, G-2). Rol
   alanları geniş ekranda iki sütun, telefon genişliğinde tek sütundur; şirket sayısına sınır yoktur
   (G-4).
-- [ ] CB-2 — Kaydedilen üye, rol seçilen her şirkette tam o role sahip olur; Erişim yok bırakılan
+- [x] CB-2 — Kaydedilen üye, rol seçilen her şirkette tam o role sahip olur; Erişim yok bırakılan
   şirketlerde rolü olmaz; hiç rol seçilmezse hiçbir şirkette rolü olmaz (0010 davranışı). Kayıttan
   sonra organizasyon görünümü yeni üyenin rollerini sayfa yenilenmeden gösterir.
-- [ ] CB-3 — Organizasyonda hiç şirket yoksa rol grubu yerine "Henüz şirket yok; roller şirket
+- [x] CB-3 — Organizasyonda hiç şirket yoksa rol grubu yerine "Henüz şirket yok; roller şirket
   oluşturulunca verilebilir." metni görünür ve üye rolsüz eklenir.
-- [ ] CB-4 — Alan hatasında ya da "e-posta zaten kayıtlı" reddinde formun üstünde ekran okuyucuya
+- [x] CB-4 — Alan hatasında ya da "e-posta zaten kayıtlı" reddinde formun üstünde ekran okuyucuya
   duyurulan bir hata özeti çıkar: "Üye eklenmedi: N alanı düzeltin." (N = hatalı alan sayısı) ya da
   "Üye eklenmedi: bu e-postayla bir hesap zaten var."; sunucunun diğer redlerinde ve sunucuya
   ulaşılamadığında aynı yerde "Üye eklenmedi: <sunucu mesajı>" görünür (G-5). Her durumda girilen
   e-posta ve rol seçimleri korunur; alan hatasında odak ilk hatalı alana gider.
-- [ ] CB-5 — Formda her durumda geçici parola bilgi kutusu görünür: "Geçici parolayı kişiye güvenli
+- [x] CB-5 — Formda her durumda geçici parola bilgi kutusu görünür: "Geçici parolayı kişiye güvenli
   bir yoldan kendiniz iletin. Kaydettikten sonra hiçbir ekranda tekrar gösterilmez." Gönderilirken
   bütün alanlar (rol alanları dahil) ve düğmeler devre dışıdır, düğme "Ekleniyor…" yazar ve ikinci
   bir gönderim yapılmaz.
 
 ## Preserved behavior
-- [ ] PB-1 — Sunucu kuralları aynen sürer (0010 AC-4, AC-5): yalnızca sahip hesap açar; var olmayan
+- [x] PB-1 — Sunucu kuralları aynen sürer (0010 AC-4, AC-5): yalnızca sahip hesap açar; var olmayan
   ya da erişilemeyen bir şirket kimliğiyle gelen istek reddedilir ve hiçbir hesap ya da rol
   oluşmaz; geçici şifre hiçbir yanıtta görünmez; her ret sabit bir sebep koduyla döner.
-- [ ] PB-2 — E-posta ve geçici şifre kuralları ile alan mesajları aynıdır: geçerli e-posta, 10–128
+- [x] PB-2 — E-posta ve geçici şifre kuralları ile alan mesajları aynıdır: geçerli e-posta, 10–128
   karakter şifre, aynı e-posta ikinci kez eklenemez.
-- [ ] PB-3 — Yeni üye ilk girişte şifresini belirlemeden hiçbir şirket verisine ya da ayara erişemez
+- [x] PB-3 — Yeni üye ilk girişte şifresini belirlemeden hiçbir şirket verisine ya da ayara erişemez
   (0010 AC-4).
-- [ ] PB-4 — Form yalnızca klavyeyle tamamlanır; her alanın (her şirket rol alanı dahil) görünür
+- [x] PB-4 — Form yalnızca klavyeyle tamamlanır; her alanın (her şirket rol alanı dahil) görünür
   etiketi vardır; hata mesajları alanla ilişkilidir; gerçek tarayıcıda axe ihlali yoktur, metin
   kontrastı WCAG AA.
 
@@ -79,17 +79,17 @@ anlatılır. Sunucunun yetki kuralları değişmez; ADR 0003 düzeninin ilk Anti
   - Gmail bağlantısı 0014'e kayar; ADR 0002 sırasının geri kalanı birer numara kayar.
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
+- [x] Spec moved to `specs/done/` (immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
-| Builder · Claude subagent tokens (review + verify) | |
+| Spec revisions | 0 (onaydan sonra yalnızca Status satırı) |
+| Fix rounds | 0 (review round 1 temiz; R-1 ölçümü: 0 tur) |
+| Review findings: real / noise / deferred | 0 / 1 / 2 (B-033, B-034) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
+| Builder · Claude subagent tokens (review + verify) | Claude Code (agy kullanılamadı) · ~73k review + ~102k verify |
