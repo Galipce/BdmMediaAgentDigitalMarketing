@@ -108,6 +108,21 @@ describe("Outreach panel (spec 0013)", () => {
     mg.unmount();
   });
 
+  it("approval sends the version on screen, not a fixed one (VERIFY round 1 F-2)", async () => {
+    const drafts = [
+      makeDraft("d1", { version: 3 }),
+      makeDraft("d2", { status: "approved", approvedBy: "sahip@ornek.com", approvedAt: "2026-12-09T08:42:00Z" }),
+    ];
+    const mg = await openOutreach("manager", drafts);
+    fireEvent.click(mg.container.querySelectorAll("[data-testid='draft-row']")[1]);
+    const mview = await findByTestId(mg.container, "draft-view");
+    await tick();
+    fireEvent.click(byText(mview, "Onayla")!);
+    await findByText(mg.container, "Metni kopyala");
+    assert.deepEqual(mg.out.log.filter((l) => l.startsWith("approve")), ["approve d1 v3"]);
+    mg.unmount();
+  });
+
   it("delete: the dialog, then the draft is gone; a draft deleted meanwhile reads as not found", async () => {
     const { container, out, unmount } = await openOutreach("editor");
     fireEvent.click(container.querySelectorAll("[data-testid='draft-row']")[1]);

@@ -162,11 +162,14 @@ def test_concurrent_edit_and_approve(api_client: TestClient, db_session: Session
         deadline = time.monotonic() + 10
         while _lock_waiters(watcher) < 2 and time.monotonic() < deadline:
             time.sleep(0.02)
+        waiting = _lock_waiters(watcher)
         watcher.close()
         tx.rollback()
         holder.close()
         edit.join(10)
         approve.join(10)
+        # without both requests queued on the row the test proves nothing (VERIFY round 1 F-1)
+        assert waiting >= 2
         db_session.expire_all()
         final = db_session.get(OutreachDraft, draft["id"])
         assert final is not None
@@ -174,6 +177,50 @@ def test_concurrent_edit_and_approve(api_client: TestClient, db_session: Session
             assert final.body == draft["body"] and results["edit"] == 409
         else:
             assert final.body == "Sonradan değişti." and results["approve"] == 409
+
+
+def test_edit_queued_first_then_approval_of_old_version_rejected(api_client: TestClient, db_session: Session, fixed_now):
+    """Deterministic order (VERIFY round 1 F-1): the edit queues on the row before the approval of version 1.
+    The edit lands first, so the approval must re-read the row under its lock and answer DRAFT_CHANGED;
+    an approval that read without the lock would approve the new text the approver never saw (R-5)."""
+    import time
+
+    with fake_ai():
+        s = Setup()
+        draft = s.draft()
+        path = f"{s.base}/{draft['id']}"
+        engine = get_engine()
+        holder = engine.connect()
+        tx = holder.begin()
+        holder.execute(text("SELECT id FROM outreach_drafts WHERE id = :i FOR UPDATE"), {"i": draft["id"]})
+        watcher = engine.connect()
+
+        def wait_for(n: int) -> int:
+            deadline = time.monotonic() + 10
+            while _lock_waiters(watcher) < n and time.monotonic() < deadline:
+                time.sleep(0.02)
+            return _lock_waiters(watcher)
+
+        results: dict[str, object] = {}
+        edit = threading.Thread(target=lambda: results.__setitem__("edit", s.editor.patch(path, json={"body": "Sonradan değişti."})))
+        approve = threading.Thread(target=lambda: results.__setitem__("approve", s.manager.post(f"{path}/approve", json={"expectedVersion": 1})))
+        edit.start()
+        first = wait_for(1)
+        approve.start()
+        both = wait_for(2)
+        watcher.close()
+        tx.rollback()
+        holder.close()
+        edit.join(10)
+        approve.join(10)
+        assert (first, both) == (1, 2)
+        edit_resp, approve_resp = results["edit"], results["approve"]
+        assert edit_resp.status_code == 200  # type: ignore[attr-defined]
+        assert (approve_resp.status_code, code(approve_resp)) == (409, "DRAFT_CHANGED")  # type: ignore[attr-defined]
+        db_session.expire_all()
+        final = db_session.get(OutreachDraft, draft["id"])
+        assert final is not None
+        assert (final.status, final.body, final.version) == ("draft", "Sonradan değişti.", 2)
 
 
 def test_delete_unapproved_only(api_client: TestClient, db_session: Session, fixed_now):
