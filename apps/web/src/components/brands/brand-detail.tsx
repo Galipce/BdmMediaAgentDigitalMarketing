@@ -21,6 +21,8 @@ interface BrandDetailProps {
   error: string | null;
   onBack: () => void;
   onEdit: () => void;
+  /** spec 0013: the brand's AI outreach drafts (every role reads them) */
+  onOutreach?: () => void;
   onStage: (to: BrandStage) => void;
   onDelete: () => void;
 }
@@ -90,6 +92,7 @@ export function BrandDetail(props: BrandDetailProps) {
           <span style={{ alignSelf: "flex-start" }}><StageBadge stage={brand.stage} srPrefix="Aşama: " /></span>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+          {props.onOutreach && <button type="button" onClick={props.onOutreach} style={secondaryButton}>İletişim taslakları</button>}
           {canWrite && <button type="button" onClick={props.onEdit} style={secondaryButton}>Düzenle</button>}
           {canDelete && (
             <button ref={deleteRef} type="button" onClick={() => setConfirming(true)} style={dangerButton}>Markayı sil</button>

@@ -1,0 +1,63 @@
+"""Spec 0013 / ADR 0004: the call from services/api to services/ai-engine for one draft.
+
+Only `outreach_rules.model_input` builds the payload (R-3). Every failure becomes a fixed reason code;
+no text from the other side and no part of the payload reaches a log or a response (R-10).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+import httpx
+
+from .config import AI_ENGINE_TIMEOUT_SECONDS, get_ai_engine_token, get_ai_engine_url
+
+AI_CODES = ("AI_TIMEOUT", "AI_UNAVAILABLE", "AI_REFUSED", "AI_BAD_OUTPUT")
+
+
+class AIFailure(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class AIClient(Protocol):
+    def draft(self, payload: dict[str, Any]) -> dict[str, str]: ...
+
+
+class HttpAIClient:
+    def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
+        self.transport = transport
+
+    def draft(self, payload: dict[str, Any]) -> dict[str, str]:
+        url, token = get_ai_engine_url(), get_ai_engine_token()
+        if url is None or token is None:
+            raise AIFailure("AI_UNAVAILABLE")
+        try:
+            with httpx.Client(timeout=AI_ENGINE_TIMEOUT_SECONDS, transport=self.transport) as client:
+                resp = client.post(
+                    f"{url}/internal/v1/outreach/draft", json=payload, headers={"X-Internal-Token": token}
+                )
+        except httpx.TimeoutException:
+            raise AIFailure("AI_TIMEOUT") from None
+        except httpx.HTTPError:
+            raise AIFailure("AI_UNAVAILABLE") from None
+        try:
+            data = resp.json()
+        except ValueError:
+            raise AIFailure("AI_UNAVAILABLE") from None
+        if resp.status_code != 200:
+            code = data.get("error", {}).get("code") if isinstance(data, dict) else None
+            raise AIFailure(code if code in AI_CODES else "AI_UNAVAILABLE")
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("subject"), str)
+            or not isinstance(data.get("body"), str)
+        ):
+            raise AIFailure("AI_BAD_OUTPUT")
+        return {"subject": data["subject"], "body": data["body"]}
+
+
+def get_ai_client() -> AIClient:
+    """FastAPI dependency; tests override it with a fake, so no test calls ai-engine."""
+    return HttpAIClient()

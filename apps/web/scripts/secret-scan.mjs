@@ -10,6 +10,9 @@ const nextDir = path.resolve(appDir, '.next');
 
 const TEST_BUILD_JWT_SECRET = process.env.TEST_BUILD_JWT_SECRET || 'mock_jwt_secret_xyz123_do_not_leak';
 const TEST_BUILD_DB_URL = process.env.TEST_BUILD_DB_URL || 'postgresql://mock_user:mock_secret_xyz123@mock-db.invalid:5432/mock_db';
+// Spec 0013 / ADR 0004: the model key and the internal ai-engine token live only on the servers.
+const TEST_BUILD_ANTHROPIC_KEY = 'sk-ant-mock_anthropic_key_do_not_leak';
+const TEST_BUILD_AI_ENGINE_TOKEN = 'mock_ai_engine_token_do_not_leak';
 
 // Build with unique mock secrets injected into environment (M-7)
 console.log('Building Next.js app with injected mock secret environment variables...');
@@ -19,6 +22,8 @@ execSync('npm run build -w @bdm/web', {
     ...process.env,
     JWT_SECRET: TEST_BUILD_JWT_SECRET,
     DATABASE_URL: TEST_BUILD_DB_URL,
+    ANTHROPIC_API_KEY: TEST_BUILD_ANTHROPIC_KEY,
+    AI_ENGINE_TOKEN: TEST_BUILD_AI_ENGINE_TOKEN,
     TEST_BUILD_JWT_SECRET,
     TEST_BUILD_DB_URL,
   },
@@ -37,6 +42,11 @@ const FORBIDDEN_PATTERNS = [
   { name: 'Injected mock DB host', regex: /mock-db\.invalid/ },
   { name: 'JWT_SECRET variable name', regex: /JWT_SECRET/i },
   { name: 'DATABASE_URL variable name', regex: /DATABASE_URL/i },
+  { name: 'Injected mock ANTHROPIC_API_KEY value', regex: /mock_anthropic_key_do_not_leak/ },
+  { name: 'Injected mock AI_ENGINE_TOKEN value', regex: /mock_ai_engine_token_do_not_leak/ },
+  { name: 'ANTHROPIC_API_KEY variable name', regex: /ANTHROPIC_API_KEY/ },
+  { name: 'AI_ENGINE_TOKEN variable name', regex: /AI_ENGINE_TOKEN/ },
+  { name: 'Anthropic key shape', regex: /sk-ant-[A-Za-z0-9_-]{8,}/ },
   { name: 'Postgres connection string credentials', regex: /postgres(?:ql)?:\/\/[^@\s]+:[^@\s]+@/i },
 ];
 

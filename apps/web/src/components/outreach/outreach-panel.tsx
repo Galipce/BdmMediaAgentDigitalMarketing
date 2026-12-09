@@ -1,0 +1,351 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  DRAFT_STATUS_LABELS,
+  type Brand,
+  type BrandDetailResponse,
+  type BrandStage,
+  type Draft,
+  type DraftGenerateInput,
+  type DraftListResponse,
+  type Workspace,
+} from "@bdm/shared";
+import { brandsApi, formatDateTime, type BrandDetailItem, type BrandsApi } from "../../lib/brands-client";
+import { AI_FAILURES, outreachApi, type OutreachApi } from "../../lib/outreach-client";
+import { isDenied, type ApiFailure } from "../../lib/workspaces-client";
+import { Alert, primaryButton, secondaryButton, ui } from "../ui";
+import { DraftForm, type DraftFormFailure } from "./draft-form";
+import { DraftView } from "./draft-view";
+
+/* Spec 0013: "İletişim taslakları" of one brand (design `OutreachView`): the list on the left, the
+   chosen draft or the new-draft form on the right; stacked on a phone. Roles come from the member's
+   workspace record (the server decides): editors and managers write, managers approve, viewers read. */
+
+type View = { name: "pick" } | { name: "form" } | { name: "draft"; id: string };
+type ListState = { status: "loading" } | { status: "error"; message: string } | ({ status: "ready" } & DraftListResponse);
+
+interface OutreachPanelProps {
+  workspace: Workspace;
+  brand: Brand;
+  onBack: () => void;
+  /** the brand changed here (stage suggestion): the brand page shows the new detail */
+  onBrandChanged: (detail: BrandDetailResponse) => void;
+  onDenied: () => void;
+  onOpenSettings?: () => void;
+  api?: OutreachApi;
+  brands?: BrandsApi;
+}
+
+const chip = (approved: boolean) => ({
+  padding: "2px 9px",
+  borderRadius: 999,
+  background: approved ? "#062A1E" : "#1F2937",
+  border: `1px solid ${approved ? "#047857" : "#4B5563"}`,
+  color: approved ? "#6EE7B7" : "#E5E7EB",
+  fontSize: 12,
+  fontWeight: 700,
+});
+
+export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDenied, onOpenSettings, api = outreachApi, brands = brandsApi }: OutreachPanelProps) {
+  const ws = workspace.id;
+  const canWrite = workspace.role === "manager" || workspace.role === "editor";
+  const canApprove = workspace.role === "manager";
+
+  const [list, setList] = useState<ListState>({ status: "loading" });
+  const [view, setView] = useState<View>({ name: "pick" });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftState, setDraftState] = useState<"loading" | "ready" | "gone">("loading");
+  const [generating, setGenerating] = useState(false);
+  const [formFailure, setFormFailure] = useState<DraftFormFailure | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [approveConflict, setApproveConflict] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stage, setStage] = useState<BrandStage>(brand.stage);
+  const [stageSaving, setStageSaving] = useState(false);
+  const [stageConflict, setStageConflict] = useState<BrandStage | null>(null);
+
+  const fail = useCallback(
+    (f: ApiFailure): boolean => {
+      if (f.status === 404 && f.code === "DRAFT_NOT_FOUND") {
+        setDraftState("gone");
+        return true;
+      }
+      if (isDenied(f)) {
+        onDenied();
+        return true;
+      }
+      return false;
+    },
+    [onDenied],
+  );
+
+  const loadList = useCallback(async () => {
+    const res = await api.list(ws, brand.id);
+    if (res.ok) setList({ status: "ready", ...res.data });
+    else if (!fail(res)) setList({ status: "error", message: res.message });
+  }, [api, ws, brand.id, fail]);
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  const showDraft = (d: Draft) => {
+    setDraft(d);
+    setDraftState("ready");
+    setView({ name: "draft", id: d.id });
+  };
+
+  const resetDraftFlags = () => {
+    setApproveConflict(false);
+    setError(null);
+    setStageConflict(null);
+  };
+
+  /** `notice` is shown once the draft is open (resetDraftFlags would otherwise clear it, review L-1) */
+  const openDraft = async (id: string, notice?: string) => {
+    resetDraftFlags();
+    setView({ name: "draft", id });
+    setDraftState("loading");
+    const res = await api.get(ws, brand.id, id);
+    if (res.ok) {
+      showDraft(res.data.draft);
+      if (notice) setError(notice);
+    } else if (!fail(res)) {
+      setError(res.message);
+      setDraftState("ready");
+    }
+  };
+
+  const generate = async (input: DraftGenerateInput) => {
+    if (generating) return;
+    setGenerating(true);
+    setFormFailure(null);
+    const res = await api.generate(ws, brand.id, input);
+    setGenerating(false);
+    if (res.ok) {
+      resetDraftFlags();
+      showDraft(res.data.draft);
+      void loadList();
+      return;
+    }
+    if (res.code === "VALIDATION_FAILED") {
+      const d = res.details.find((x) => x.field === "instruction");
+      setFormFailure(d ? { kind: "instruction", message: d.message } : { kind: "message", message: res.message });
+    } else if (res.code === "DAILY_LIMIT_REACHED") {
+      setFormFailure({ kind: "limit" });
+      void loadList();
+    } else if (res.offline) {
+      setFormFailure({ kind: "offline" });
+      void loadList();
+    } else if (AI_FAILURES.includes(res.code)) {
+      setFormFailure({ kind: "ai" });
+    } else if (!fail(res)) {
+      setFormFailure({ kind: "message", message: res.message });
+    }
+  };
+
+  const save = async (input: { subject?: string; body?: string }) => {
+    if (!draft || saving) return;
+    setSaving(true);
+    resetDraftFlags();
+    const res = await api.edit(ws, brand.id, draft.id, input);
+    setSaving(false);
+    if (res.ok) {
+      setDraft(res.data.draft);
+      void loadList();
+    } else if (res.code === "DRAFT_APPROVED") {
+      void openDraft(draft.id, "Taslak kaydedilmedi: bu taslak bu arada onaylandı.");
+    } else if (!fail(res)) {
+      setError(`Taslak kaydedilmedi: ${res.details[0]?.message ?? res.message}`);
+    }
+  };
+
+  const approve = async () => {
+    if (!draft || saving) return;
+    setSaving(true);
+    resetDraftFlags();
+    const res = await api.approve(ws, brand.id, draft.id, draft.version);
+    setSaving(false);
+    if (res.ok) {
+      setDraft(res.data.draft);
+      void loadList();
+    } else if (res.code === "DRAFT_CHANGED") {
+      const current = (res.details[0] as { draft?: Draft } | undefined)?.draft;
+      if (current) setDraft(current);
+      setApproveConflict(true);
+    } else if (!fail(res)) {
+      setError(`Onaylanmadı: ${res.message}`);
+    }
+  };
+
+  const duplicate = async () => {
+    if (!draft) return;
+    const res = await api.duplicate(ws, brand.id, draft.id);
+    if (res.ok) {
+      resetDraftFlags();
+      showDraft(res.data.draft);
+      void loadList();
+    } else if (!fail(res)) setError(`Çoğaltılamadı: ${res.message}`);
+  };
+
+  const remove = async () => {
+    if (!draft || deleting) return;
+    setDeleting(true);
+    const res = await api.remove(ws, brand.id, draft.id);
+    setDeleting(false);
+    if (res.ok || res.code === "DRAFT_NOT_FOUND") {
+      setDraft(null);
+      setView({ name: "pick" });
+      void loadList();
+    } else if (!fail(res)) setError(`Taslak silinmedi: ${res.message}`);
+  };
+
+  const acceptStage = async () => {
+    if (stageSaving) return;
+    setStageSaving(true);
+    setStageConflict(null);
+    const res = await brands.stage(ws, brand.id, "contacted", stage);
+    setStageSaving(false);
+    if (res.ok) {
+      setStage(res.data.brand.stage);
+      onBrandChanged(res.data);
+    } else if (res.code === "BRAND_STAGE_CHANGED") {
+      const current = (res.details[0] as BrandDetailItem | undefined)?.currentStage ?? stage;
+      setStage(current);
+      setStageConflict(current);
+    } else if (!fail(res)) setError(`Aşama değişmedi: ${res.message}`);
+  };
+
+  const ready = list.status === "ready" ? list : null;
+  const drafts = ready?.drafts ?? [];
+  const showSplit = ready !== null && (drafts.length > 0 || view.name === "form");
+
+  return (
+    <section data-testid="outreach-panel" aria-labelledby="op-title" style={{ display: "flex", flexDirection: "column", gap: 24, textAlign: "left" }}>
+      <button type="button" onClick={onBack} style={{ ...secondaryButton, border: 0, alignSelf: "flex-start", paddingLeft: 0, color: "#C7D2FE" }}>‹ {brand.name}</button>
+
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: "1 1 320px" }}>
+          <h1 id="op-title" style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>İletişim taslakları</h1>
+          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: ui.muted }}>{brand.name} için AI ile hazırlanan e-posta ve DM taslakları. Yalnızca onaylanan metin kopyalanabilir.</p>
+        </div>
+        {ready && canWrite && (
+          <p role="status" data-testid="outreach-quota" style={{ margin: 0, padding: "8px 14px", borderRadius: 999, background: ready.quota.remaining === 0 ? "#2A1F08" : ui.surface, border: `1px solid ${ready.quota.remaining === 0 ? "#92400E" : ui.inputBorder}`, color: ready.quota.remaining === 0 ? "#FCD34D" : "#D1D5DB", fontSize: 13, fontWeight: 600 }}>
+            Bugün kalan taslak hakkı: {ready.quota.remaining} / {ready.quota.limit}
+          </p>
+        )}
+      </div>
+
+      {list.status === "loading" && (
+        <div aria-busy="true" data-testid="outreach-loading" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <p role="status" className="bdm-sr">Taslaklar yükleniyor</p>
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden="true" style={{ height: 76, borderRadius: 12, background: ui.surface, border: `1px solid ${ui.border}` }} />
+          ))}
+        </div>
+      )}
+
+      {list.status === "error" && (
+        <Alert tone="error" title="Taslaklar yüklenemedi." action={<button type="button" onClick={() => { setList({ status: "loading" }); void loadList(); }} style={secondaryButton}>Tekrar dene</button>}>
+          {list.message}
+        </Alert>
+      )}
+
+      {ready && !showSplit && (
+        <section data-testid="outreach-empty" aria-labelledby="oe-title" style={{ padding: "48px 24px", borderRadius: 16, border: `1px dashed ${ui.inputBorder}`, background: ui.panel, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 12 }}>
+          <h2 id="oe-title" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Henüz taslak yok</h2>
+          <p style={{ margin: 0, maxWidth: 520, fontSize: 15, lineHeight: 1.6, color: ui.muted }}>
+            {canWrite
+              ? "Bu marka için AI ile e-posta ya da Instagram DM taslağı hazırlayın. Taslak, Yönetici onaylayınca kopyalanabilir."
+              : "Taslakları bu şirketteki Editör ve Yöneticiler hazırlar. Hazırlandığında burada görürsünüz."}
+          </p>
+          {canWrite && <button type="button" onClick={() => { setFormFailure(null); setView({ name: "form" }); }} style={primaryButton}>İlk taslağı oluştur</button>}
+        </section>
+      )}
+
+      {ready && showSplit && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 20 }}>
+          <section aria-labelledby="ol-title" style={{ flex: "1 1 320px", maxWidth: 360, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <h2 id="ol-title" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Taslaklar</h2>
+              {canWrite && (
+                <button type="button" onClick={() => { setFormFailure(null); setView({ name: "form" }); }} style={{ ...primaryButton, minHeight: 44, fontSize: 14 }}>Taslak oluştur</button>
+              )}
+            </div>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+              {drafts.map((d) => {
+                const current = view.name === "draft" && view.id === d.id;
+                return (
+                  <li key={d.id}>
+                    <button type="button" data-testid="draft-row" aria-current={current ? "true" : undefined} onClick={() => void openDraft(d.id)} style={{ width: "100%", minHeight: 44, boxSizing: "border-box", padding: "14px 16px", borderRadius: 12, background: current ? "#1E1B4B" : ui.surface, border: `1px solid ${current ? "#6366F1" : ui.border}`, color: ui.text, font: "inherit", textAlign: "left", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6 }}>
+                      <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#C7D2FE", letterSpacing: "0.02em" }}>{d.channel === "email" ? "E-POSTA" : "INSTAGRAM DM"} · {d.language.toUpperCase()}</span>
+                        <span style={chip(d.status === "approved")}>{DRAFT_STATUS_LABELS[d.status]}</span>
+                      </span>
+                      <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4, overflowWrap: "anywhere" }}>{d.preview}</span>
+                      <span style={{ fontSize: 13, color: ui.muted }}>
+                        {d.status === "approved" && d.approvedBy && d.approvedAt ? `Onaylayan ${d.approvedBy} · ${formatDateTime(d.approvedAt)}` : `${d.createdBy} · ${formatDateTime(d.createdAt)}`}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <div style={{ flex: "999 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+            {view.name === "pick" && (
+              <section style={{ padding: "48px 24px", borderRadius: 16, border: `1px dashed ${ui.inputBorder}`, background: ui.panel, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8 }}>
+                <p style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Bir taslak seçin</p>
+                <p style={{ margin: 0, maxWidth: 420, fontSize: 15, lineHeight: 1.6, color: ui.muted }}>
+                  {canWrite ? "Soldaki listeden bir taslağı açın ya da \"Taslak oluştur\" ile yenisini hazırlayın." : "Soldaki listeden bir taslağı açın."}
+                </p>
+              </section>
+            )}
+            {view.name === "form" && (
+              <DraftForm
+                submitting={generating}
+                failure={formFailure}
+                limitReached={ready.quota.remaining === 0}
+                companyDescriptionEmpty={ready.companyDescriptionEmpty}
+                onOpenSettings={canApprove ? onOpenSettings : undefined}
+                onSubmit={generate}
+                onCancel={() => setView({ name: "pick" })}
+              />
+            )}
+            {view.name === "draft" && draftState === "loading" && <p role="status" style={{ color: ui.muted }}>Taslak yükleniyor…</p>}
+            {view.name === "draft" && draftState === "gone" && (
+              <section data-testid="draft-gone" aria-labelledby="dg-title" style={{ padding: "48px 24px", borderRadius: 16, border: `1px dashed ${ui.inputBorder}`, background: ui.panel, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 12 }}>
+                <h2 id="dg-title" style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Taslak bulunamadı</h2>
+                <p style={{ margin: 0, maxWidth: 440, fontSize: 15, lineHeight: 1.6, color: ui.muted }}>Bu taslak silinmiş ya da seçili markaya ait değil.</p>
+                <button type="button" onClick={() => { setView({ name: "pick" }); void loadList(); }} style={primaryButton}>Taslaklara dön</button>
+              </section>
+            )}
+            {view.name === "draft" && draftState === "ready" && draft && (
+              <DraftView
+                draft={draft}
+                brandName={brand.name}
+                brandStage={stage}
+                canWrite={canWrite}
+                canApprove={canApprove}
+                saving={saving}
+                deleting={deleting}
+                approveConflict={approveConflict}
+                error={error}
+                stageSaving={stageSaving}
+                stageConflict={stageConflict}
+                onSave={save}
+                onApprove={approve}
+                onDuplicate={duplicate}
+                onDelete={remove}
+                onAcceptStage={acceptStage}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

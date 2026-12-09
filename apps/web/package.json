@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/middleware.test.ts tests/session-client.test.ts tests/panel-header.test.ts tests/auth-form.test.ts tests/page.test.tsx tests/workspaces-client.test.tsx tests/workspace-switcher.test.tsx tests/first-password.test.tsx tests/workspaces-panel.test.tsx tests/members-panel.test.tsx tests/org-members-panel.test.tsx tests/member-form.test.tsx tests/brands-client.test.tsx tests/brands-panel.test.tsx tests/brand-form.test.tsx tests/brand-detail.test.tsx"
+    "test": "tsx --test tests/middleware.test.ts tests/session-client.test.ts tests/panel-header.test.ts tests/auth-form.test.ts tests/page.test.tsx tests/workspaces-client.test.tsx tests/workspace-switcher.test.tsx tests/first-password.test.tsx tests/workspaces-panel.test.tsx tests/members-panel.test.tsx tests/org-members-panel.test.tsx tests/member-form.test.tsx tests/brands-client.test.tsx tests/brands-panel.test.tsx tests/brand-form.test.tsx tests/brand-detail.test.tsx tests/outreach-client.test.tsx tests/outreach-panel.test.tsx tests/draft-form.test.tsx tests/draft-view.test.tsx tests/outreach-races.test.tsx"
   },
   "dependencies": {
     "@bdm/shared": "*",

@@ -1,0 +1,15 @@
+{
+  "channel": "email",
+  "language": "tr",
+  "brand": {
+    "name": "Lavanta Kozmetik",
+    "category": "Kozmetik",
+    "instagram": "lavantakozmetik",
+    "website": "https://lavanta-ornek.com"
+  },
+  "company": {
+    "name": "thedidivibe",
+    "description": "Günlük yaşam ve bakım rutinleri üzerine kısa videolar."
+  },
+  "instruction": "Yaz koleksiyonu için reels öner."
+}

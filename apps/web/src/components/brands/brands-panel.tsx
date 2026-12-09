@@ -17,6 +17,8 @@ import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { BrandDetail } from "./brand-detail";
 import { BrandForm, valuesOf, type BrandFieldErrors, type BrandFormFailure } from "./brand-form";
 import { StageBadge } from "./stage-badge";
+import { OutreachPanel } from "../outreach/outreach-panel";
+import type { OutreachApi } from "../../lib/outreach-client";
 
 /* Spec 0012: the Markalar tab of a creator workspace — the list with its stage filter and search
    (R-8), the add/edit form and a brand's page. The role comes from the member's workspace record:
@@ -26,7 +28,8 @@ type View =
   | { name: "list" }
   | { name: "add" }
   | { name: "detail"; id: string }
-  | { name: "edit"; id: string };
+  | { name: "edit"; id: string }
+  | { name: "outreach"; id: string };
 type ListState = { status: "loading" } | { status: "ready"; brands: BrandSummary[] } | { status: "error"; message: string };
 type Filter = BrandStage | "all";
 
@@ -34,7 +37,10 @@ interface BrandsPanelProps {
   workspace: Workspace;
   /** the workspace is gone or the role was taken away meanwhile: the page re-reads the member */
   onDenied?: () => void;
+  /** spec 0013 G-4: a manager can jump to the settings when the company description is empty */
+  onOpenSettings?: () => void;
   api?: BrandsApi;
+  outreach?: OutreachApi;
 }
 
 function formFailure(f: ApiFailure): BrandFormFailure {
@@ -51,7 +57,7 @@ function formFailure(f: ApiFailure): BrandFormFailure {
   return { message: f.message };
 }
 
-export function BrandsPanel({ workspace, onDenied, api = brandsApi }: BrandsPanelProps) {
+export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, outreach }: BrandsPanelProps) {
   const wsId = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canDelete = workspace.role === "manager";
@@ -214,6 +220,21 @@ export function BrandsPanel({ workspace, onDenied, api = brandsApi }: BrandsPane
     );
   }
 
+  if (view.name === "outreach" && detail) {
+    return (
+      <OutreachPanel
+        workspace={workspace}
+        brand={detail.brand}
+        onBack={() => setView({ name: "detail", id: detail.brand.id })}
+        onBrandChanged={(d) => setDetail(d)}
+        onDenied={deny}
+        onOpenSettings={onOpenSettings}
+        api={outreach}
+        brands={api}
+      />
+    );
+  }
+
   if (view.name === "detail") {
     if (detailState === "loading") return <p role="status" style={{ color: ui.muted }}>Marka yükleniyor…</p>;
     if (detailState === "gone" || !detail) {
@@ -238,6 +259,7 @@ export function BrandsPanel({ workspace, onDenied, api = brandsApi }: BrandsPane
         deleting={deleting}
         error={detailError}
         onBack={backToList}
+        onOutreach={() => setView({ name: "outreach", id: detail.brand.id })}
         onEdit={() => {
           setFailure(null);
           setView({ name: "edit", id: detail.brand.id });
