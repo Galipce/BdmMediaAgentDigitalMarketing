@@ -146,3 +146,32 @@ def test_ai_engine_token_trimmed_and_at_least_32(monkeypatch: pytest.MonkeyPatch
     with pytest.raises(AIFailure) as failure:
         HttpAIClient().draft({})
     assert failure.value.code == "AI_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("first", ["unexpected", "ai_failure"])
+def test_cleanup_failure_keeps_text_out_of_logs(
+    api_client: TestClient, db_session: Session, fixed_now, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, first
+):
+    """Review round 2 L-1: the slot cannot be returned either (connection gone): a fixed answer that
+    promises nothing about the slot, and no part of the first error's text in any log."""
+    caplog.set_level(logging.DEBUG)
+    with fake_ai() as ai:
+        s = Setup()
+        if first == "unexpected":
+            def broken(payload):
+                raise RuntimeError(SECRET + " " + payload["instruction"])
+
+            ai.draft = broken  # type: ignore[method-assign]
+        else:
+            ai.error = "AI_UNAVAILABLE"
+
+        def cannot_return(db, ws_id, day):
+            raise RuntimeError("GIZLI-TEMIZLIK-5150 " + SECRET)
+
+        monkeypatch.setattr(routes_outreach, "give_slot_back", cannot_return)
+        resp = s.generate(instruction="GIZLI-TALIMAT-4471")
+        assert (resp.status_code, code(resp)) == (500, "INTERNAL_ERROR")
+        assert "düşülmedi" not in resp.json()["error"]["message"]
+        assert "slot not returned: RuntimeError" in caplog.text
+    for secret in (SECRET, "GIZLI-TALIMAT-4471", "GIZLI-TEMIZLIK-5150"):
+        assert secret not in resp.text and secret not in caplog.text, secret

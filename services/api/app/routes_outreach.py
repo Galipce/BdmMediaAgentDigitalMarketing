@@ -42,6 +42,7 @@ logger = logging.getLogger("bdm.api.outreach")
 
 AI_FAILURE_MESSAGE = "Taslak hazırlanamadı. Günlük hakkınızdan düşülmedi; birazdan tekrar deneyin."
 UNEXPECTED = "Beklenmeyen bir hata oluştu. Günlük hakkınızdan düşülmedi; lütfen tekrar deneyin."
+UNEXPECTED_SLOT_KEPT = "Beklenmeyen bir hata oluştu; taslak kaydedilmedi. Lütfen biraz sonra tekrar deneyin."
 
 
 def brand_gone() -> APIError:
@@ -236,9 +237,20 @@ def generate_draft(
             outcome = "brand_gone"  # deleted between the check above and this commit
             raise brand_gone() from None
     except Exception as exc:
-        db.rollback()
-        give_slot_back(db, ws_id, day)
+        # the clean-up may fail too (e.g. the connection is gone): its error is never re-raised, so
+        # the first error (which may carry the text as SQL parameters) cannot reach a log through
+        # the exception chain (review round 2 L-1); then the slot was not returned and the answer
+        # makes no such promise
+        returned = True
+        try:
+            db.rollback()
+            give_slot_back(db, ws_id, day)
+        except Exception as cleanup:  # noqa: BLE001 — any clean-up failure; logged by type only
+            returned = False
+            logger.error("outreach draft slot not returned: %s", type(cleanup).__name__)
         logger.info("outreach draft outcome=%s", outcome)  # the outcome only, never text
+        if not returned:
+            raise APIError(status_code=500, code="INTERNAL_ERROR", message=UNEXPECTED_SLOT_KEPT) from None
         if isinstance(exc, APIError):
             raise exc from None
         logger.error("outreach draft failed unexpectedly: %s", type(exc).__name__)

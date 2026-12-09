@@ -99,7 +99,7 @@ export function DraftForm({ submitting, failure, limitReached, companyDescriptio
             <span>Bağlantı koptu; taslak oluşmuş olabilir. Tekrar denemeden önce taslak listesini kontrol edin.</span>
           </div>
         )}
-        {failure?.kind === "message" &&<div style={errorBox}>Taslak oluşturulmadı: {failure.message}</div>}
+        {failure?.kind === "message" && <div style={errorBox}>Taslak oluşturulmadı: {failure.message}</div>}
         {(limitReached || failure?.kind === "limit") && (
           <div style={{ ...warn, color: "#FCD34D", fontSize: 15, display: "flex", flexDirection: "column", gap: 4 }}>
             <strong>Bugünkü 30 taslak hakkı doldu.</strong>

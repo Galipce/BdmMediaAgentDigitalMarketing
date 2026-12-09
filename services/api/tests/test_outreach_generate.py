@@ -120,7 +120,7 @@ def test_http_client_maps_ai_engine_answers(monkeypatch: pytest.MonkeyPatch):
 
 def test_unconfigured_ai_engine_is_unavailable(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("AI_ENGINE_URL", raising=False)
-    monkeypatch.setenv("AI_ENGINE_TOKEN", "tok")
+    monkeypatch.setenv("AI_ENGINE_TOKEN", "tok-0013-internal-token-long-enough")
     with pytest.raises(AIFailure) as failure:
         HttpAIClient().draft({})
     assert failure.value.code == "AI_UNAVAILABLE"
