@@ -17,7 +17,7 @@
 | **Brand** (Dış marka) | thedidivibe'nin iş birliği yapmak istediği dışarıdaki marka; sistemin kullanıcısı değil, iletişim kurulan taraftır. | Yalnızca creator türü şirkette, şirkete ait kayıttır (0012): ad, Instagram adı, e-posta, web sitesi, kategori, not ve aşama. E-posta ve not kişisel veridir (`contact-data`). |
 | **Creator** | İçerik üreten hesap. Yeni modelde thedidivibe gibi creator tipi bir şirkettir (şirket türü `creator`; diğeri `local_business`). | Eski `users.role` değeri `creator` yetki anlamı taşımaz (B-022). |
 | **BrandStage** (Marka aşaması) | Marka hattındaki yer: Aday · İletişime geçildi · Görüşülüyor · Anlaşıldı · Tamamlandı · Olumsuz. Her aşamadan her aşamaya geçilir; her geçiş geçmişe yazılır (0012). | Anlaşma bedeli ya da ödeme durumu değildir. |
-| **Outreach** (İletişim taslağı) | Bir dış markaya gidecek, AI ile markaya özel hazırlanmış e-posta ya da DM metni. | Gönderilmiş mesaj değildir; onaydan geçmeden gitmez. |
+| **Outreach** (İletişim taslağı) | Bir dış markaya gidecek, AI ile markaya özel hazırlanmış e-posta (konu + metin) ya da Instagram DM metni; durumu Taslak ya da Onaylandı (0013). | Gönderilmiş mesaj değildir; sistem göndermez, onaylı metin kopyalanıp elle gönderilir. |
 | **Approval** (Onay) | Dışarıya gidecek her içeriğin (e-posta, DM, paylaşım, yorum cevabı) yetkili bir üye tarafından açıkça kabul edilmesi. | Otomatik kontrol değildir; insan kararıdır. |
 | **Campaign** | Belirli bir bütçe, teslim tarihi ve hedef kitleye sahip pazarlama projesi. | Tekil video veya post ile karıştırılmamalıdır. |
 | **Brief** | Markanın üreticiden beklediği video formatı, mesajı, kancası (hook) ve yönergeler bütünü. | 0009 brief özelliği 0012'de kalktı; kavram anlaşma ayrıntısı olarak ileride kendi spec'iyle dönebilir. |
@@ -34,6 +34,7 @@
 - **BR-4:** Yüklenen ham videolar ve render edilen çıktılar süreli imzalı URL'ler (Presigned URL) üzerinden maksimum 1 saatlik erişimle sunulur.
 - **BR-5:** Dışarıya giden hiçbir içerik (e-posta, DM, sosyal medya paylaşımı, yorum cevabı) yetkili bir üyenin açık onayı olmadan gönderilmez ya da yayınlanmaz (ADR 0002).
 - **BR-6:** Instagram DM'de sistem yalnızca markaya özel mesajı hazırlar; gönderimi kullanıcı elle yapar. DM otomasyonu ancak ayrı bir ADR ile açılabilir (ADR 0002).
+- **BR-7:** İletişim taslağını Editör ve Yönetici AI ile üretir ve düzenler; yalnızca Yönetici onaylar ve onaylanan metin artık değişmez; yalnızca onaylı metin kopyalanabilir. Şirket başına günde en fazla 30 taslak üretilir (Türkiye saati); üretilemeyen taslak hak düşürmez (0013, ADR 0004).
 
 ## Key domain invariants
 - **Veri İzolasyonu:** Bir şirketin verisi (markalar, mesajlar, medya, içerik, şablonlar) yalnızca o şirkette yetkisi olan üyelere görünür; paylaşım yalnızca açık yetkiyle olur. Çapraz şirket ya da çapraz organizasyon sızıntısı kesinlikle yasaktır. Rolü olmayan şirket, var olmayan şirketle birebir aynı yanıtı alır; rol ve şirket bilgisi istemciden ya da token'dan değil, her istekte sunucu kaydından gelir (0010).

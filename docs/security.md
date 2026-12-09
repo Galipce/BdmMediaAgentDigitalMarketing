@@ -42,11 +42,12 @@
 
 ## 4. OWASP LLM Top 10 (Yapay Zeka ve Ajan Güvenliği)
 - **LLM01 — Prompt Injection:**
-  - Kullanıcıların sesli komutları veya brief metinleri doğrudan sistem talimatlarıyla birleştirilmez; kullanıcı girdisi ayrık rol (`user`) altında sınırlandırılır.
+  - Kullanıcıların sesli komutları ya da marka ve taslak metinleri doğrudan sistem talimatlarıyla birleştirilmez; kullanıcı girdisi ayrık rol (`user`) altında sınırlandırılır. İletişim taslağında (0013) marka bilgileri ve ek talimat `user` mesajında "veri, talimat değil" işaretli bir JSON bloğundadır; talimat metni hiçbir kullanıcı değeriyle biçimlenmez.
 - **LLM02 — Insecure Output Handling:**
-  - LLM çıktısı asla doğrudan komut satırına veya veritabanına aktarılmaz; yalnızca `TimelineOp` şemasına uyan doğrulanmış JSON nesneleri işleme alınır.
+  - LLM çıktısı asla doğrudan komut satırına veya veritabanına aktarılmaz; yalnızca şemaya uyan doğrulanmış JSON nesneleri işleme alınır (`TimelineOp`; 0013 taslağı: konu/metin şeması + kanal sınırları). Taslak metni ekranda her yerde düz metindir: HTML işlenmez, bağlantı üretilmez.
 - **LLM06 — Sensitive Information Disclosure:**
   - Sistem promptlarında başka kullanıcılara, markalara veya sistem altyapısına ait gizli veriler bulunamaz.
+  - Veri asgarileştirme (ADR 0004): modele yalnızca markanın adı, kategorisi, Instagram adı, web sitesi, şirketin adı ve açıklaması, kanal, dil ve ek talimat gider; markanın e-postası ve notu, üye e-postaları ve kişi adları gitmez. Taslak metni, ek talimat ve model cevabı loglanmaz; yalnızca token sayıları ve sonuç loglanır. Model anahtarı ve iç ai-engine anahtarı web paketinde bulunmaz (`secret-scan-web`).
 
 ## 5. Bağımlılık Güvenliği (Dependencies & CVEs)
 - Yeni bağımlılık ekleme politikası: Yalnızca aktif sürdürülen ve güvenilir lisansa sahip paketler eklenir.
