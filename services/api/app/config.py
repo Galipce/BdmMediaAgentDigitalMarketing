@@ -43,9 +43,13 @@ def get_ai_engine_url() -> str | None:
     return url.rstrip("/") or None
 
 
+AI_ENGINE_TOKEN_MIN = 32
+
+
 def get_ai_engine_token() -> str | None:
+    """Trimmed; shorter than 32 characters counts as not set (same rule in ai-engine, review L-3)."""
     token = os.environ.get("AI_ENGINE_TOKEN", "").strip()
-    return token or None
+    return token if len(token) >= AI_ENGINE_TOKEN_MIN else None
 
 
 AI_ENGINE_TIMEOUT_SECONDS = 30.0

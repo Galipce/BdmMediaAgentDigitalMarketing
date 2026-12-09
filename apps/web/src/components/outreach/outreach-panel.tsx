@@ -103,13 +103,16 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
     setStageConflict(null);
   };
 
-  const openDraft = async (id: string) => {
+  /** `notice` is shown once the draft is open (resetDraftFlags would otherwise clear it, review L-1) */
+  const openDraft = async (id: string, notice?: string) => {
     resetDraftFlags();
     setView({ name: "draft", id });
     setDraftState("loading");
     const res = await api.get(ws, brand.id, id);
-    if (res.ok) showDraft(res.data.draft);
-    else if (!fail(res)) {
+    if (res.ok) {
+      showDraft(res.data.draft);
+      if (notice) setError(notice);
+    } else if (!fail(res)) {
       setError(res.message);
       setDraftState("ready");
     }
@@ -133,7 +136,10 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
     } else if (res.code === "DAILY_LIMIT_REACHED") {
       setFormFailure({ kind: "limit" });
       void loadList();
-    } else if (AI_FAILURES.includes(res.code) || res.offline) {
+    } else if (res.offline) {
+      setFormFailure({ kind: "offline" });
+      void loadList();
+    } else if (AI_FAILURES.includes(res.code)) {
       setFormFailure({ kind: "ai" });
     } else if (!fail(res)) {
       setFormFailure({ kind: "message", message: res.message });
@@ -150,8 +156,7 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
       setDraft(res.data.draft);
       void loadList();
     } else if (res.code === "DRAFT_APPROVED") {
-      setError("Taslak kaydedilmedi: bu taslak bu arada onaylandı.");
-      void openDraft(draft.id);
+      void openDraft(draft.id, "Taslak kaydedilmedi: bu taslak bu arada onaylandı.");
     } else if (!fail(res)) {
       setError(`Taslak kaydedilmedi: ${res.details[0]?.message ?? res.message}`);
     }
@@ -262,7 +267,7 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
 
       {ready && showSplit && (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 20 }}>
-          <section aria-labelledby="ol-title" style={{ flex: "1 1 320px", maxWidth: 360, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }} className="bdm-outreach-list">
+          <section aria-labelledby="ol-title" style={{ flex: "1 1 320px", maxWidth: 360, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
               <h2 id="ol-title" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Taslaklar</h2>
               {canWrite && (

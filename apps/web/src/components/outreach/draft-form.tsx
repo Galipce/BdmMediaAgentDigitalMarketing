@@ -11,6 +11,8 @@ import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from
 export type DraftFormFailure =
   | { kind: "instruction"; message: string }
   | { kind: "ai" }
+  /** the request may have reached the server: the draft may exist and the slot may be used (review L-5) */
+  | { kind: "offline" }
   | { kind: "limit" }
   | { kind: "message"; message: string };
 
@@ -91,7 +93,13 @@ export function DraftForm({ submitting, failure, limitReached, companyDescriptio
             <button type="submit" style={secondaryButton}>Tekrar dene</button>
           </div>
         )}
-        {failure?.kind === "message" && <div style={errorBox}>Taslak oluşturulmadı: {failure.message}</div>}
+        {failure?.kind === "offline" && (
+          <div style={{ ...errorBox, display: "flex", flexDirection: "column", gap: 4 }}>
+            <strong style={{ color: "#FECACA" }}>Sonuç alınamadı.</strong>
+            <span>Bağlantı koptu; taslak oluşmuş olabilir. Tekrar denemeden önce taslak listesini kontrol edin.</span>
+          </div>
+        )}
+        {failure?.kind === "message" &&<div style={errorBox}>Taslak oluşturulmadı: {failure.message}</div>}
         {(limitReached || failure?.kind === "limit") && (
           <div style={{ ...warn, color: "#FCD34D", fontSize: 15, display: "flex", flexDirection: "column", gap: 4 }}>
             <strong>Bugünkü 30 taslak hakkı doldu.</strong>

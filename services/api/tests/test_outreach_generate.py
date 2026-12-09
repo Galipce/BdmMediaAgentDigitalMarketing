@@ -79,7 +79,7 @@ def test_brand_deleted_during_generation(api_client: TestClient, db_session: Ses
 
 def _client(handler, monkeypatch: pytest.MonkeyPatch) -> HttpAIClient:
     monkeypatch.setenv("AI_ENGINE_URL", "http://ai-engine.internal:8000/")
-    monkeypatch.setenv("AI_ENGINE_TOKEN", "tok-0013")
+    monkeypatch.setenv("AI_ENGINE_TOKEN", "tok-0013-internal-token-long-enough")
     return HttpAIClient(transport=httpx.MockTransport(handler))
 
 
@@ -92,7 +92,7 @@ def test_http_client_maps_ai_engine_answers(monkeypatch: pytest.MonkeyPatch):
 
     assert _client(ok, monkeypatch).draft({"channel": "email"}) == {"subject": "K", "body": "M"}
     assert str(seen[0].url) == "http://ai-engine.internal:8000/internal/v1/outreach/draft"
-    assert seen[0].headers["X-Internal-Token"] == "tok-0013"
+    assert seen[0].headers["X-Internal-Token"] == "tok-0013-internal-token-long-enough"
 
     cases = [
         (lambda r: httpx.Response(504, json={"error": {"code": "AI_TIMEOUT"}}), "AI_TIMEOUT"),

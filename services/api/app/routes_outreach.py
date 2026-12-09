@@ -10,10 +10,12 @@ Approval (R-5, AC-6): the draft row is locked and the approver's `expectedVersio
 Privacy (R-10, AC-12): no text, instruction or model answer is ever logged or put in a rejection.
 """
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Response
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .access import Member, current_member, require_manager_role
@@ -25,6 +27,7 @@ from .models import Brand, OutreachDailyUsage, OutreachDraft, Workspace, generat
 from .outreach_rules import (
     DAILY_DRAFTS,
     model_input,
+    model_text,
     next_reset,
     turkey_day,
     validate_approve,
@@ -35,7 +38,14 @@ from .routes_brands import brand_workspace, find_brand, require_writer
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands/{brand_id}/drafts", tags=["outreach"])
 
+logger = logging.getLogger("bdm.api.outreach")
+
 AI_FAILURE_MESSAGE = "Taslak hazırlanamadı. Günlük hakkınızdan düşülmedi; birazdan tekrar deneyin."
+UNEXPECTED = "Beklenmeyen bir hata oluştu. Günlük hakkınızdan düşülmedi; lütfen tekrar deneyin."
+
+
+def brand_gone() -> APIError:
+    return APIError(status_code=404, code="BRAND_NOT_FOUND", message="Marka bulunamadı.")
 
 
 def draft_not_found() -> APIError:
@@ -181,36 +191,59 @@ def generate_draft(
     ws_id, b_id = ws.id, brand.id
     day = turkey_day(now_utc())
     take_slot(db, ws_id, day)  # committed: no lock is held during the model call
+    # From here on, ANY failure gives the slot back and nothing is saved (AC-9, review M-1); an
+    # unexpected one answers with a fixed code and is never re-raised, so no traceback (which
+    # could carry the text as SQL parameters) reaches a log (AC-12).
+    outcome = "error"
     try:
-        result = ai.draft(payload)
-    except AIFailure as failure:
+        try:
+            answer = ai.draft(payload)
+        except AIFailure as failure:
+            outcome = failure.code
+            raise ai_error(failure.code) from None
+        text_ok = model_text(channel, answer)
+        if text_ok is None:
+            outcome = "AI_BAD_OUTPUT"
+            raise ai_error("AI_BAD_OUTPUT")
+        subject, text_body = text_ok
+        # the brand may have been deleted meanwhile: then nothing is saved and the slot goes back
+        ws, _ = brand_workspace(db, member, workspace_id)
+        brand_now = db.query(Brand).filter(Brand.id == b_id, Brand.workspace_id == ws.id).one_or_none()
+        if brand_now is None:
+            outcome = "brand_gone"
+            raise brand_gone()
+        now = now_utc()
+        draft = OutreachDraft(
+            id=generate_uuid7(),
+            brand_id=b_id,
+            workspace_id=ws_id,
+            channel=channel,
+            language=language,
+            instruction=instruction,
+            subject=subject,
+            body=text_body,
+            status="draft",
+            version=1,
+            created_by_user_id=member.user.id,
+            created_by_email=member.user.email,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(draft)
+        try:
+            db.commit()
+        except IntegrityError:
+            outcome = "brand_gone"  # deleted between the check above and this commit
+            raise brand_gone() from None
+    except Exception as exc:
+        db.rollback()
         give_slot_back(db, ws_id, day)
-        raise ai_error(failure.code) from None
-    # the brand may have been deleted meanwhile: then nothing is saved and the slot goes back
-    ws, _ = brand_workspace(db, member, workspace_id)
-    brand_now = db.query(Brand).filter(Brand.id == b_id, Brand.workspace_id == ws.id).one_or_none()
-    if brand_now is None:
-        give_slot_back(db, ws_id, day)
-        raise APIError(status_code=404, code="BRAND_NOT_FOUND", message="Marka bulunamadı.")
-    now = now_utc()
-    draft = OutreachDraft(
-        id=generate_uuid7(),
-        brand_id=b_id,
-        workspace_id=ws_id,
-        channel=channel,
-        language=language,
-        instruction=instruction,
-        subject=result["subject"] if channel == "email" else "",
-        body=result["body"],
-        status="draft",
-        version=1,
-        created_by_user_id=member.user.id,
-        created_by_email=member.user.email,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(draft)
-    db.commit()
+        logger.info("outreach draft outcome=%s", outcome)  # the outcome only, never text
+        if isinstance(exc, APIError):
+            raise exc from None
+        logger.error("outreach draft failed unexpectedly: %s", type(exc).__name__)
+        raise APIError(status_code=500, code="INTERNAL_ERROR", message=UNEXPECTED) from None
+    logger.info("outreach draft outcome=ok")
     db.refresh(draft)
     return {"draft": draft_view(draft), "quota": quota(db, ws)}
 

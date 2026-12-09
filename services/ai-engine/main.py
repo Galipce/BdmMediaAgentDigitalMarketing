@@ -721,12 +721,16 @@ def outreach_client_factory() -> Callable[[], outreach.ModelClient]:
     return outreach.default_client
 
 
+INTERNAL_TOKEN_MIN = 32
+
+
 def require_internal_token(
     x_internal_token: Annotated[str | None, Header()] = None,
 ) -> None:
-    expected = os.environ.get("AI_ENGINE_TOKEN", "")
-    given = x_internal_token or ""
-    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+    # Same rule as services/api config: trimmed, and shorter than 32 characters = not set (review L-3)
+    expected = os.environ.get("AI_ENGINE_TOKEN", "").strip()
+    given = (x_internal_token or "").strip()
+    if len(expected) < INTERNAL_TOKEN_MIN or not hmac.compare_digest(given.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="UNAUTHORIZED")
 
 

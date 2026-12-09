@@ -118,6 +118,23 @@ def validate_approve(body: Any) -> int:
     return version
 
 
+def unstorable(value: str) -> bool:
+    """NUL or a lone surrogate: PostgreSQL cannot store it (review 0013 M-1)."""
+    return any(c == "\x00" or "\ud800" <= c <= "\udfff" for c in value)
+
+
+def model_text(channel: str, answer: dict[str, str]) -> tuple[str, str] | None:
+    """The model's answer, checked again before it is stored: it is untrusted text (review 0013
+    M-1). None = the answer does not fit the channel; it is AI_BAD_OUTPUT, nothing is saved."""
+    subject = answer["subject"].strip() if channel == "email" else ""
+    body = answer["body"].strip()
+    if unstorable(subject) or unstorable(body) or "\n" in subject or "\r" in subject:
+        return None
+    if text_problems(channel, subject, body):
+        return None
+    return subject, body
+
+
 def model_input(brand: Brand, ws: Workspace, channel: str, language: str, instruction: str) -> dict[str, Any]:
     """R-3 / ADR 0004 madde 5 — the ONLY fields the model may see. The brand's e-mail and note,
     member e-mails, person names and other brands or workspaces never appear here."""
