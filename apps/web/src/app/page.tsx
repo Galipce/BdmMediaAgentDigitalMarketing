@@ -536,7 +536,12 @@ CTA: ${generatedStory.callToAction}`;
 
         {/* MARKALAR (Spec 0012): the brand pipeline of a creator workspace */}
         {tab === "brands" && (
-          <BrandsPanel key={workspace.id} workspace={workspace} onDenied={refreshMe} />
+          <BrandsPanel
+            key={workspace.id}
+            workspace={workspace}
+            onDenied={refreshMe}
+            onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
+          />
         )}
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}
