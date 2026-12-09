@@ -1,6 +1,6 @@
 # Spec 0013 — AI ile iletişim taslağı (e-posta ve DM)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0013-plan.md`
 - Self-critique: done
@@ -125,52 +125,52 @@ gelen cevaplar (Gmail, 0014), Instagram'a otomatik DM (ADR 0002 BR-6), toplu tas
   gibi"), 2026-12-09.
 
 ## Acceptance criteria
-- [ ] AC-1 — Taslak bölümü yalnızca creator türü şirketin marka sayfasında görünür; yerel işletme türü
+- [x] AC-1 — Taslak bölümü yalnızca creator türü şirketin marka sayfasında görünür; yerel işletme türü
   şirketin, rolü olmayan şirketin ya da başka şirketin markası için her taslak isteği (okuma dahil)
   var olmayan markayla aynı yanıtı alır; istekte gönderilen şirket, rol ya da sahiplik bilgisi yok
   sayılır.
-- [ ] AC-2 — Editör ve Yönetici, e-posta ve DM için, Türkçe ve İngilizce, ek talimatlı ve talimatsız
+- [x] AC-2 — Editör ve Yönetici, e-posta ve DM için, Türkçe ve İngilizce, ek talimatlı ve talimatsız
   taslak üretir; e-posta taslağı konu ve gövde, DM taslağı tek metin olarak kaydedilir; taslak Taslak
   durumundadır ve üreten üye ile zaman kaydedilir; dil seçilmezse Türkçe olur.
-- [ ] AC-3 — AI'ya giden istek yalnızca R-3'teki alanları taşır: markanın e-postası ve notu, üyelerin
+- [x] AC-3 — AI'ya giden istek yalnızca R-3'teki alanları taşır: markanın e-postası ve notu, üyelerin
   e-postaları ve başka marka ya da şirket verisi isteğin hiçbir yerinde bulunmaz; marka bilgileri ve
   ek talimat sabit talimatlardan ayrı bir veri bölümündedir (sahte AI istemcisinin yakaladığı istekle
   kanıtlanır).
-- [ ] AC-4 — Alan sınırları: ek talimat 500 karakter kabul, 501 red; geçersiz kanal ya da dil ve `null`
+- [x] AC-4 — Alan sınırları: ek talimat 500 karakter kabul, 501 red; geçersiz kanal ya da dil ve `null`
   gönderilen her alan sabit bir sebep koduyla reddedilir; düzenlemede e-posta konusu 1/150 kabul, boş ve
   151 red, gövde 5000 kabul, 5001 red, DM metni 1000 kabul, 1001 red; AI sınırı aşan ya da beklenen
   biçime uymayan metin döndürürse taslak kaydedilmez (R-9); HTML ya da bağlantı içeren metin ekranda
   düz metin olarak görünür ve işlenmez (G-10); şirket açıklaması boşken üretim yapılır ve form uyarıyı
   gösterir (G-4).
-- [ ] AC-5 — Editör ve Yönetici Taslak durumundaki metni düzenler; iki üyenin düzenlemesinden son
+- [x] AC-5 — Editör ve Yönetici Taslak durumundaki metni düzenler; iki üyenin düzenlemesinden son
   kaydedilen kalır; Onaylandı durumundaki taslağın düzenleme ve silme istekleri reddedilir ve metin
   değişmez; onaylı taslaktan "Taslak olarak çoğalt" aynı metinle yeni bir Taslak açar, AI'yı çağırmaz ve
   günlük hakkı düşürmez.
-- [ ] AC-6 — Yalnızca Yönetici (sahip dahil) onaylar; onay kimin ne zaman onayladığıyla kaydedilir;
+- [x] AC-6 — Yalnızca Yönetici (sahip dahil) onaylar; onay kimin ne zaman onayladığıyla kaydedilir;
   Editör ve İzleyici'nin onay isteği reddedilir; üye taslağı açtıktan sonra metin değiştiyse onay
   reddedilir, taslak onaylanmaz ve ekran güncel metni gösterir; aynı anda gönderilen düzenleme ve
   onaydan onaylanan metin her zaman onaylayanın gördüğü metindir.
-- [ ] AC-7 — Kopyalama kontrolleri yalnızca onaylı taslakta vardır; e-postada konu ve gövde ayrı
+- [x] AC-7 — Kopyalama kontrolleri yalnızca onaylı taslakta vardır; e-postada konu ve gövde ayrı
   kopyalanır, panoya giden metin onaylı metnin aynısıdır; kopyalama aşamayı değiştirmez; marka Aday
   ise öneri çıkar ve kabul edilirse aşama İletişime geçildi olur ve geçmişe yazılır; bu arada aşama
   başka bir üye tarafından değiştirildiyse aşama değişmez ve güncel aşama gösterilir; marka Aday değilse
   öneri çıkmaz; pano kullanılamazsa metin seçili olur ve "Kopyalanamadı" duyurulur.
-- [ ] AC-8 — Şirket başına günde 30 başarılı üretim kabul edilir, 31. sabit bir sebep koduyla reddedilir
+- [x] AC-8 — Şirket başına günde 30 başarılı üretim kabul edilir, 31. sabit bir sebep koduyla reddedilir
   ve ekran kalan hakkı 0 ve sıfırlanma zamanını gösterir; başarısız üretim hakkı düşürmez; başka şirketin
   hakkı etkilenmez; Türkiye saatiyle gece yarısından sonra hak yenilenir; sınırın son hakkı için aynı
   anda gönderilen iki üretimden yalnızca biri kabul edilir.
-- [ ] AC-9 — AI zaman aşımı, servis hatası, isteğin reddedilmesi ve beklenen biçime uymayan cevap
+- [x] AC-9 — AI zaman aşımı, servis hatası, isteğin reddedilmesi ve beklenen biçime uymayan cevap
   durumlarının her birinde taslak kaydedilmez, hak düşmez, sabit bir sebep kodu ve Türkçe mesaj döner ve
   yanıt model adını, anahtarı ya da iç hata metnini içermez.
-- [ ] AC-10 — Editör ve Yönetici onaylanmamış taslağı onay sorusundan sonra siler; silinen taslak
+- [x] AC-10 — Editör ve Yönetici onaylanmamış taslağı onay sorusundan sonra siler; silinen taslak
   geri gelmez; marka silinince bütün taslakları (onaylılar dahil) veritabanından kalkar; silinmiş taslak
   ya da marka için açık kalmış bir düzenleme ya da onay isteği "bulunamadı" yanıtı alır.
-- [ ] AC-11 — İzleyici taslak listesini ve taslağı görür; üretme, düzenleme, onaylama, silme ve
+- [x] AC-11 — İzleyici taslak listesini ve taslağı görür; üretme, düzenleme, onaylama, silme ve
   kopyalama kontrolleri ekranda yoktur ve bu istekleri reddedilir.
-- [ ] AC-12 — Taslak metni, ek talimat ve AI'nın cevabı hiçbir log satırına ve hata yanıtına yazılmaz;
+- [x] AC-12 — Taslak metni, ek talimat ve AI'nın cevabı hiçbir log satırına ve hata yanıtına yazılmaz;
   her üretim için token kullanımı ve sonuç loglanır; AI anahtarı hiçbir yanıtta, logda ve web
   paketinde bulunmaz.
-- [ ] AC-13 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir (telefon
+- [x] AC-13 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir (telefon
   genişliği dahil); gönderilirken düğmeler ikinci gönderime izin vermez; akışlar yalnızca klavyeyle
   tamamlanır; gerçek tarayıcıda otomatik erişilebilirlik denetimi (WCAG AA, kontrast dahil) ve ekran
   görüntüleriyle kanıtlanır; VERIFY'da gerçek modelle üretilmiş en az dört örnek taslak (E-posta/DM ×
@@ -178,18 +178,18 @@ gelen cevaplar (Gmail, 0014), Instagram'a otomatik DM (ADR 0002 BR-6), toplu tas
   mı, şirket adıyla mı imzalanmış (G-5, G-6).
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
-| Builder · Claude subagent tokens (review + verify) | |
+| Spec revisions | 0 (plan amendment'ları A-1…A-5; spec metni değişmedi) |
+| Fix rounds | 3 (review 1 → fix-1, review 2 → fix-2, verify 1 → fix-3) |
+| Review findings: real / noise / deferred | 24 / 12 / 5 (review 1–4 + verify 1–2; B-040, B-041, B-042, B-043, B-044; ek: B-035 genişletildi, B-039 açıldı) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
+| Builder · Claude subagent tokens (review + verify) | Claude Code (ADR 0003 kural 7 istisnası) · ~314k review (4 tur) + ~249k verify (2 tur) |
