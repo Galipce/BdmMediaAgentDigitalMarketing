@@ -25,7 +25,9 @@ toplu gönderim (C-1).
   fazla bir Gmail hesabı bağlanır (C-2, G-3).
   Bağlantıyı yalnızca o şirketin Yöneticisi (sahip dahil) kurar, değiştirir ve kaldırır. Bağlantı
   Google'ın kendi izin ekranından geçer; panel kullanıcıdan Gmail parolası istemez. İstenen izin
-  yalnızca "bu hesap adına e-posta gönder"dir; panel posta kutusunu okumaz (C-5).
+  yalnızca "bu hesap adına e-posta gönder"dir; panel posta kutusunu okumaz (C-5). Bağlı adresi
+  gösterebilmek için yalnızca hesabın e-posta adresi de okunur (kimlik izni; plan 0014 R-2, Galip
+  Badem, 2026-12-10).
 - R-2 — Bağlıyken ekran bağlı adresi, bağlayan üyeyi ve zamanı gösterir. Başka bir hesap bağlanırsa
   eskisinin yerini alır. Bağlantı şirkete aittir: bağlayan üye şirketten
   ayrılsa ya da rolü değişse de bağlantı kalır ve "bağlayan" bilgisi kayıt olarak görünür (G-6).
