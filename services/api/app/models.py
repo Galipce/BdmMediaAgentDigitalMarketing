@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -234,6 +235,17 @@ class OutreachDraft(Base):
     )
     approved_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # spec 0014: the Gmail send record. send_state: None | sending | sent | unknown (R-6, R-7a)
+    send_state: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    send_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    sent_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    sent_to: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    sent_manually: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class OutreachDailyUsage(Base):
@@ -246,3 +258,40 @@ class OutreachDailyUsage(Base):
     )
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+# --- Spec 0014 / ADR 0005: the company's Gmail connection --------------------------------------------
+
+
+class GmailConnection(Base):
+    """At most one per workspace (C-2). It belongs to the workspace: the member who linked it is only a
+    record (G-6). `refresh_token_enc` is AES-GCM bound to the workspace (token_crypto); never logged."""
+
+    __tablename__ = "gmail_connections"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    address: Mapped[str] = mapped_column(String(254), nullable=False)
+    refresh_token_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    key_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)  # linked | broken
+    linked_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    linked_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class OAuthState(Base):
+    """One pending Google consent: single use, 10 minutes (ADR 0005). Only the hash of the state is kept."""
+
+    __tablename__ = "oauth_states"
+
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code_verifier: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
