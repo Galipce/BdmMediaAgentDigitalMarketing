@@ -70,11 +70,22 @@ class GoogleOAuth:
         self.redirect_uri = redirect_uri
 
 
+def _redirect_ok(uri: str) -> bool:
+    """https anywhere; plain http only on localhost itself, never "http://localhost.example.com"
+    (review round 1 I-3)."""
+    from urllib.parse import urlparse
+
+    parts = urlparse(uri)
+    if parts.scheme == "https":
+        return bool(parts.hostname)
+    return parts.scheme == "http" and parts.hostname == "localhost"
+
+
 def get_google_oauth() -> GoogleOAuth | None:
     client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
     redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip()
-    if not client_id or not client_secret or not redirect_uri.startswith(("https://", "http://localhost")):
+    if not client_id or not client_secret or not _redirect_ok(redirect_uri):
         return None
     return GoogleOAuth(client_id, client_secret, redirect_uri)
 

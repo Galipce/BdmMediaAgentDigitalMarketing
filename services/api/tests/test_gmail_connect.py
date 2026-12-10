@@ -152,3 +152,20 @@ def test_unavailable_without_configuration(api_client: TestClient, db_session: S
             assert code(s.manager.post(f"{gmail_url(s.ws['id'])}/connect")) == "GMAIL_UNAVAILABLE"
         finally:
             os.environ["EXTERNAL_TOKEN_KEY"] = saved
+
+
+def test_redirect_must_be_https_or_localhost(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 I-3."""
+    from app.config import get_google_oauth
+
+    with fake_gmail():
+        saved = os.environ["GOOGLE_REDIRECT_URI"]
+        try:
+            for bad in ("http://localhost.evil.com/cb", "http://example.com/cb", "ftp://localhost/cb", "https:///cb", ""):
+                os.environ["GOOGLE_REDIRECT_URI"] = bad
+                assert get_google_oauth() is None, bad
+            for good in ("http://localhost:3000/api/oauth/google/callback", "https://panel.ornek.com/api/oauth/google/callback"):
+                os.environ["GOOGLE_REDIRECT_URI"] = good
+                assert get_google_oauth() is not None, good
+        finally:
+            os.environ["GOOGLE_REDIRECT_URI"] = saved
