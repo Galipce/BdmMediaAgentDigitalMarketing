@@ -8,6 +8,7 @@ body are the approved text, unchanged. Nothing here is logged.
 from __future__ import annotations
 
 import uuid
+from typing import Any
 from email import policy
 from email.headerregistry import Address
 from email.message import EmailMessage
@@ -77,3 +78,19 @@ def build_message(sender_name: str, sender_address: str, to: str, subject: str, 
     msg["Message-ID"] = _clean_header(message_id)
     msg.set_content(body, subtype="plain", charset="utf-8")
     return msg.as_bytes()
+
+
+def validate_send(body: Any) -> bool:
+    """The send request: only an optional `force` flag (no recipient, CC, BCC or attachment, R-4)."""
+    from .brand_rules import BRAND_IGNORED
+    from .field_rules import detail, null_and_unknown_details
+    from .workspace_rules import require_object, validation_failed
+
+    data = {} if body is None else require_object(body)
+    errors = null_and_unknown_details(data, ("force",), BRAND_IGNORED)
+    force = data.get("force", False)
+    if force is not None and not isinstance(force, bool):
+        errors.append(detail("force", "FORCE_INVALID", "Geçersiz değer."))
+    if errors:
+        raise validation_failed(errors)
+    return bool(force)

@@ -120,3 +120,20 @@ def user_id(email: str) -> str:
 
 def gmail_url(workspace_id: str) -> str:
     return f"/api/workspaces/{workspace_id}/gmail"
+
+
+def approved_email(s: Any, **body: Any) -> dict[str, Any]:
+    """An approved e-mail draft on the setup's brand (spec 0013 flow, the fake AI in place)."""
+    d = s.draft(**body)
+    resp = s.manager.post(f"{s.base}/{d['id']}/approve", json={"expectedVersion": d["version"]})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["draft"]
+
+
+def send(client: Any, s: Any, draft_id: str, **body: Any) -> Any:
+    return client.post(f"{s.base}/{draft_id}/send", json=body)
+
+
+def text_of(msg: Any) -> str:
+    """The body as the reader sees it: the wire form uses CRLF line ends (RFC 5322)."""
+    return msg.get_content().replace("\r\n", "\n").rstrip("\n")

@@ -55,3 +55,30 @@ def test_no_token_in_responses_or_logs(api_client: TestClient, db_session: Sessi
                 assert secret not in text, secret
         # the answer's shape has no token field at all
         assert "token" not in s.manager.get(gmail_url(s.ws["id"])).text.lower()
+
+
+def test_text_and_recipient_never_logged(api_client: TestClient, db_session: Session, fixed_now, caplog: pytest.LogCaptureFixture):
+    from tests.gmail_flow import approved_email, send
+    from tests.outreach_flow import EMAIL, fake_ai
+
+    caplog.set_level(logging.DEBUG)
+    subject, body = "GIZLI-KONU-0014 iş birliği", "GIZLI-GOVDE-0014 Merhaba"
+    with fake_ai() as ai, fake_gmail() as g:
+        ai.result = {"subject": subject, "body": body}
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        bodies = []
+        for failure in ("GMAIL_REJECTED", "GMAIL_SEND_UNKNOWN"):
+            g.send_error = failure
+            bodies.append(send(s.manager, s, approved_email(s)["id"]).text)
+        g.send_error = None
+        bodies.append(send(s.manager, s, approved_email(s)["id"]).text)
+        g.token_error = "GMAIL_BROKEN"
+        bodies.append(send(s.manager, s, approved_email(s)["id"]).text)
+        for secret in (subject, body, EMAIL, "GIZLI", *SECRETS):
+            assert secret not in caplog.text, secret
+        for text in bodies:
+            for secret in SECRETS:
+                assert secret not in text, secret
+        assert "outreach send outcome=ok" in caplog.text
+        assert "outreach send outcome=GMAIL_SEND_UNKNOWN" in caplog.text
