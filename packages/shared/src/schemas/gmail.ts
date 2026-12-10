@@ -47,8 +47,9 @@ export const SendStateSchema = z.enum(["sending", "sent", "unknown"]);
 export type SendState = z.infer<typeof SendStateSchema>;
 
 /** Spec 0015 C-7: a send names its recipients, chosen from the brand's contacts; the server checks
- * each one is still a contact. `force` (only from the unknown state, R-7a) names none: it goes to the
- * unknown attempt's own recipients, checked again (G-4). */
+ * each one is still a contact. `force` (only from the unknown state, R-7a) may name none: it then goes
+ * to the unknown attempt's own recipients, checked again (G-4); after "Alıcılar değişti" it names the
+ * ones chosen again from the current list (plan A-1). To and CC always come together. */
 export const DraftSendInputSchema = z
   .object({
     to: z.array(z.string()).optional(),
@@ -56,7 +57,8 @@ export const DraftSendInputSchema = z
     force: z.boolean().optional(),
   })
   .strict()
-  .refine((v) => (v.force === true ? v.to === undefined && v.cc === undefined : v.to !== undefined && v.cc !== undefined));
+  .refine((v) => (v.to === undefined) === (v.cc === undefined))
+  .refine((v) => v.force === true || v.to !== undefined);
 export type DraftSendInput = z.infer<typeof DraftSendInputSchema>;
 
 /** The timeout of one send; past it the result is unknown (spec Constraints). */

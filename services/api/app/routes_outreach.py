@@ -484,8 +484,9 @@ def send_draft(
     contacts = ordered_contacts(db, brand.id)
     if not contacts:
         raise refuse("BRAND_NO_CONTACTS")
-    if force:
-        # G-4: "Yine de gönder" goes to the unknown attempt's own recipients, checked again
+    if asked_to is None:
+        # G-4: "Yine de gönder" goes to the unknown attempt's own recipients, checked again (a forced
+        # send may instead name the ones chosen again after "Alıcılar değişti", plan A-1)
         asked_to, asked_cc = list(draft.recipients_to), list(draft.recipients_cc)
     # C-7, CB-6: every recipient must still be a contact of this brand at send time; the contact's
     # saved address is what goes out

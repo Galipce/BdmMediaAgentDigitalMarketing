@@ -207,9 +207,10 @@ def test_force_uses_attempt_recipients_and_revalidates(api_client: TestClient, d
         g.send_error = "GMAIL_SEND_UNKNOWN"
         send(s.manager, s, d["id"], to=[EMAIL, AYSE], cc=[MERT])
         g.send_error = None
-        # a forced resend names no recipients
-        named = send(s.manager, s, d["id"], force=True, to=[EMAIL], cc=[])
-        assert named.status_code == 422
+        # To and CC always come together
+        half = send(s.manager, s, d["id"], force=True, to=[EMAIL])
+        assert half.status_code == 422 and g.sent == []
+        # naming none: the attempt's own recipients go
         out = send(s.manager, s, d["id"], force=True)
         assert out.status_code == 200, out.text
         msg = parsed(g.sent[0])
@@ -225,6 +226,17 @@ def test_force_uses_attempt_recipients_and_revalidates(api_client: TestClient, d
         assert refused.status_code == 409 and code(refused) == "RECIPIENTS_CHANGED"
         assert len(g.sent) == 1
         assert draft(s, other["id"])["sendState"] == "unknown"
+        # plan A-1: chosen again from the current list, the forced send goes to the new choice, checked
+        stale = send(s.manager, s, other["id"], force=True, to=[EMAIL], cc=[MERT])
+        assert stale.status_code == 409 and code(stale) == "RECIPIENTS_CHANGED"
+        again = send(s.manager, s, other["id"], force=True, to=[EMAIL], cc=[AYSE])
+        assert again.status_code == 200, again.text
+        msg = parsed(g.sent[1])
+        assert (addrs(msg["To"]), addrs(msg["Cc"])) == ([EMAIL], [AYSE])
+        assert (again.json()["draft"]["sentTo"], again.json()["draft"]["sentCc"]) == ([EMAIL], [AYSE])
+        # a forced send still needs the unknown state
+        third = approved_email(s)
+        assert code(send(s.manager, s, third["id"], force=True, to=[EMAIL], cc=[])) == "DRAFT_NOT_UNKNOWN"
 
 
 def test_recipients_never_logged(

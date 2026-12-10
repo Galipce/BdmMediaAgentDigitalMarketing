@@ -99,10 +99,11 @@ def build_message(
     return msg.as_bytes()
 
 
-def validate_send(body: Any) -> tuple[bool, list[str], list[str]]:
+def validate_send(body: Any) -> tuple[bool, list[str] | None, list[str]]:
     """Spec 0015 (C-7, CB-6): the send names its To and CC addresses, chosen from the brand's
-    contacts; no BCC or attachment. `force` (only from the unknown state, G-4) names none: it goes
-    to the unknown attempt's own recipients. Returns (force, to, cc)."""
+    contacts; no BCC or attachment. `force` (only from the unknown state, G-4) may name none — `to`
+    is then None and the unknown attempt's own recipients go — or the ones chosen again from the
+    current list after "Alıcılar değişti" (plan A-1). Returns (force, to, cc)."""
     from .brand_rules import BRAND_IGNORED
     from .contact_rules import validate_recipients
     from .field_rules import detail, null_and_unknown_details
@@ -116,13 +117,9 @@ def validate_send(body: Any) -> tuple[bool, list[str], list[str]]:
         force = False
     if errors:
         raise validation_failed(errors)
-    if force:
-        if "to" in data or "cc" in data:
-            raise validation_failed(
-                [detail("to", "RECIPIENTS_INVALID", "Yine de gönder önceki denemenin alıcılarına gider.")]
-            )
-        return True, [], []
+    if force and "to" not in data and "cc" not in data:
+        return True, None, []
     to, cc = validate_recipients(data, errors)
     if errors:
         raise validation_failed(errors)
-    return False, to, cc
+    return bool(force), to, cc

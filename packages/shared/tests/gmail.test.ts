@@ -41,7 +41,9 @@ describe("Spec 0014 Gmail schemas", () => {
     assert.equal(DraftSendInputSchema.safeParse({}).success, false);
     assert.equal(DraftSendInputSchema.safeParse({ to: ["a@b.co"] }).success, false);
     assert.equal(DraftSendInputSchema.safeParse({ to: "x@y.com", cc: [] }).success, false);
-    assert.equal(DraftSendInputSchema.safeParse({ force: true, to: ["a@b.co"], cc: [] }).success, false);
+    // plan A-1: a forced resend may name the recipients chosen again after "Alıcılar değişti"
+    assert.equal(DraftSendInputSchema.safeParse({ force: true, to: ["a@b.co"], cc: [] }).success, true);
+    assert.equal(DraftSendInputSchema.safeParse({ force: true, to: ["a@b.co"] }).success, false);
     assert.equal(DraftSendInputSchema.safeParse({ to: ["a@b.co"], cc: [], bcc: ["x@y.co"] }).success, false);
     assert.equal(DraftSendInputSchema.safeParse({ to: ["a@b.co"], cc: [], attachments: [] }).success, false);
     assert.equal(DraftSendInputSchema.safeParse({ force: "yes" }).success, false);
