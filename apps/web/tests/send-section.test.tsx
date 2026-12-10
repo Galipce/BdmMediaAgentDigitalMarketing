@@ -390,4 +390,29 @@ describe("Send section — contacts and recipients (spec 0015)", () => {
     assert.deepEqual(out.log.filter((l) => l.startsWith("send")), ["send d2 force"]);
     unmount();
   });
+
+  it("V-1: both dialogs fit the viewport below the overlay's top space; a long list scrolls inside", async () => {
+    // jsdom does no layout: the proof is that the height limit subtracts the same top space the
+    // overlay leaves (plus its bottom padding), so the buttons can never fall below the screen.
+    const fits = (dialog: HTMLElement) => {
+      const top = (dialog.parentElement as HTMLElement).style.paddingTop;
+      assert.ok(top !== "", "the overlay leaves a top space");
+      // the browser may reorder the subtracted terms; what matters is which ones are subtracted
+      const max = dialog.style.maxHeight;
+      assert.ok(max.startsWith("calc(100dvh - "), max);
+      assert.ok(max.includes(`- ${top}`) && max.includes("- 24px"), max);
+      assert.equal((dialog.parentElement as HTMLElement).style.paddingBottom, "24px");
+      assert.equal(dialog.style.overflowY, "auto");
+    };
+    const send = await panel();
+    fireEvent.click(byText(send.container, "Gmail ile gönder")!);
+    fits(send.container.querySelector<HTMLElement>("[role='dialog']")!);
+    send.unmount();
+
+    const unknown = { ...APPROVED_EMAIL, sendState: "unknown" as const, sentTo: ["is@lavanta.com"] };
+    const resend = await panel({ drafts: [makeDraft("d1"), unknown] });
+    fireEvent.click(byText(resend.container, "Yine de gönder")!);
+    fits(resend.container.querySelector<HTMLElement>("[role='alertdialog']")!);
+    resend.unmount();
+  });
 });

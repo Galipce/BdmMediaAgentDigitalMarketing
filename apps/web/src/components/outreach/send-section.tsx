@@ -120,6 +120,9 @@ function useDialog(open: boolean, locked: boolean, close: () => void) {
   return { cancelRef, confirmRef, dialogRef };
 }
 
+// The dialog starts lower on a tall screen, but its whole height, buttons included, always fits
+// the viewport; a long recipient list scrolls inside the dialog (spec 0015 VERIFY V-1).
+const OVERLAY_TOP = "clamp(24px, 12vh, 200px)";
 const overlay: React.CSSProperties = {
   position: "fixed",
   inset: 0,
@@ -128,7 +131,7 @@ const overlay: React.CSSProperties = {
   display: "flex",
   alignItems: "flex-start",
   justifyContent: "center",
-  padding: "200px 24px 24px",
+  padding: `${OVERLAY_TOP} 24px 24px`,
   boxSizing: "border-box",
 };
 const dialogBox: React.CSSProperties = {
@@ -142,6 +145,8 @@ const dialogBox: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 16,
+  maxHeight: `calc(100dvh - ${OVERLAY_TOP} - 24px)`,
+  overflowY: "auto",
 };
 
 export function SendSection(props: SendSectionProps) {
@@ -352,7 +357,7 @@ export function SendSection(props: SendSectionProps) {
 
       {dialog === "send" && (
         <div style={overlay}>
-          <section ref={sendDialog.dialogRef} role="dialog" aria-modal="true" aria-labelledby="sx-title" aria-describedby="sx-desc" style={{ ...dialogBox, maxWidth: 560, maxHeight: "calc(100vh - 120px)", overflowY: "auto" }}>
+          <section ref={sendDialog.dialogRef} role="dialog" aria-modal="true" aria-labelledby="sx-title" aria-describedby="sx-desc" style={{ ...dialogBox, maxWidth: 560 }}>
             <h2 id="sx-title" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Bu e-posta gönderilsin mi?</h2>
             <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "max-content 1fr", gap: "8px 14px", fontSize: 15, lineHeight: 1.5 }}>
               <dt style={{ color: ui.muted }}>Gönderen</dt>
