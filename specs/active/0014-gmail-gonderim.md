@@ -1,6 +1,6 @@
 # Spec 0014 — Gmail bağlantısı ve onaylı e-postanın gönderimi
 
-- Status: Draft
+- Status: Approved
 - Mode: lite
 - Plan: `specs/plans/0014-plan.md`
 - Self-critique: done — G-1–G-10, önerilerin aynen kabulü (Galip Badem, 2026-12-10)
