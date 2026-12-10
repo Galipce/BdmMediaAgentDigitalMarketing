@@ -1,6 +1,6 @@
 # Spec 0014 — Gmail bağlantısı ve onaylı e-postanın gönderimi
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0014-plan.md`
 - Self-critique: done — G-1–G-10, önerilerin aynen kabulü (Galip Badem, 2026-12-10)
@@ -136,63 +136,63 @@ toplu gönderim (C-1).
   - Google uygulama doğrulaması ve güvenlik denetimi.
 
 ## Acceptance criteria
-- [ ] AC-1 — Yönetici (sahip dahil) Google izin ekranından geçerek şirkete bir Gmail hesabı bağlar;
+- [x] AC-1 — Yönetici (sahip dahil) Google izin ekranından geçerek şirkete bir Gmail hesabı bağlar;
   istenen izin yalnızca gönderimdir; ekran bağlı adresi, bağlayan üyeyi ve zamanı gösterir. Başka
   hesap bağlanınca eskisinin yerini alır. İzin verilmeden dönülürse bağlantı kurulmaz ve "Bağlantı
   kurulmadı" görünür.
-- [ ] AC-2 — Bağlantı kaldırılınca saklanan erişim bilgisi hemen silinir ve sonraki gönderim "bağlı
+- [x] AC-2 — Bağlantı kaldırılınca saklanan erişim bilgisi hemen silinir ve sonraki gönderim "bağlı
   değil" sebebiyle reddedilir; Google'daki iznin geri alınması başarısız olsa da silme gerçekleşir ve
   ekran bunu not eder; önceki gönderim kayıtları kalır.
-- [ ] AC-3 — Google erişimi reddedince bağlantı "Bağlantı koptu" olur, gönderim sabit sebeple reddedilir
+- [x] AC-3 — Google erişimi reddedince bağlantı "Bağlantı koptu" olur, gönderim sabit sebeple reddedilir
   ve "Gmail bağlantısı koptu; Yönetici yeniden bağlamalı" görünür; yeniden bağlanınca gönderim yapılır.
-- [ ] AC-4 — Yönetici onaylı bir e-posta taslağını onay adımından (gönderen, alıcı, konu) geçerek
+- [x] AC-4 — Yönetici onaylı bir e-posta taslağını onay adımından (gönderen, alıcı, konu) geçerek
   gönderir; giden e-postanın alıcısı markanın kayıtlı e-postası, konusu ve gövdesi onaylanan metnin
   aynısıdır, CC/BCC/ek yoktur; taslak "Gönderildi" olur ve gönderen, zaman, alıcı listede ve taslakta
   görünür. Gönderen adı şirket adı, adresi bağlı Gmail adresidir; e-posta düz metin ve UTF-8'dir,
   Türkçe karakterli konu ve gövde bozulmadan görünür. Onay adımında vazgeçilirse hiçbir şey
   gönderilmez.
-- [ ] AC-5 — Gönderim reddedilir ve kontrol ekranda yoktur: onaylanmamış taslak, DM taslağı, markanın
+- [x] AC-5 — Gönderim reddedilir ve kontrol ekranda yoktur: onaylanmamış taslak, DM taslağı, markanın
   e-postası boş (açıklama görünür), Gmail bağlı değil (açıklama; Yönetici'ye bağlantı yolu), Editör,
   İzleyici. Her ret sabit sebep kodu ve Türkçe mesajla döner.
-- [ ] AC-6 — Gönderilmiş taslak bir daha gönderilemez ve silinemez; aynı taslak için aynı anda gelen iki
+- [x] AC-6 — Gönderilmiş taslak bir daha gönderilemez ve silinemez; aynı taslak için aynı anda gelen iki
   gönderim isteğinden en fazla biri e-posta gönderir; gönderim sürerken arayüz ikinci gönderim
   yapmaz. "Taslak olarak çoğalt" yeni bir Taslak açar.
-- [ ] AC-7 — Gönderim sonucu belli şekilde başarısız olunca (Gmail reddi, ağ hatası, Gmail gönderim
+- [x] AC-7 — Gönderim sonucu belli şekilde başarısız olunca (Gmail reddi, ağ hatası, Gmail gönderim
   sınırı) taslak onaylı kalır, "Gönderildi" olmaz, sabit sebep kodu ve Türkçe mesaj döner ("Tekrar
   dene"); yanıtta erişim bilgisi ya da Google'ın iç ayrıntısı yoktur.
-- [ ] AC-7a — Gönderim 30 saniyede bitmezse ya da Gmail'den kesin cevap alınamazsa (A-2) taslak
+- [x] AC-7a — Gönderim 30 saniyede bitmezse ya da Gmail'den kesin cevap alınamazsa (A-2) taslak
   "Gönderim sonucu bilinmiyor" olur, Gönderilenler notu
   görünür ve normal gönder kontrolü yoktur; "Gönderildi olarak işaretle" taslağı Gönderildi yapar ve
   kayıt "elle işaretlendi" der (e-posta gönderilmez); "Yine de gönder" ayrı onaydan sonra gönderir;
   bu iki kontrol yalnızca Yönetici'dedir.
-- [ ] AC-8 — Gönderimden sonra marka Aday ise "Aşamayı İletişime geçildi yap" önerisi çıkar; aşama
+- [x] AC-8 — Gönderimden sonra marka Aday ise "Aşamayı İletişime geçildi yap" önerisi çıkar; aşama
   kendiliğinden değişmez; öneri kabul edilince 0012'nin aşama değişikliği ve geçmiş kaydı yapılır,
   bu arada aşama değiştiyse 0012 R-9 geçerlidir.
-- [ ] AC-9 — Bağlantıyı yalnızca o şirketin Yöneticisi kurar ve kaldırır; bağlantı yalnızca creator
+- [x] AC-9 — Bağlantıyı yalnızca o şirketin Yöneticisi kurar ve kaldırır; bağlantı yalnızca creator
   türü şirkette vardır; bağlayan üye ayrılınca ya da rolü değişince bağlantı ve "bağlayan" kaydı kalır; Editör ve İzleyici yalnızca
   durumu görür, istekleri reddedilir. Bir şirketin bağlantısı başka bir şirketin hiçbir gönderiminde
   kullanılmaz; yerel işletme türü ve görülemeyen şirkette istekler "şirket yok" gibi yanıtlanır.
-- [ ] AC-10 — Gmail erişim bilgisi hiçbir yanıtta, logda, hata mesajında ya da web paketinde yoktur ve
+- [x] AC-10 — Gmail erişim bilgisi hiçbir yanıtta, logda, hata mesajında ya da web paketinde yoktur ve
   saklanırken şifrelidir (saklanan değer düz metin değildir); gönderilen metin ve alıcı adres loga
   yazılmaz, yalnızca sonuç ve sebep loglanır.
-- [ ] AC-11 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; akışlar yalnızca klavyeyle tamamlanır,
+- [x] AC-11 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; akışlar yalnızca klavyeyle tamamlanır,
   onay adımı diyalog kurallarına uyar, gönderim durumları duyurulur, telefon genişliğinde tek sütun;
   otomatik erişilebilirlik denetimi ihlal göstermez. VERIFY'da gerçek hesapla en az bir gerçek
   gönderim insan tarafından gözlemlenir (Türkçe karakterler, gönderen adı dahil).
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
-| Builder · Claude subagent tokens (review + verify) | |
+| Spec revisions | 1 (A-4: R-7a/AC-7a metni A-2'ye göre; plan amendment'ları A-1…A-5) |
+| Fix rounds | 2 (review 1 → fix-1, review 2 → fix-2) |
+| Review findings: real / noise / deferred | 15 / 6 / 5 (review 1–3 + verify 1; B-046, B-047, B-048, B-049, B-050; review 2 Info-1 investigate → VERIFY'da insan gözlemiyle sorun yok) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
+| Builder · Claude subagent tokens (review + verify) | Claude Code (ADR 0003 kural 7 istisnası) · ~251k review (3 tur) + ~204k verify (1 tur) |
