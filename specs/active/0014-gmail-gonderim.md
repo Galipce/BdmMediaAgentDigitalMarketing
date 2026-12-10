@@ -54,8 +54,9 @@ toplu gönderim (C-1).
 - R-7 — Sonucu belli başarısızlıkta (Gmail'in açık reddi, ağ hatası, bağlantı koptu, gönderim sınırı)
   taslak "Gönderildi" olmaz, onaylı kalır ve sabit bir sebep koduyla Türkçe bir mesaj döner ("Tekrar
   dene"); yanıtta erişim bilgisi ya da Google'ın iç ayrıntısı bulunmaz (C-7).
-- R-7a — Zaman aşımında sonuç belirsizdir (Gmail göndermiş olabilir): taslak "Gönderim sonucu
-  bilinmiyor" durumuna geçer ve "Gmail'in Gönderilenler klasörünü kontrol edin" notu görünür. Bu
+- R-7a — Zaman aşımında ve Gmail'den kesin cevap alınamadığında (Google'ın sunucu hatası, istek
+  yarıda kopan bağlantı; plan 0014 A-2) sonuç belirsizdir (Gmail göndermiş olabilir): taslak "Gönderim
+  sonucu bilinmiyor" durumuna geçer ve "Gmail'in Gönderilenler klasörünü kontrol edin" notu görünür. Bu
   durumda normal gönder kontrolü yoktur; Yönetici ya "Gönderildi olarak işaretle"yi seçer (taslak
   Gönderildi olur, işaretleyen üye ve zaman kaydedilir, kayıt "elle işaretlendi" der) ya da "Yine de
   gönder"i seçer; bu, markanın e-postayı iki kez alabileceğini söyleyen ayrı bir onay ister (G-4).
@@ -159,7 +160,8 @@ toplu gönderim (C-1).
 - [ ] AC-7 — Gönderim sonucu belli şekilde başarısız olunca (Gmail reddi, ağ hatası, Gmail gönderim
   sınırı) taslak onaylı kalır, "Gönderildi" olmaz, sabit sebep kodu ve Türkçe mesaj döner ("Tekrar
   dene"); yanıtta erişim bilgisi ya da Google'ın iç ayrıntısı yoktur.
-- [ ] AC-7a — Gönderim 30 saniyede bitmezse taslak "Gönderim sonucu bilinmiyor" olur, Gönderilenler notu
+- [ ] AC-7a — Gönderim 30 saniyede bitmezse ya da Gmail'den kesin cevap alınamazsa (A-2) taslak
+  "Gönderim sonucu bilinmiyor" olur, Gönderilenler notu
   görünür ve normal gönder kontrolü yoktur; "Gönderildi olarak işaretle" taslağı Gönderildi yapar ve
   kayıt "elle işaretlendi" der (e-posta gönderilmez); "Yine de gönder" ayrı onaydan sonra gönderir;
   bu iki kontrol yalnızca Yönetici'dedir.
