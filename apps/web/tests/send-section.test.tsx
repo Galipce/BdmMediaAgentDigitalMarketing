@@ -1,7 +1,7 @@
 import { axeViolations } from "./dom-setup.ts";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { brand, failure, fakeApi, wsOf } from "./brands-fixtures.ts";
+import { brand, contact, failure, fakeApi, wsOf } from "./brands-fixtures.ts";
 import { fakeOutreach, makeDraft } from "./outreach-fixtures.ts";
 import { APPROVED_EMAIL, NOT_LINKED, connection, fakeGmail, sendCalls, sentDraft } from "./gmail-fixtures.ts";
 
@@ -30,12 +30,14 @@ async function panel(o: Opts = {}) {
   const drafts = o.drafts ?? [makeDraft("d1"), APPROVED_EMAIL];
   const out = fakeOutreach(drafts);
   Object.assign(out.api as object, sendCalls(out.drafts, out.log, o.answer));
-  const b = brand("b1", "Lavanta Kozmetik", o.stage ?? "candidate", { email: o.email ?? "is@lavanta.com" });
-  const brands = fakeApi([b], o.stageOverride ? { stage: o.stageOverride } : {});
+  // spec 0015: the brand's address is its primary contact; "" = a brand with no contact
+  const b = brand("b1", "Lavanta Kozmetik", o.stage ?? "candidate");
+  const contacts = o.email === "" ? [] : [contact("c1", o.email ?? "is@lavanta.com", true)];
+  const brands = fakeApi([b], o.stageOverride ? { stage: o.stageOverride } : {}, { b1: contacts });
   const g = fakeGmail(o.gmail ?? connection());
   const v = render(
     React.createElement(OutreachPanel, {
-      workspace: wsOf(o.role ?? "manager"), brand: b, onBack: noop, onBrandChanged: noop, onDenied: noop,
+      workspace: wsOf(o.role ?? "manager"), brand: b, contacts, onBack: noop, onBrandChanged: noop, onDenied: noop,
       api: out.api, brands: brands.api, gmail: g.api, onOpenGmail: o.onOpenGmail,
     }),
   );
@@ -50,25 +52,30 @@ async function panel(o: Opts = {}) {
 }
 
 describe("Send section (spec 0014)", () => {
-  it("confirm shows from, to, subject; cancel sends nothing; Esc closes and the focus returns (AC-4, AC-11)", async () => {
+  // spec 0015 supersedes 0014/AC-4 (one recipient): the confirmation chooses each contact (C-3)
+  it("confirm shows from, recipients to choose, subject; cancel sends nothing; Esc closes and the focus returns (AC-4, AC-11)", async () => {
     const { container, out, unmount } = await panel();
     const section = container.querySelector("[data-testid='send-section']")!;
     assert.match(section.textContent!, /Gönderenthedidivibe <ornek@gmail\.com>/);
-    assert.match(section.textContent!, /Alıcıis@lavanta\.com/);
+    assert.match(section.textContent!, /AlıcılarGönderirken markanın 1 kişisinden seçilir/);
     const open = byText(container, "Gmail ile gönder")!;
     fireEvent.click(open);
     const dialog = container.querySelector("[role='dialog']")!;
     assert.equal(dialog.getAttribute("aria-modal"), "true");
     assert.match(dialog.textContent!, /Bu e-posta gönderilsin mi\?/);
     assert.match(dialog.textContent!, /Gönderenthedidivibe <ornek@gmail\.com>/);
-    assert.match(dialog.textContent!, /Alıcıis@lavanta\.com/);
+    const only = dialog.querySelector("[data-testid='recipient']")!;
+    assert.match(only.textContent!, /is@lavanta\.com/);
+    assert.equal((only.querySelector("input[value='to']") as HTMLInputElement).checked, true);
     assert.match(dialog.textContent!, /KonuYaz koleksiyonu için iş birliği/);
     assert.equal(document.activeElement?.textContent, "Vazgeç");
-    // the focus wraps inside the dialog (jsdom does not move it on Tab by itself)
+    // the focus wraps inside the dialog: from "Gönder" to the first radio group (jsdom does not move it by itself)
+    byText(dialog, "Gönder")!.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    assert.equal(document.activeElement, only.querySelector("input[value='to']"));
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
     assert.equal(document.activeElement?.textContent, "Gönder");
-    fireEvent.keyDown(document, { key: "Tab" });
-    assert.equal(document.activeElement?.textContent, "Vazgeç");
+    byText(dialog, "Vazgeç")!.focus();
     assert.deepEqual(await axeViolations(container), []);
     fireEvent.keyDown(document, { key: "Escape" });
     await tick();
@@ -86,10 +93,10 @@ describe("Send section (spec 0014)", () => {
     fireEvent.click(byText(container, "Gmail ile gönder")!);
     fireEvent.click(byText(container.querySelector("[role='dialog']")!, "Gönder")!);
     await tick();
-    assert.deepEqual(out.log.filter((l) => l.startsWith("send")), ["send d2"]);
+    assert.deepEqual(out.log.filter((l) => l.startsWith("send")), ["send d2 to is@lavanta.com"]);
     const view = container.querySelector("[data-testid='draft-view']")!;
     assert.match(view.textContent!, /Durum: Gönderildi/);
-    assert.match(container.querySelector("[data-testid='draft-sent-line']")!.textContent!, /Gönderen ayse@ornek\.com · 10 Ara 2026 14:32 · Alıcı is@lavanta\.com/);
+    assert.match(container.querySelector("[data-testid='draft-sent-line']")!.textContent!, /Gönderen ayse@ornek\.com · 10 Ara 2026 14:32 · Kime is@lavanta\.com/);
     assert.equal(container.querySelector("[data-testid='send-status']")!.textContent, "E-posta gönderildi.");
     assert.equal(byText(container, "Gmail ile gönder"), undefined);
     assert.match(container.textContent!, /Gönderilmiş taslak tekrar gönderilemez ve silinemez/);
@@ -157,15 +164,17 @@ describe("Send section (spec 0014)", () => {
     assert.match(alert.textContent!, /Gönderilemedi\./);
     assert.match(alert.textContent!, /hiçbir şey gönderilmedi/);
     assert.match(container.querySelector("[data-testid='draft-view']")!.textContent!, /Durum: Onaylandı/);
+    // spec 0015: "Tekrar dene" opens the recipient choice again (C-3)
     fireEvent.click(byText(alert, "Tekrar dene")!);
+    fireEvent.click(byText(container.querySelector("[role='dialog']")!, "Gönder")!);
     await tick();
-    assert.deepEqual(out.log.filter((l) => l.startsWith("send")), ["send d2", "send d2"]);
+    assert.deepEqual(out.log.filter((l) => l.startsWith("send")), ["send d2 to is@lavanta.com", "send d2 to is@lavanta.com"]);
     assert.match(container.querySelector("[data-testid='draft-view']")!.textContent!, /Durum: Gönderildi/);
     unmount();
   });
 
   it("unknown: the Sent-folder note; mark as sent, or send again behind its own confirmation (AC-7a)", async () => {
-    const unknown = { ...APPROVED_EMAIL, sendState: "unknown" as const };
+    const unknown = { ...APPROVED_EMAIL, sendState: "unknown" as const, sentTo: ["is@lavanta.com"] };
     const { container, out, unmount } = await panel({ drafts: [makeDraft("d1"), unknown] });
     const alert = container.querySelector("[data-testid='send-alert']")!;
     assert.match(alert.textContent!, /Gönderim sonucu bilinmiyor\./);
@@ -175,7 +184,10 @@ describe("Send section (spec 0014)", () => {
     assert.equal(byText(container, "Gmail ile gönder"), undefined);
     fireEvent.click(byText(container, "Yine de gönder")!);
     const dialog = container.querySelector("[role='alertdialog']")!;
-    assert.match(dialog.textContent!, /Lavanta Kozmetik bu e-postayı iki kez alabilir/);
+    // spec 0015 supersedes 0014/AC-7a's wording: the attempt's recipients, checked again (G-4)
+    assert.match(dialog.textContent!, /Kimeis@lavanta\.com/);
+    assert.match(dialog.textContent!, /e-postayı iki kez alabilirler/);
+    assert.match(dialog.textContent!, /alıcılar yeniden doğrulanır/);
     assert.equal(document.activeElement?.textContent, "Vazgeç");
     assert.deepEqual(await axeViolations(container), []);
     fireEvent.click(byText(dialog, "Vazgeç")!);
@@ -220,8 +232,9 @@ describe("Send section (spec 0014)", () => {
     assert.ok(byText(broken.container, "Yeniden bağla"));
     assert.equal(byText(broken.container, "Gmail ile gönder"), undefined);
     broken.unmount();
+    // spec 0015 supersedes 0014/AC-5 "no e-mail": a brand with no contact (CB-5)
     const noEmail = await panel({ email: "" });
-    assert.match(noEmail.container.textContent!, /Markanın e-postası kayıtlı değil\./);
+    assert.match(noEmail.container.textContent!, /Markanın iletişim kişisi yok\./);
     assert.equal(byText(noEmail.container, "Gmail ile gönder"), undefined);
     noEmail.unmount();
     const dm = makeDraft("d3", { channel: "dm", subject: "", status: "approved", approvedBy: "sahip@ornek.com", approvedAt: "2026-12-09T08:42:00Z" });
@@ -249,9 +262,9 @@ describe("Send section (spec 0014)", () => {
   it("the send area stays empty-handed until the connection is read", async () => {
     const out = fakeOutreach([makeDraft("d1"), APPROVED_EMAIL]);
     Object.assign(out.api as object, sendCalls(out.drafts, out.log));
-    const b = brand("b1", "Lavanta Kozmetik", "candidate", { email: "is@lavanta.com" });
+    const b = brand("b1", "Lavanta Kozmetik", "candidate");
     const g = fakeGmail(connection(), { get: async () => failure(0, "OFFLINE", "Sunucuya ulaşılamıyor.") });
-    const v = render(React.createElement(OutreachPanel, { workspace: wsOf("manager"), brand: b, onBack: noop, onBrandChanged: noop, onDenied: noop, api: out.api, brands: fakeApi([b]).api, gmail: g.api }));
+    const v = render(React.createElement(OutreachPanel, { workspace: wsOf("manager"), brand: b, contacts: [contact("c1", "is@lavanta.com", true)], onBack: noop, onBrandChanged: noop, onDenied: noop, api: out.api, brands: fakeApi([b]).api, gmail: g.api }));
     await findAllByTestId(v.container, "draft-row");
     fireEvent.click(v.container.querySelectorAll("[data-testid='draft-row']")[0]);
     await findByTestId(v.container, "draft-view");
@@ -330,6 +343,51 @@ describe("Send section — review round 2 fixes (spec 0014)", () => {
     const row = container.querySelectorAll("[data-testid='draft-row']")[0].textContent!;
     assert.match(row, /Gönderen ayse@ornek.com · 10 Ara 2026 14:32/);
     assert.doesNotMatch(row, /Alıcı/);
+    unmount();
+  });
+});
+
+describe("Send section — contacts and recipients (spec 0015)", () => {
+  it("no contacts: no control, add hint for editors and managers (CB-5)", async () => {
+    for (const role of ["manager", "editor"] as const) {
+      const { container, unmount } = await panel({ role, email: "" });
+      const box = container.querySelector("[data-testid='send-no-contacts']")!;
+      assert.match(box.textContent!, /Markanın iletişim kişisi yok\./);
+      assert.ok(byText(box, "Kişi ekle"), role);
+      assert.equal(byText(container, "Gmail ile gönder"), undefined);
+      assert.doesNotMatch(container.querySelector("[data-testid='send-section']")!.textContent!, /Gönderimi bu şirketin Yöneticisi yapar/);
+      unmount();
+    }
+    const viewer = await panel({ role: "viewer", email: "" });
+    const box = viewer.container.querySelector("[data-testid='send-no-contacts']")!;
+    assert.match(box.textContent!, /Markanın iletişim kişisi yok\./);
+    assert.equal(byText(box, "Kişi ekle"), undefined);
+    viewer.unmount();
+  });
+
+  it("sent shows To and CC, for every role (CB-7)", async () => {
+    const sent = sentDraft(APPROVED_EMAIL, { sentTo: ["is@lavanta.com", "pr@lavanta.com"], sentCc: ["ayse@lavanta.com"] });
+    for (const role of ["manager", "viewer"] as const) {
+      const { container, unmount } = await panel({ role, drafts: [makeDraft("d1"), sent] });
+      assert.match(container.querySelector("[data-testid='send-sent']")!.textContent!, /→ Kime is@lavanta\.com, pr@lavanta\.com · CC ayse@lavanta\.com/);
+      assert.match(container.querySelector("[data-testid='draft-sent-line']")!.textContent!, /Gönderen ayse@ornek\.com · .* · Kime is@lavanta\.com, pr@lavanta\.com · CC ayse@lavanta\.com/);
+      unmount();
+    }
+  });
+
+  it("resend confirm lists recipients: the attempt's To and CC (CB-7, G-4)", async () => {
+    const unknown = { ...APPROVED_EMAIL, sendState: "unknown" as const, sentTo: ["is@lavanta.com"], sentCc: ["ayse@lavanta.com"] };
+    const { container, out, unmount } = await panel({ drafts: [makeDraft("d1"), unknown] });
+    const route = container.querySelector("[data-testid='send-section'] dl")!;
+    assert.match(route.textContent!, /Kimeis@lavanta\.com/);
+    assert.match(route.textContent!, /Bilgi \(CC\)ayse@lavanta\.com/);
+    fireEvent.click(byText(container, "Yine de gönder")!);
+    const dialog = container.querySelector("[role='alertdialog']")!;
+    const listed = dialog.querySelector("[data-testid='resend-recipients']")!;
+    assert.match(listed.textContent!, /Kimeis@lavanta\.comBilgi \(CC\)ayse@lavanta\.com/);
+    fireEvent.click(byText(dialog, "Yine de gönder")!);
+    await tick();
+    assert.deepEqual(out.log.filter((l) => l.startsWith("send")), ["send d2 force"]);
     unmount();
   });
 });

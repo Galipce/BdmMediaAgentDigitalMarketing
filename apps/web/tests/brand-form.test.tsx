@@ -52,7 +52,19 @@ describe("Brand form (spec 0012)", () => {
   it("sends trimmed text; on add empty optionals are left out, on edit they clear and no stage is sent", () => {
     const values = { ...EMPTY_VALUES, name: " Lavanta ", instagram: " @lavanta ", stage: "agreed" as const };
     assert.deepEqual(toInput(values, "add"), { name: "Lavanta", instagram: "@lavanta", stage: "agreed" });
-    assert.deepEqual(toInput(values, "edit"), { name: "Lavanta", instagram: "@lavanta", email: "", website: "", category: "", note: "" });
+    // spec 0015 supersedes 0012/AC-5 (e-mail edit): editing sends no e-mail; contacts are managed apart (G-2)
+    assert.deepEqual(toInput({ ...values, email: "eski@lavanta.com" }, "edit"), { name: "Lavanta", instagram: "@lavanta", website: "", category: "", note: "" });
+    assert.deepEqual(toInput({ ...values, email: " pr@lavanta.com " }, "add"), { name: "Lavanta", instagram: "@lavanta", email: "pr@lavanta.com", stage: "agreed" });
+  });
+
+  it("G-2: the e-mail field is there when adding only, with the primary-contact hint", () => {
+    const add = renderForm();
+    assert.ok(add.container.querySelector("#bf-email"));
+    assert.match(add.container.querySelector("#bf-email-help")!.textContent!, /birincil iletişim kişisi/);
+    add.unmount();
+    const edit = renderForm({ mode: "edit", initial: { ...EMPTY_VALUES, name: "Lavanta" }, brandName: "Lavanta" });
+    assert.equal(edit.container.querySelector("#bf-email"), null);
+    edit.unmount();
   });
 
   it("field errors: the summary, the messages tied to the fields, focus on the first bad field", async () => {

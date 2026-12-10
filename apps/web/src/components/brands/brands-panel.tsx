@@ -4,8 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BRAND_STAGES,
   BRAND_STAGE_LABELS,
-  type Brand,
-  type BrandEvent,
+  type BrandDetailResponse,
   type BrandInput,
   type BrandStage,
   type BrandSummary,
@@ -16,7 +15,9 @@ import {
 import { brandsApi, formatDate, searchKey, type BrandDetailItem, type BrandsApi } from "../../lib/brands-client";
 import { fieldErrors, isDenied, type ApiFailure } from "../../lib/workspaces-client";
 import { Alert, primaryButton, secondaryButton, ui } from "../ui";
+import { BrandContacts } from "./brand-contacts";
 import { BrandDetail } from "./brand-detail";
+import { contactsApi, type ContactsApi } from "../../lib/contacts-client";
 import { BrandForm, valuesOf, type BrandFieldErrors, type BrandFormFailure } from "./brand-form";
 import { StageBadge } from "./stage-badge";
 import { OutreachPanel } from "../outreach/outreach-panel";
@@ -45,6 +46,8 @@ interface BrandsPanelProps {
   /** spec 0013 G-4: a manager can jump to the settings when the company description is empty */
   onOpenSettings?: () => void;
   api?: BrandsApi;
+  /** spec 0015: a brand's contacts */
+  contacts?: ContactsApi;
   outreach?: OutreachApi;
   /** spec 0014: the company's Gmail connection (header entry, its screen, sending) */
   gmail?: GmailApi;
@@ -66,7 +69,7 @@ function formFailure(f: ApiFailure): BrandFormFailure {
   return { message: f.message };
 }
 
-export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, outreach, gmail = gmailApi, gmailReturn = null }: BrandsPanelProps) {
+export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, contacts = contactsApi, outreach, gmail = gmailApi, gmailReturn = null }: BrandsPanelProps) {
   const wsId = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canDelete = workspace.role === "manager";
@@ -78,7 +81,7 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
   const [query, setQuery] = useState("");
   const [denied, setDenied] = useState(false);
 
-  const [detail, setDetail] = useState<{ brand: Brand; history: BrandEvent[] } | null>(null);
+  const [detail, setDetail] = useState<BrandDetailResponse | null>(null);
   const [detailState, setDetailState] = useState<"loading" | "ready" | "gone" | "error">("loading");
   const [detailError, setDetailError] = useState<string | null>(null);
   const [savingStage, setSavingStage] = useState(false);
@@ -259,6 +262,7 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
       <OutreachPanel
         workspace={workspace}
         brand={detail.brand}
+        contacts={detail.contacts}
         onBack={() => setView({ name: "detail", id: detail.brand.id })}
         onBrandChanged={(d) => setDetail(d)}
         onDenied={deny}
@@ -302,6 +306,17 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
         }}
         onStage={changeStage}
         onDelete={deleteBrand}
+        contactsSlot={
+          <BrandContacts
+            workspaceId={wsId}
+            brandId={detail.brand.id}
+            contacts={detail.contacts}
+            canWrite={canWrite}
+            api={contacts}
+            onChange={(next) => setDetail((d) => (d ? { ...d, contacts: next } : d))}
+            onGone={() => setDetailState("gone")}
+          />
+        }
       />
     );
   }

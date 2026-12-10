@@ -1,5 +1,5 @@
 // Spec 0012 web tests: brands and a fake brands API. Not a test file.
-import type { Brand, BrandDetailResponse, BrandEvent, BrandStage, BrandSummary, Workspace } from "@bdm/shared";
+import type { Brand, BrandDetailResponse, BrandEvent, BrandStage, BrandSummary, Contact, Workspace } from "@bdm/shared";
 
 export const wsOf = (role: Workspace["role"]): Workspace => ({ id: "a", name: "thedidivibe", kind: "creator", description: "", role });
 
@@ -11,7 +11,6 @@ export function brand(id: string, name: string, stage: BrandStage, extra: Partia
     category: "",
     stage,
     updatedAt: "2026-12-08T09:00:00Z",
-    email: "",
     website: "",
     note: "",
     createdAt: "2026-12-08T09:00:00Z",
@@ -40,12 +39,18 @@ export const failure = (status: number, code: string, message: string, details: 
 });
 export const OFFLINE = { ok: false as const, status: 0, offline: true, code: "OFFLINE", message: "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.", details: [] };
 
-/** An in-memory brands API; each method can be overridden. `log` records the calls. */
-export function fakeApi(start: Brand[], overrides: Record<string, unknown> = {}) {
+/** A contact of a brand (spec 0015); the first one made for a brand is its primary one. */
+export const contact = (id: string, email: string, primary = false, name = ""): Contact => ({ id, email, name, primary });
+
+/** An in-memory brands API; each method can be overridden. `log` records the calls. Spec 0015: the
+ * detail carries the brand's contacts (`contacts`, by brand id); an e-mail given on create becomes
+ * the primary contact (G-2). */
+export function fakeApi(start: Brand[], overrides: Record<string, unknown> = {}, contacts: Record<string, Contact[]> = {}) {
   const brands = new Map(start.map((b) => [b.id, b]));
   const history = new Map<string, BrandEvent[]>(start.map((b) => [b.id, [added(b)]]));
+  const people = new Map<string, Contact[]>(Object.entries(contacts));
   const log: string[] = [];
-  const detail = (id: string): BrandDetailResponse => ({ brand: brands.get(id)!, history: history.get(id)! });
+  const detail = (id: string): BrandDetailResponse => ({ brand: brands.get(id)!, history: history.get(id)!, contacts: people.get(id) ?? [] });
   const api = {
     list: async () => {
       log.push("list");
@@ -57,8 +62,10 @@ export function fakeApi(start: Brand[], overrides: Record<string, unknown> = {})
     },
     create: async (_w: string, input: { name: string; stage?: BrandStage } & Record<string, string>) => {
       log.push(`create ${JSON.stringify(input)}`);
-      const b = brand(`n${brands.size + 1}`, input.name, input.stage ?? "candidate", { ...input, stage: input.stage ?? "candidate" } as Partial<Brand>);
+      const { email, ...fields } = input;
+      const b = brand(`n${brands.size + 1}`, input.name, input.stage ?? "candidate", { ...fields, stage: input.stage ?? "candidate" } as Partial<Brand>);
       brands.set(b.id, b);
+      if (email) people.set(b.id, [contact(`${b.id}-c1`, email, true)]);
       history.set(b.id, [added(b)]);
       return { ok: true, data: detail(b.id) };
     },

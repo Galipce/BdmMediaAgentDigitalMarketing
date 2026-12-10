@@ -32,7 +32,7 @@ export type BrandDetailItem = {
   currentStage?: BrandStage;
 };
 
-async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
+export async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
   let res: Response;
   try {
     res = await fetchWithSession(url, {
@@ -61,7 +61,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
   };
 }
 
-const json = (method: string, body?: unknown): RequestInit => ({
+export const json = (method: string, body?: unknown): RequestInit => ({
   method,
   body: body === undefined ? undefined : JSON.stringify(body),
 });

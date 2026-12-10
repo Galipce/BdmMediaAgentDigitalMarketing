@@ -15,7 +15,6 @@ const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20))
 const byText = (root: Element, text: string) => [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 const LAVANTA = brand("b1", "Lavanta", "agreed", {
   instagram: "lavanta.co",
-  email: "isbirligi@lavanta.com",
   website: "https://lavanta.com",
   category: "Kozmetik",
   note: "Kış kampanyası",
@@ -74,8 +73,15 @@ describe("Brand detail (spec 0012)", () => {
       assert.equal(a.getAttribute("target"), "_blank");
       assert.equal(a.getAttribute("rel"), "noopener noreferrer");
     }
-    assert.ok(container.querySelector("a[href='mailto:isbirligi@lavanta.com']"));
+    // spec 0015 supersedes 0012/AC-2 (the e-mail line): "Bilgiler" has no e-mail; the contacts section
+    // comes first and carries the addresses (brand-contacts.test.tsx)
+    const info = container.querySelector("section[aria-labelledby='bd-info']")!;
+    assert.ok(!info.textContent!.includes("E-posta"));
     unmount();
+    const slot = renderDetail({ contactsSlot: React.createElement("section", { "data-testid": "slot" }, "kişiler") });
+    const order = [...slot.container.querySelectorAll("[data-testid='slot'], section[aria-labelledby='bd-info']")];
+    assert.equal(order[0].getAttribute("data-testid"), "slot");
+    slot.unmount();
   });
 
   it("stage change sends the chosen stage; saving refuses a second send", () => {
