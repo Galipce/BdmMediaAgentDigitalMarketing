@@ -55,6 +55,9 @@ const linkButton = (color: string): React.CSSProperties => ({
   cursor: "pointer",
 });
 
+/** Outcomes that do not say whether the e-mail went (the server records them as unknown, R-7a). */
+const UNSURE = ["GMAIL_SEND_UNKNOWN", "INTERNAL_ERROR"];
+
 /** A modal with the focus kept among its enabled buttons; Esc closes it unless `locked`. */
 function useDialog(open: boolean, locked: boolean, close: () => void) {
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -121,6 +124,7 @@ export function SendSection(props: SendSectionProps) {
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const sendRef = useRef<HTMLButtonElement>(null);
   const resendRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const close = () => {
     const back = dialog === "resend" ? resendRef.current : sendRef.current;
     setDialog(null);
@@ -132,7 +136,15 @@ export function SendSection(props: SendSectionProps) {
   // a finished request closes the dialog it came from (busy went from a request back to none)
   const prevBusy = useRef(busy);
   useEffect(() => {
-    if (prevBusy.current !== null && busy === null) setDialog(null);
+    if (prevBusy.current !== null && busy === null) {
+      setDialog(null);
+      // the button the focus was on may be gone (sent, marked): it goes to this section's heading,
+      // whose live regions say what happened (review round 1 L-5)
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body || !active.isConnected) headingRef.current?.focus();
+      }, 0);
+    }
     prevBusy.current = busy;
   }, [busy]);
 
@@ -150,16 +162,26 @@ export function SendSection(props: SendSectionProps) {
     gmail: gmail?.status ?? "not_linked",
     manager,
   });
+  // what stands in the way regardless of the role: shown to everyone, its links only to a manager
+  // (review round 1 I-4)
+  const obstacle = gmail === null && !manager ? null : sendBlocker({
+    channel: draft.channel,
+    status: draft.status,
+    sendState: state,
+    brandEmail: props.brandEmail,
+    gmail: gmail?.status ?? "not_linked",
+    manager: true,
+  });
   const from = gmail?.address ? `${gmail.senderName} <${gmail.address}>` : null;
   const to = props.brandEmail.trim();
-  const knownFailure = failure && failure.code !== "GMAIL_SEND_UNKNOWN" ? failure : null;
-  const showRoute = !sent && blocker !== "not_linked" && from !== null;
+  const knownFailure = failure && !UNSURE.includes(failure.code) ? failure : null;
+  const showRoute = !sent && obstacle !== "not_linked" && from !== null;
   // a manager's controls wait for the connection; without it nothing is offered (no guessing)
   const gmailPending = manager && gmail === null && !sent && !unknown;
 
   return (
     <section aria-labelledby="sg-title" data-testid="send-section" style={{ padding: "16px 18px", borderRadius: 12, background: ui.bg, border: `1px solid ${ui.inputBorder}`, display: "flex", flexDirection: "column", gap: 14 }}>
-      <h3 id="sg-title" style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Gmail ile gönderim</h3>
+      <h3 ref={headingRef} id="sg-title" tabIndex={-1} style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Gmail ile gönderim</h3>
 
       {showRoute && (
         <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 14px", fontSize: 14, lineHeight: 1.5 }}>
@@ -171,7 +193,7 @@ export function SendSection(props: SendSectionProps) {
       )}
 
       <div role="alert" data-testid="send-alert" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {!sent && !unknown && blocker === "broken" && (
+        {!sent && !unknown && obstacle === "broken" && (
           <div style={box(ui.errorBg, ui.errorBd, ui.errorFg)}>
             <strong style={{ color: "#FECACA" }}>Gmail bağlantısı koptu; Yönetici yeniden bağlamalı.</strong>
             <span>Taslak onaylı duruyor; bağlantı yenilenince buradan gönderebilirsiniz.</span>
@@ -192,7 +214,7 @@ export function SendSection(props: SendSectionProps) {
         {unknown && (
           <div style={box("#2A1F08", "#92400E", "#FDE68A")}>
             <strong style={{ color: "#FCD34D" }}>Gönderim sonucu bilinmiyor.</strong>
-            <span>Gmail 30 saniye içinde cevap vermedi; e-posta gitmiş olabilir. Gmail'in Gönderilenler klasörünü kontrol edin.</span>
+            <span>Gmail'den kesin bir cevap alınamadı; e-posta gitmiş olabilir. Gmail'in Gönderilenler klasörünü kontrol edin.</span>
           </div>
         )}
       </div>
@@ -202,14 +224,14 @@ export function SendSection(props: SendSectionProps) {
           {props.gmailFailed ? "Gmail bağlantısının durumu okunamadı. Sayfayı yenileyip tekrar deneyin." : "Gmail bağlantısı okunuyor…"}
         </p>
       )}
-      {!gmailPending && !sent && !unknown && blocker === "not_linked" && (
+      {!gmailPending && !sent && !unknown && obstacle === "not_linked" && (
         <div style={box(ui.infoBg, ui.infoBd, ui.infoFg)}>
           <strong style={{ color: "#DBEAFE" }}>Gmail bağlı değil.</strong>
           <span>{manager ? "Onaylı e-postayı panelden göndermek için şirketin Gmail hesabını bağlayın. Bu arada metni kopyalayıp elle gönderebilirsiniz." : "Gmail'i bu şirketin Yöneticisi bağlar."}</span>
           {manager && props.onOpenGmail && <button type="button" onClick={props.onOpenGmail} style={linkButton("#C7D2FE")}>Gmail bağlantısına git</button>}
         </div>
       )}
-      {!sent && !unknown && blocker === "no_email" && (
+      {!sent && !unknown && obstacle === "no_email" && (
         <div style={box("#2A1F08", "#92400E", "#FDE68A")}>
           <strong style={{ color: "#FCD34D" }}>Markanın e-postası kayıtlı değil.</strong>
           <span>Göndermek için {props.brandName} bilgilerine bir e-posta adresi ekleyin.</span>
@@ -240,7 +262,7 @@ export function SendSection(props: SendSectionProps) {
         </>
       )}
 
-      {!manager && !sent && blocker !== "not_linked" && blocker !== "broken" && blocker !== "no_email" && (
+      {!manager && !sent && obstacle !== "not_linked" && obstacle !== "broken" && obstacle !== "no_email" && (
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: "#D1D5DB" }}>Gönderimi bu şirketin Yöneticisi yapar.</p>
       )}
 
@@ -315,11 +337,19 @@ export function sendTone(d: Pick<Draft, "status" | "sendState">): { label: strin
   return { label: "Taslak", bg: "#1F2937", bd: "#4B5563", fg: "#E5E7EB" };
 }
 
-/** "Gönderen … · date · Alıcı …", or the manual mark (R-6, R-7a). */
-export function sentLine(d: Pick<Draft, "sendState" | "sentBy" | "sentAt" | "sentTo" | "sentManually">): string | null {
+type SentRecord = Pick<Draft, "sendState" | "sentBy" | "sentAt" | "sentTo" | "sentManually">;
+
+/** The send record in parts: who and when (the list row), and the rest (review round 1 I-5). */
+export function sentParts(d: SentRecord): { who: string; rest: string } | null {
   if (d.sendState !== "sent" || !d.sentBy || !d.sentAt) return null;
   const when = formatDateTime(d.sentAt);
   return d.sentManually
-    ? `Gönderildi olarak işaretleyen ${d.sentBy} · ${when} · Alıcı ${d.sentTo ?? ""} · elle işaretlendi`
-    : `Gönderen ${d.sentBy} · ${when} · Alıcı ${d.sentTo ?? ""}`;
+    ? { who: `Gönderildi olarak işaretleyen ${d.sentBy} · ${when}`, rest: `Alıcı ${d.sentTo ?? ""} · elle işaretlendi` }
+    : { who: `Gönderen ${d.sentBy} · ${when}`, rest: `Alıcı ${d.sentTo ?? ""}` };
+}
+
+/** "Gönderen … · date · Alıcı …", or the manual mark (R-6, R-7a). */
+export function sentLine(d: SentRecord): string | null {
+  const parts = sentParts(d);
+  return parts ? `${parts.who} · ${parts.rest}` : null;
 }

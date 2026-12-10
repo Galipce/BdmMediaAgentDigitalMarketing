@@ -261,3 +261,50 @@ describe("Send section (spec 0014)", () => {
     v.unmount();
   });
 });
+
+describe("Send section — review round 1 fixes (spec 0014)", () => {
+  it("L-4: the unknown note does not claim a timeout", async () => {
+    const unknown = { ...APPROVED_EMAIL, sendState: "unknown" as const };
+    const { container, unmount } = await panel({ drafts: [makeDraft("d1"), unknown] });
+    const alert = container.querySelector("[data-testid='send-alert']")!.textContent!;
+    assert.match(alert, /Gmail'den kesin bir cevap alınamadı; e-posta gitmiş olabilir/);
+    assert.doesNotMatch(alert, /30 saniye/);
+    unmount();
+  });
+
+  it("L-5: after the send the focus is on the section, not lost", async () => {
+    const { container, unmount } = await panel();
+    fireEvent.click(byText(container, "Gmail ile gönder")!);
+    fireEvent.click(byText(container.querySelector("[role='dialog']")!, "Gönder")!);
+    await tick();
+    await tick();
+    assert.equal(document.activeElement?.id, "sg-title");
+    unmount();
+  });
+
+  it("L-6: a server failure while recording shows unknown, never a plain failure", async () => {
+    const { container, out, unmount } = await panel({
+      answer: () => {
+        out.drafts.set("d2", { ...APPROVED_EMAIL, sendState: "unknown" });
+        return failure(500, "INTERNAL_ERROR", "Gönderim sonucu bilinmiyor; e-posta gitmiş olabilir. Gmail'in Gönderilenler klasörünü kontrol edin.");
+      },
+    });
+    fireEvent.click(byText(container, "Gmail ile gönder")!);
+    fireEvent.click(byText(container.querySelector("[role='dialog']")!, "Gönder")!);
+    await tick();
+    const alert = container.querySelector("[data-testid='send-alert']")!.textContent!;
+    assert.doesNotMatch(alert, /Gönderilemedi\./);
+    assert.match(alert, /Gönderim sonucu bilinmiyor\./);
+    assert.ok(byText(container, "Gönderildi olarak işaretle"));
+    unmount();
+  });
+
+  it("I-4: an editor sees that Gmail is not linked, without the manager's link", async () => {
+    const { container, unmount } = await panel({ role: "editor", gmail: NOT_LINKED, onOpenGmail: noop });
+    assert.match(container.textContent!, /Gmail bağlı değil\./);
+    assert.match(container.textContent!, /Gmail'i bu şirketin Yöneticisi bağlar\./);
+    assert.equal(byText(container, "Gmail bağlantısına git"), undefined);
+    assert.doesNotMatch(container.querySelector("[data-testid='send-section']")!.textContent!, /Gönderimi bu şirketin Yöneticisi yapar/);
+    unmount();
+  });
+});

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GMAIL_STATUS_LABELS, type GmailConnection, type GmailReturn, type Workspace } from "@bdm/shared";
 import { formatDateTime } from "../../lib/brands-client";
-import { gmailApi, goToGoogle, type GmailApi } from "../../lib/gmail-client";
+import { gmailApi, goToGoogle, isGoogleConsentUrl, type GmailApi } from "../../lib/gmail-client";
 import { isDenied } from "../../lib/workspaces-client";
 import { Alert, busyButton, card, dangerButton, primaryButton, secondaryButton, ui } from "../ui";
 
@@ -76,6 +76,12 @@ export function GmailConnectionView({ workspace, returned = null, onBack, onDeni
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [refocus, setRefocus] = useState(0);
+  // after the new screen is drawn: the opener if it is still there, else the card's title
+  useEffect(() => {
+    if (refocus > 0) (removeRef.current ?? titleRef.current)?.focus();
+  }, [refocus]);
   const removingRef = useRef(removing);
   removingRef.current = removing;
 
@@ -105,9 +111,14 @@ export function GmailConnectionView({ workspace, returned = null, onBack, onDeni
     setRemoved(null);
     setError(null);
     const res = await api.connect(ws);
-    if (res.ok) {
+    if (res.ok && isGoogleConsentUrl(res.data.authorizationUrl)) {
       navigate(res.data.authorizationUrl);
       return; // the page leaves for Google; "Yönlendiriliyor…" stays until then
+    }
+    if (res.ok) {
+      setConnecting(false);
+      setError("Google izin ekranı açılamadı. Lütfen tekrar deneyin.");
+      return;
     }
     setConnecting(false);
     if (isDenied(res)) onDenied();
@@ -132,6 +143,8 @@ export function GmailConnectionView({ workspace, returned = null, onBack, onDeni
       setNotice(null);
     } else if (isDenied(res)) onDenied();
     else setError(res.message);
+    // the dialog is gone and so may be the button that opened it (review round 1 L-5)
+    setRefocus((n) => n + 1);
   };
 
   // the modal keeps the focus among its enabled buttons; Esc closes it unless the removal is in flight
@@ -185,7 +198,7 @@ export function GmailConnectionView({ workspace, returned = null, onBack, onDeni
       {conn && (
         <section aria-labelledby="gm-title" aria-busy={connecting || removing} style={{ ...card, maxWidth: 720, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <h2 id="gm-title" style={{ margin: 0, fontSize: 20, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}>
+            <h2 ref={titleRef} id="gm-title" tabIndex={-1} style={{ margin: 0, fontSize: 20, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}>
               <MailIcon color="#C7D2FE" />
               Şirketin Gmail hesabı
             </h2>

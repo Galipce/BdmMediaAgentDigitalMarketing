@@ -18,6 +18,11 @@ export const gmailApi = {
 
 export type GmailApi = typeof gmailApi;
 
+/** Only Google's own consent page is a place to go (review round 1 I-6: defence in depth). */
+export function isGoogleConsentUrl(url: string): boolean {
+  return url.startsWith("https://accounts.google.com/");
+}
+
 /** Google's consent page: a full-page move (the callback comes back to this origin). */
 export function goToGoogle(authorizationUrl: string): void {
   window.location.assign(authorizationUrl);

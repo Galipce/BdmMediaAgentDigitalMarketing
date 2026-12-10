@@ -145,3 +145,27 @@ describe("Gmail connection screen (spec 0014)", () => {
     back.unmount();
   });
 });
+
+describe("Gmail connection — review round 1 fixes (spec 0014)", () => {
+  it("I-6: only Google's consent page is opened", async () => {
+    const { container, went, unmount } = await screen("manager", NOT_LINKED, {}, {
+      connect: async () => ({ ok: true, data: { authorizationUrl: "https://kotu.example/oauth" } }),
+    });
+    fireEvent.click(byText(container, "Gmail'i bağla")!);
+    await tick();
+    assert.deepEqual(went, []);
+    assert.match(container.querySelector("[data-testid='gmail-alert']")!.textContent!, /Google izin ekranı açılamadı/);
+    assert.ok(byText(container, "Gmail'i bağla"));
+    unmount();
+  });
+
+  it("L-5: after the removal the focus is on the card's title", async () => {
+    const { container, unmount } = await screen("manager");
+    fireEvent.click(byText(container, "Bağlantıyı kaldır")!);
+    fireEvent.click(byText(container.querySelector("[role='alertdialog']")!, "Bağlantıyı kaldır")!);
+    await tick();
+    await tick();
+    assert.equal(document.activeElement?.id, "gm-title");
+    unmount();
+  });
+});

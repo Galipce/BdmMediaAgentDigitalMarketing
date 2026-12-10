@@ -18,7 +18,7 @@ import { isDenied, type ApiFailure } from "../../lib/workspaces-client";
 import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { DraftForm, type DraftFormFailure } from "./draft-form";
 import { DraftView } from "./draft-view";
-import { SendSection, sendTone, sentLine, type SendFailure } from "./send-section";
+import { SendSection, sendTone, sentParts, type SendFailure } from "./send-section";
 import type { GmailApi } from "../../lib/gmail-client";
 
 /* Spec 0013: "İletişim taslakları" of one brand (design `OutreachView`): the list on the left, the
@@ -354,7 +354,7 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
                       </span>
                       <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4, overflowWrap: "anywhere" }}>{d.preview}</span>
                       <span style={{ fontSize: 13, color: ui.muted }}>
-                        {sentLine(d)?.split(" · Alıcı")[0] ?? (d.status === "approved" && d.approvedBy && d.approvedAt ? `Onaylayan ${d.approvedBy} · ${formatDateTime(d.approvedAt)}` : `${d.createdBy} · ${formatDateTime(d.createdAt)}`)}
+                        {sentParts(d)?.who ?? (d.status === "approved" && d.approvedBy && d.approvedAt ? `Onaylayan ${d.approvedBy} · ${formatDateTime(d.approvedAt)}` : `${d.createdBy} · ${formatDateTime(d.createdAt)}`)}
                       </span>
                     </button>
                   </li>
