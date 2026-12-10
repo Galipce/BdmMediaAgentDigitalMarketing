@@ -308,3 +308,28 @@ describe("Send section — review round 1 fixes (spec 0014)", () => {
     unmount();
   });
 });
+
+describe("Send section — review round 2 fixes (spec 0014)", () => {
+  it("Low-1: a server failure that left the draft untouched is shown as Gönderilemedi", async () => {
+    const { container, unmount } = await panel({
+      answer: () => failure(500, "INTERNAL_ERROR", "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin."),
+    });
+    fireEvent.click(byText(container, "Gmail ile gönder")!);
+    fireEvent.click(byText(container.querySelector("[role='dialog']")!, "Gönder")!);
+    await tick();
+    const alert = container.querySelector("[data-testid='send-alert']")!.textContent!;
+    assert.match(alert, /Gönderilemedi./);
+    assert.match(alert, /Beklenmeyen bir hata oluştu/);
+    assert.doesNotMatch(alert, /Gönderim sonucu bilinmiyor/);
+    unmount();
+  });
+
+  it("Info-4: the list row shows who sent it and when, without the recipient", async () => {
+    const sent = sentDraft(APPROVED_EMAIL);
+    const { container, unmount } = await panel({ drafts: [makeDraft("d1"), sent] });
+    const row = container.querySelectorAll("[data-testid='draft-row']")[0].textContent!;
+    assert.match(row, /Gönderen ayse@ornek.com · 10 Ara 2026 14:32/);
+    assert.doesNotMatch(row, /Alıcı/);
+    unmount();
+  });
+});

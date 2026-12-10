@@ -174,7 +174,10 @@ export function SendSection(props: SendSectionProps) {
   });
   const from = gmail?.address ? `${gmail.senderName} <${gmail.address}>` : null;
   const to = props.brandEmail.trim();
-  const knownFailure = failure && !UNSURE.includes(failure.code) ? failure : null;
+  // an unsure outcome is shown by the unknown/sending state itself; a server failure that left the
+  // draft untouched is still a plain "Gönderilemedi" (review round 2 Low-1)
+  const settled = !unknown && state !== "sending";
+  const knownFailure = failure && (!UNSURE.includes(failure.code) || settled) ? failure : null;
   const showRoute = !sent && obstacle !== "not_linked" && from !== null;
   // a manager's controls wait for the connection; without it nothing is offered (no guessing)
   const gmailPending = manager && gmail === null && !sent && !unknown;
