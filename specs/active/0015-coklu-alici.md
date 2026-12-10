@@ -1,6 +1,6 @@
 # Spec 0015 — Markanın iletişim kişileri ve çoklu alıcıyla gönderim (mini)
 
-- Status: Draft
+- Status: Approved
 - Mode: lite
 - Plan: `specs/plans/0015-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-10)
@@ -8,8 +8,8 @@
   görülen alıcının sunucuda doğrulanması; review 0014 round 1 L-2). ADR 0002 yol haritası "numaralar
   kaydı; sıra geçerli" notu gereği 0015 numarası bu işe verildi. CLARIFY kararları C-1–C-7: Galip
   Badem, 2026-12-10 (önerilerin aynen kabulü — "önerilerinle devam").
-- Design: bekliyor — 0014 tasarım artifact'ı (https://claude.ai/artifact/3L2bfTEVSuZezp7uQQGKS5)
-  "Spec 0015" bölümüyle güncellenecek; sabit sürüm onaydan önce buraya yazılır (G-1).
+- Design: https://claude.ai/artifact/3L2bfTEVSuZezp7uQQGKS5 — sürüm `1796910726-c3c1`, 2026-12-10,
+  0014 görsel diliyle; "Spec 0015" bölümü (self-critique G-1; onay: Galip Badem, 2026-12-10)
 - Supersedes: 0012/AC-2, 0012/AC-3 (e-posta alanı → iletişim kişileri), 0012/AC-5 (e-posta düzenleme
   → kişi yönetimi), 0014/AC-4 (tek alıcı, CC yok), 0014/AC-5 (markanın e-postası boş → kişi yok)
 
@@ -112,7 +112,12 @@ yapılmayanlar: BCC, elle yazılan alıcı, ek dosya, toplu ya da zamanlanmış 
   dolu (birincil rozetli) · ekleme/düzenleme formu ve hataları · silme onayı · 5 kişide "Kişi ekle"
   yok ve sebebi görünür · onay adımında alıcı seçimi · Kime yok / 5'i aşan seçim hatası · "Alıcılar
   değişti" · markanın kişisi yok (gönder yok) · Gönderildi (Kime ve CC ayrı) · telefonda tek sütun.
-- **Design reference:** bekliyor (G-1).
+- **Design reference:** https://claude.ai/artifact/3L2bfTEVSuZezp7uQQGKS5 — sürüm `1796910726-c3c1`,
+  2026-12-10; "Spec 0015" bölümündeki artboard'lar: `CtList`, `CtEmpty`, `CtViewer`,
+  `CtViewerEmpty`, `CtLimit`, `CtAdd`, `CtEdit`, `CtErrors`, `CtDuplicate`, `CtConfirmDelete`,
+  `RcConfirm`, `RcMixed`, `RcNoTo`, `RcChanged`, `RcNoContacts`, `RcSent`, `RcUnknown`, `RcResend`,
+  `CtPhone`, `RcPhone`; bileşenler `BrandContactsView`, `RecipientsView`. 0012/0014 artboard'ları
+  değişmedi (geçmiş tasarım olarak kalır).
 - **Accessibility:** kişi listesi ve alıcı seçimi yalnızca klavyeyle kullanılır; her kişinin seçimi
   bir radyo grubudur (Kime · CC · Gönderme) ve etiketinde kişinin adı/e-postası vardır; seçim
   hataları duyurulur; birincil rozeti metin taşır; kontrast WCAG AA.
