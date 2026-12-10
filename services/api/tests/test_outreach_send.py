@@ -332,3 +332,27 @@ def test_mark_sent_records_the_attempted_recipient(api_client: TestClient, db_se
         other = approved_email(s)
         send(s.manager, s, other["id"])
         assert db_session.get(OutreachDraft, other["id"]).sent_to is None
+
+
+def test_record_failure_leaves_unknown_not_sending(api_client: TestClient, db_session: Session, fixed_now, monkeypatch: pytest.MonkeyPatch):
+    """Review round 1 L-6: when the outcome cannot be written, the draft says unknown, not sending."""
+    import app.routes_outreach as routes
+
+    real = routes._finish_send
+    calls = {"n": 0}
+
+    def flaky(db, draft_id, apply):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("db gone")
+        return real(db, draft_id, apply)
+
+    with fake_ai(), fake_gmail() as g:
+        s, d = linked()
+        monkeypatch.setattr(routes, "_finish_send", flaky)
+        resp = send(s.manager, s, d["id"])
+        assert resp.status_code == 500 and code(resp) == "INTERNAL_ERROR"
+        assert "Gönderilenler" in resp.json()["error"]["message"]
+        monkeypatch.setattr(routes, "_finish_send", real)
+        assert s.manager.get(f"{s.base}/{d['id']}").json()["draft"]["sendState"] == "unknown"
+        assert len(g.sent) == 1

@@ -537,8 +537,19 @@ def send_draft(
 
     try:
         row = _finish_send(db, d_id, apply)
-    except Exception as exc:  # noqa: BLE001 — the stale rule turns the claim into unknown later
+    except Exception as exc:  # noqa: BLE001 — logged by type only
         logger.error("outreach send record failed: %s", type(exc).__name__)
+
+        def as_unknown(row: OutreachDraft) -> None:
+            # the outcome could not be written: the draft says "unknown" now rather than "sending"
+            # until the stale rule (review round 1 L-6); only this attempt's own claim
+            if row.send_state == "sending" and row.message_id == message_id:
+                row.send_state = "unknown"
+
+        try:
+            _finish_send(db, d_id, as_unknown)
+        except Exception as again:  # noqa: BLE001 — the stale rule turns the claim into unknown later
+            logger.error("outreach send unknown not recorded: %s", type(again).__name__)
         raise APIError(status_code=500, code="INTERNAL_ERROR", message=MESSAGES["GMAIL_SEND_UNKNOWN"]) from None
     logger.info("outreach send outcome=%s", outcome)
     if outcome != "ok":
