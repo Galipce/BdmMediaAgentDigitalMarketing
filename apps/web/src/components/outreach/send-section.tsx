@@ -120,9 +120,6 @@ function useDialog(open: boolean, locked: boolean, close: () => void) {
   return { cancelRef, confirmRef, dialogRef };
 }
 
-// The dialog starts lower on a tall screen, but its whole height, buttons included, always fits
-// the viewport; a long recipient list scrolls inside the dialog (spec 0015 VERIFY V-1).
-const OVERLAY_TOP = "clamp(24px, 12vh, 200px)";
 const overlay: React.CSSProperties = {
   position: "fixed",
   inset: 0,
@@ -131,7 +128,7 @@ const overlay: React.CSSProperties = {
   display: "flex",
   alignItems: "flex-start",
   justifyContent: "center",
-  padding: `${OVERLAY_TOP} 24px 24px`,
+  padding: "clamp(24px, 12vh, 200px) 24px 24px",
   boxSizing: "border-box",
 };
 const dialogBox: React.CSSProperties = {
@@ -145,7 +142,10 @@ const dialogBox: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 16,
-  maxHeight: `calc(100dvh - ${OVERLAY_TOP} - 24px)`,
+  // The dialog starts lower on a tall screen, but its whole height, buttons included, always fits
+  // the overlay's area inside its padding; a long recipient list scrolls inside the dialog
+  // (spec 0015 VERIFY V-1, review round 2 Low-1: "100%" needs no dvh support).
+  maxHeight: "100%",
   overflowY: "auto",
 };
 

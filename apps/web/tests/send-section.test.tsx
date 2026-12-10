@@ -392,16 +392,17 @@ describe("Send section — contacts and recipients (spec 0015)", () => {
   });
 
   it("V-1: both dialogs fit the viewport below the overlay's top space; a long list scrolls inside", async () => {
-    // jsdom does no layout: the proof is that the height limit subtracts the same top space the
-    // overlay leaves (plus its bottom padding), so the buttons can never fall below the screen.
+    // jsdom does no layout: the proof is that the overlay is exactly the viewport (fixed, inset 0,
+    // its padding inside its size) and the dialog is at most its area inside that padding, so the
+    // buttons can never fall below the screen; the rest scrolls inside the dialog.
     const fits = (dialog: HTMLElement) => {
-      const top = (dialog.parentElement as HTMLElement).style.paddingTop;
-      assert.ok(top !== "", "the overlay leaves a top space");
-      // the browser may reorder the subtracted terms; what matters is which ones are subtracted
-      const max = dialog.style.maxHeight;
-      assert.ok(max.startsWith("calc(100dvh - "), max);
-      assert.ok(max.includes(`- ${top}`) && max.includes("- 24px"), max);
-      assert.equal((dialog.parentElement as HTMLElement).style.paddingBottom, "24px");
+      const overlay = dialog.parentElement as HTMLElement;
+      assert.equal(overlay.style.position, "fixed");
+      assert.equal(overlay.style.inset, "0px");
+      assert.equal(overlay.style.boxSizing, "border-box");
+      assert.ok(overlay.style.paddingTop !== "", "the overlay leaves a top space");
+      assert.equal(overlay.style.paddingBottom, "24px");
+      assert.equal(dialog.style.maxHeight, "100%");
       assert.equal(dialog.style.overflowY, "auto");
     };
     const send = await panel();
