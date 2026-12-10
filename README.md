@@ -234,6 +234,7 @@ Everything is plain Markdown and POSIX shell — edit, don't fork the philosophy
 
 ## License
 
-BDM Media Digital Marketing product code and documents: proprietary, all rights reserved — see
-[LICENSE](LICENSE). The ANEW workflow files this repository was bootstrapped from stay under the MIT
+Mixed terms — [LICENSE](LICENSE) lists which parts are which. BDM Media Digital Marketing product
+code and documents (section 1 there): proprietary, all rights reserved. Everything that comes from or
+is adapted from the ANEW template this repository was bootstrapped from stays under the MIT
 License (Copyright (c) 2026 Engin Demiroğ) — see [LICENSES/ANEW-MIT.txt](LICENSES/ANEW-MIT.txt).
