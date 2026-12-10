@@ -92,10 +92,10 @@ def test_sent_to_becomes_to_list(scratch: Engine):
     _seed(scratch)
     command.upgrade(_alembic(), "head")
     with scratch.connect() as c:
-        rows = dict(
-            (r[0], (r[1], r[2]))
+        rows = {
+            r[0]: (r[1], r[2])
             for r in c.execute(text("SELECT id, recipients_to, recipients_cc FROM outreach_drafts"))
-        )
+        }
         cols = {r[0] for r in c.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name = 'outreach_drafts'"))}
     assert rows == {"d-sent": (["PR@lavanta-ornek.com"], []), "d-open": ([], [])}
     assert "sent_to" not in cols
