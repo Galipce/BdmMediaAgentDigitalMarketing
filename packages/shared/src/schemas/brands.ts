@@ -60,12 +60,12 @@ export const BrandInputSchema = z
   .strict();
 export type BrandInput = z.infer<typeof BrandInputSchema>;
 
-/** Editing never changes the stage (AC-5): the stage has its own request. */
+/** Editing never changes the stage (AC-5): the stage has its own request. Spec 0015 G-2: nor the
+ * e-mail — after creation the addresses are the brand's contacts, managed on their own. */
 export const BrandEditSchema = z
   .object({
     name: brandFields.name.optional(),
     instagram: brandFields.instagram.optional(),
-    email: brandFields.email.optional(),
     website: brandFields.website.optional(),
     category: brandFields.category.optional(),
     note: brandFields.note.optional(),
@@ -87,8 +87,19 @@ export const BrandSummarySchema = z.object({
 });
 export type BrandSummary = z.infer<typeof BrandSummarySchema>;
 
+/** Spec 0015: a contact of the brand (personal data, CB-8). The primary one is listed first (G-8). */
+export const ContactSchema = z
+  .object({
+    id: z.string(),
+    email: z.string(),
+    /** optional label ("Ayşe — PR"); empty when not given. Shown in the panel only, never sent (G-5) */
+    name: z.string(),
+    primary: z.boolean(),
+  })
+  .strict();
+export type Contact = z.infer<typeof ContactSchema>;
+
 export const BrandSchema = BrandSummarySchema.extend({
-  email: z.string(),
   website: z.string(),
   note: z.string(),
   createdAt: z.string(),
@@ -107,7 +118,11 @@ export type BrandEvent = z.infer<typeof BrandEventSchema>;
 
 export const BrandListResponseSchema = z.object({ brands: z.array(BrandSummarySchema) });
 export type BrandListResponse = z.infer<typeof BrandListResponseSchema>;
-export const BrandDetailResponseSchema = z.object({ brand: BrandSchema, history: z.array(BrandEventSchema) });
+export const BrandDetailResponseSchema = z.object({
+  brand: BrandSchema,
+  history: z.array(BrandEventSchema),
+  contacts: z.array(ContactSchema),
+});
 export type BrandDetailResponse = z.infer<typeof BrandDetailResponseSchema>;
 
 export const BrandReasonCodeSchema = z.enum([

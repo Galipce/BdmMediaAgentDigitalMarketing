@@ -7,3 +7,4 @@ export * from "./schemas/workspaces.ts";
 export * from "./schemas/brands.ts";
 export * from "./schemas/outreach.ts";
 export * from "./schemas/gmail.ts";
+export * from "./schemas/contacts.ts";

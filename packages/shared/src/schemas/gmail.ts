@@ -46,8 +46,17 @@ export type GmailReturn = z.infer<typeof GmailReturnSchema>;
 export const SendStateSchema = z.enum(["sending", "sent", "unknown"]);
 export type SendState = z.infer<typeof SendStateSchema>;
 
-/** `force` only from the unknown state, after its own confirmation (R-7a, G-4) */
-export const DraftSendInputSchema = z.object({ force: z.boolean().optional() }).strict();
+/** Spec 0015 C-7: a send names its recipients, chosen from the brand's contacts; the server checks
+ * each one is still a contact. `force` (only from the unknown state, R-7a) names none: it goes to the
+ * unknown attempt's own recipients, checked again (G-4). */
+export const DraftSendInputSchema = z
+  .object({
+    to: z.array(z.string()).optional(),
+    cc: z.array(z.string()).optional(),
+    force: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => (v.force === true ? v.to === undefined && v.cc === undefined : v.to !== undefined && v.cc !== undefined));
 export type DraftSendInput = z.infer<typeof DraftSendInputSchema>;
 
 /** The timeout of one send; past it the result is unknown (spec Constraints). */
@@ -68,7 +77,8 @@ export const GmailReasonCodeSchema = z.enum([
   "GMAIL_SEND_UNKNOWN",
   "DRAFT_NOT_APPROVED",
   "DRAFT_NOT_EMAIL",
-  "BRAND_EMAIL_MISSING",
+  "BRAND_NO_CONTACTS",
+  "RECIPIENTS_CHANGED",
   "DRAFT_ALREADY_SENT",
   "DRAFT_SEND_IN_PROGRESS",
   "DRAFT_SEND_UNKNOWN",
@@ -81,17 +91,18 @@ export function sendBlocker(input: {
   channel: "email" | "dm";
   status: "draft" | "approved";
   sendState: SendState | null;
-  brandEmail: string;
+  /** spec 0015 CB-5: how many contacts the brand has */
+  contactCount: number;
   gmail: GmailStatus;
   manager: boolean;
-}): "role" | "dm" | "unapproved" | "sent" | "unknown" | "sending" | "no_email" | "not_linked" | "broken" | null {
+}): "role" | "dm" | "unapproved" | "sent" | "unknown" | "sending" | "no_contacts" | "not_linked" | "broken" | null {
   if (input.channel !== "email") return "dm";
   if (input.status !== "approved") return "unapproved";
   if (input.sendState === "sent") return "sent";
   if (input.sendState === "unknown") return "unknown";
   if (input.sendState === "sending") return "sending";
   if (!input.manager) return "role";
-  if (!input.brandEmail.trim()) return "no_email";
+  if (input.contactCount === 0) return "no_contacts";
   if (input.gmail === "not_linked") return "not_linked";
   if (input.gmail === "broken") return "broken";
   return null;

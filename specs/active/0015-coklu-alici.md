@@ -1,6 +1,6 @@
 # Spec 0015 — Markanın iletişim kişileri ve çoklu alıcıyla gönderim (mini)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0015-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-10)

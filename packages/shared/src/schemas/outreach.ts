@@ -87,7 +87,9 @@ export const DraftSchema = z.object({
   sendState: SendStateSchema.nullable().default(null),
   sentBy: z.string().nullable().default(null),
   sentAt: z.string().nullable().default(null),
-  sentTo: z.string().nullable().default(null),
+  // spec 0015 C-6: the To and CC addresses as they were at send time, kept as they are
+  sentTo: z.array(z.string()).default([]),
+  sentCc: z.array(z.string()).default([]),
   sentManually: z.boolean().default(false),
 });
 export type Draft = z.infer<typeof DraftSchema>;
