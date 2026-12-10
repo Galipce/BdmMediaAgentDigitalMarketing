@@ -46,6 +46,9 @@ Yol haritası (öncelik: önce thedidivibe, sonra Badem Kahvaltı; her biri kend
    (ürün sahibinin göndereceği video skill örnekleriyle tasarlanır)
 9. Sonra: dil desteği (TR/EN), ödeme/fatura takibi, SaaS açılışı
 
+Not (2026-12-10, spec 0014 G-9): Numaralar kaydı; sıra geçerli. Madde 2, spec 0012 (marka hattı) ve
+0013 (AI taslağı) olarak ikiye bölündü; Gmail bağlantısı 0014 oldu, sonraki maddeler de birer kayar.
+
 Önceki planlardaki "0010 web AI motoruna bağlanır" ve "0011 dil desteği" bu sıranın içinde
 yeniden yer alır (AI bağlantısı 0011/0014'e, dil desteği sona). `specs/done/` altındaki eski
 atıflar değiştirilmez.

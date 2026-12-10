@@ -20,6 +20,12 @@ export function makeDraft(id: string, extra: Partial<Draft> = {}): Draft {
     updatedAt: "2026-12-09T08:20:00Z",
     approvedBy: null,
     approvedAt: null,
+    // spec 0014: the empty send record (the defaults DraftSchema gives a 0013-shaped answer)
+    sendState: null,
+    sentBy: null,
+    sentAt: null,
+    sentTo: null,
+    sentManually: false,
     ...extra,
   };
 }
