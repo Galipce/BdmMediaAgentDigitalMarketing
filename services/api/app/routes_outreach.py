@@ -26,6 +26,7 @@ from .db import get_db
 from .errors import APIError
 from .config import get_google_oauth
 from .gmail_client import GmailClient, GmailFailure, get_gmail_client
+from .contact_rules import email_key
 from .mail_rules import MESSAGES, STALE_SENDING_SECONDS, build_message, mail_error, new_message_id, validate_send
 from .models import Brand, GmailConnection, OutreachDailyUsage, OutreachDraft, Workspace, generate_uuid7
 from .outreach_rules import (
@@ -38,7 +39,7 @@ from .outreach_rules import (
     validate_edit,
     validate_generate,
 )
-from .routes_brands import brand_workspace, find_brand, require_writer
+from .routes_brands import brand_workspace, find_brand, ordered_contacts, require_writer
 from .routes_gmail import read_refresh_token
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands/{brand_id}/drafts", tags=["outreach"])
@@ -93,7 +94,9 @@ def draft_view(d: OutreachDraft) -> dict[str, Any]:
         "sendState": effective_send_state(d),
         "sentBy": d.sent_by_email,
         "sentAt": d.sent_at.isoformat() if d.sent_at else None,
-        "sentTo": d.sent_to if d.send_state == "sent" else None,
+        # spec 0015 CB-7: the To and CC of the sent e-mail, or of the attempt whose result is unknown
+        "sentTo": list(d.recipients_to) if effective_send_state(d) in ("sent", "unknown") else [],
+        "sentCc": list(d.recipients_cc) if effective_send_state(d) in ("sent", "unknown") else [],
         "sentManually": d.sent_manually,
     }
 
@@ -450,8 +453,14 @@ def send_draft(
 ):
     ws, role = brand_workspace(db, member, workspace_id)
     require_manager_role(role)
-    force = validate_send(body)
-    brand = find_brand(db, ws, brand_id)
+    # spec 0015: the brand row is locked first, so no contact changes while the recipients are checked;
+    # a missing brand answers 404 before the request's shape is read (0014 review round 1 L-3)
+    brand = find_brand(db, ws, brand_id, lock=True)
+    try:
+        force, asked_to, asked_cc = validate_send(body)
+    except APIError:
+        db.rollback()
+        raise
     draft = find_draft(db, brand, draft_id, lock=True)
     state = effective_send_state(draft)
 
@@ -472,9 +481,19 @@ def send_draft(
         raise refuse("DRAFT_NOT_UNKNOWN")
     if state == "unknown" and not force:
         raise refuse("DRAFT_SEND_UNKNOWN")
-    to = brand.email.strip()
-    if not to:
-        raise refuse("BRAND_EMAIL_MISSING")
+    contacts = ordered_contacts(db, brand.id)
+    if not contacts:
+        raise refuse("BRAND_NO_CONTACTS")
+    if force:
+        # G-4: "Yine de gönder" goes to the unknown attempt's own recipients, checked again
+        asked_to, asked_cc = list(draft.recipients_to), list(draft.recipients_cc)
+    # C-7, CB-6: every recipient must still be a contact of this brand at send time; the contact's
+    # saved address is what goes out
+    by_key = {c.email_key: c.email for c in contacts}
+    if not asked_to or any(email_key(a) not in by_key for a in asked_to + asked_cc):
+        raise refuse("RECIPIENTS_CHANGED")
+    to = [by_key[email_key(a)] for a in asked_to]
+    cc = [by_key[email_key(a)] for a in asked_cc]
     conn = db.get(GmailConnection, ws.id)  # only this workspace's connection, never another's
     if conn is None:
         raise refuse("GMAIL_NOT_LINKED")
@@ -489,14 +508,15 @@ def send_draft(
         logger.info("outreach send outcome=GMAIL_BROKEN")
         raise mail_error("GMAIL_BROKEN") from None
     previous = draft.send_state if draft.send_state != "sending" else "unknown"
-    previous_to = draft.sent_to
+    previous_to, previous_cc = list(draft.recipients_to), list(draft.recipients_cc)
     message_id = new_message_id()
     sender, address, subject, text_body = ws.name, conn.address, draft.subject, draft.body
     ws_id, d_id = ws.id, draft.id
     draft.send_state = "sending"
     draft.send_started_at = now_utc()
     draft.message_id = message_id
-    draft.sent_to = to  # the address this attempt goes to (review round 1 L-2)
+    # the addresses this attempt goes to (0014 review round 1 L-2; spec 0015 C-6)
+    draft.recipients_to, draft.recipients_cc = to, cc
     db.commit()  # the claim is visible; no lock is held while Google answers
 
     reached_send = False
@@ -504,7 +524,7 @@ def send_draft(
     try:
         try:
             access = gmail.access_token(refresh)
-            raw = build_message(sender, address, to, subject, text_body, message_id)
+            raw = build_message(sender, address, to, cc, subject, text_body, message_id)
             reached_send = True
             gmail.send(access, raw)
             outcome = "ok"
@@ -527,13 +547,13 @@ def send_draft(
             row.sent_at = now_utc()
             row.sent_by_user_id = member.user.id
             row.sent_by_email = member.user.email
-            row.sent_to = to
+            row.recipients_to, row.recipients_cc = to, cc
             row.sent_manually = False
         elif outcome == "GMAIL_SEND_UNKNOWN":
             row.send_state = "unknown"
         else:
             row.send_state = previous  # certain: nothing went out this time
-            row.sent_to = previous_to
+            row.recipients_to, row.recipients_cc = previous_to, previous_cc
 
     try:
         row = _finish_send(db, d_id, apply)
@@ -580,8 +600,7 @@ def mark_sent(
     draft.sent_at = now_utc()
     draft.sent_by_user_id = member.user.id
     draft.sent_by_email = member.user.email
-    # the address the unknown attempt went to, not today's brand e-mail (review round 1 L-2)
-    draft.sent_to = draft.sent_to or brand.email.strip() or None
+    # G-4: the unknown attempt's recipients, recorded as they are, not checked against today's contacts
     draft.sent_manually = True
     db.commit()
     db.refresh(draft)

@@ -1,8 +1,9 @@
 """Spec 0014: the e-mail as it leaves the panel (R-4, G-5, G-7) and the send rules.
 
 Plain text, UTF-8; the sender name is the company's name and the address the connected Gmail
-address; the only recipient is the brand's saved e-mail (no CC, BCC or attachment). The subject and
-body are the approved text, unchanged. Nothing here is logged.
+address. Spec 0015 (CB-4, G-5): the To and Cc headers are the chosen contacts' addresses only, never
+their names; no BCC and no attachment. The subject and body are the approved text, unchanged.
+Nothing here is logged.
 """
 
 from __future__ import annotations
@@ -30,7 +31,8 @@ MESSAGES = {
     "GMAIL_SEND_UNKNOWN": "Gönderim sonucu bilinmiyor; e-posta gitmiş olabilir. Gmail'in Gönderilenler klasörünü kontrol edin.",
     "DRAFT_NOT_APPROVED": "Yalnızca onaylı taslak gönderilebilir.",
     "DRAFT_NOT_EMAIL": "Instagram DM taslağı panelden gönderilmez.",
-    "BRAND_EMAIL_MISSING": "Markanın e-postası kayıtlı değil.",
+    "BRAND_NO_CONTACTS": "Markanın iletişim kişisi yok.",
+    "RECIPIENTS_CHANGED": "Alıcılar değişti; yeniden seçin. Hiçbir şey gönderilmedi.",
     "DRAFT_ALREADY_SENT": "Bu taslak gönderildi; tekrar gönderilemez ve silinemez.",
     "DRAFT_SEND_IN_PROGRESS": "Bu taslak şu an gönderiliyor.",
     "DRAFT_SEND_UNKNOWN": "Gönderim sonucu bilinmiyor. Gmail'in Gönderilenler klasörünü kontrol edip işaretleyin ya da yine de gönderin.",
@@ -47,7 +49,8 @@ STATUS = {
     "GMAIL_SEND_UNKNOWN": 504,
     "DRAFT_NOT_APPROVED": 409,
     "DRAFT_NOT_EMAIL": 409,
-    "BRAND_EMAIL_MISSING": 409,
+    "BRAND_NO_CONTACTS": 409,
+    "RECIPIENTS_CHANGED": 409,
     "DRAFT_ALREADY_SENT": 409,
     "DRAFT_SEND_IN_PROGRESS": 409,
     "DRAFT_SEND_UNKNOWN": 409,
@@ -69,30 +72,57 @@ def new_message_id() -> str:
     return f"<{uuid.uuid4().hex}@bdm-panel>"
 
 
-def build_message(sender_name: str, sender_address: str, to: str, subject: str, body: str, message_id: str) -> bytes:
+def _address(value: str) -> Address:
+    local, _, domain = value.partition("@")
+    return Address(username=_clean_header(local), domain=_clean_header(domain))  # no display name (G-5)
+
+
+def build_message(
+    sender_name: str,
+    sender_address: str,
+    to: list[str],
+    cc: list[str],
+    subject: str,
+    body: str,
+    message_id: str,
+) -> bytes:
     """The raw RFC 5322 message: text/plain; charset=utf-8, headers RFC 2047-encoded when needed."""
     local, _, domain = sender_address.partition("@")
-    to_local, _, to_domain = to.partition("@")
     msg = EmailMessage(policy=policy.SMTP)
     msg["From"] = Address(display_name=_clean_header(sender_name), username=local, domain=domain)
-    msg["To"] = Address(username=_clean_header(to_local), domain=_clean_header(to_domain))
+    msg["To"] = tuple(_address(a) for a in to)
+    if cc:
+        msg["Cc"] = tuple(_address(a) for a in cc)
     msg["Subject"] = _clean_header(subject)
     msg["Message-ID"] = _clean_header(message_id)
     msg.set_content(body, subtype="plain", charset="utf-8")
     return msg.as_bytes()
 
 
-def validate_send(body: Any) -> bool:
-    """The send request: only an optional `force` flag (no recipient, CC, BCC or attachment, R-4)."""
+def validate_send(body: Any) -> tuple[bool, list[str], list[str]]:
+    """Spec 0015 (C-7, CB-6): the send names its To and CC addresses, chosen from the brand's
+    contacts; no BCC or attachment. `force` (only from the unknown state, G-4) names none: it goes
+    to the unknown attempt's own recipients. Returns (force, to, cc)."""
     from .brand_rules import BRAND_IGNORED
+    from .contact_rules import validate_recipients
     from .field_rules import detail, null_and_unknown_details
     from .workspace_rules import require_object, validation_failed
 
-    data = {} if body is None else require_object(body)
-    errors = null_and_unknown_details(data, ("force",), BRAND_IGNORED)
+    data = require_object({} if body is None else body)
+    errors = null_and_unknown_details(data, ("force", "to", "cc"), BRAND_IGNORED)
     force = data.get("force", False)
     if force is not None and not isinstance(force, bool):
         errors.append(detail("force", "FORCE_INVALID", "Geçersiz değer."))
+        force = False
     if errors:
         raise validation_failed(errors)
-    return bool(force)
+    if force:
+        if "to" in data or "cc" in data:
+            raise validation_failed(
+                [detail("to", "RECIPIENTS_INVALID", "Yine de gönder önceki denemenin alıcılarına gider.")]
+            )
+        return True, [], []
+    to, cc = validate_recipients(data, errors)
+    if errors:
+        raise validation_failed(errors)
+    return False, to, cc
