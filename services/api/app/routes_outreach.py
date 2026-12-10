@@ -489,12 +489,14 @@ def send_draft(
         logger.info("outreach send outcome=GMAIL_BROKEN")
         raise mail_error("GMAIL_BROKEN") from None
     previous = draft.send_state if draft.send_state != "sending" else "unknown"
+    previous_to = draft.sent_to
     message_id = new_message_id()
     sender, address, subject, text_body = ws.name, conn.address, draft.subject, draft.body
     ws_id, d_id = ws.id, draft.id
     draft.send_state = "sending"
     draft.send_started_at = now_utc()
     draft.message_id = message_id
+    draft.sent_to = to  # the address this attempt goes to (review round 1 L-2)
     db.commit()  # the claim is visible; no lock is held while Google answers
 
     reached_send = False
@@ -516,6 +518,10 @@ def send_draft(
         _mark_broken(db, ws_id)
 
     def apply(row: OutreachDraft) -> None:
+        # only this attempt's own claim is settled: a manager may have marked it, or sent it again,
+        # after it went stale meanwhile; that later record is never overwritten (review round 1 L-1)
+        if row.send_state != "sending" or row.message_id != message_id:
+            return
         if outcome == "ok":
             row.send_state = "sent"
             row.sent_at = now_utc()
@@ -527,6 +533,7 @@ def send_draft(
             row.send_state = "unknown"
         else:
             row.send_state = previous  # certain: nothing went out this time
+            row.sent_to = previous_to
 
     try:
         row = _finish_send(db, d_id, apply)
@@ -562,7 +569,8 @@ def mark_sent(
     draft.sent_at = now_utc()
     draft.sent_by_user_id = member.user.id
     draft.sent_by_email = member.user.email
-    draft.sent_to = brand.email.strip() or None
+    # the address the unknown attempt went to, not today's brand e-mail (review round 1 L-2)
+    draft.sent_to = draft.sent_to or brand.email.strip() or None
     draft.sent_manually = True
     db.commit()
     db.refresh(draft)

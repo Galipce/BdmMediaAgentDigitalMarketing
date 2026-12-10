@@ -15,8 +15,10 @@ from email.message import EmailMessage
 
 from .errors import APIError
 
-# a "sending" row older than this is read as unknown: the process stopped mid-send (plan, Known traps)
-STALE_SENDING_SECONDS = 60
+# a "sending" row older than this is read as unknown: the process stopped mid-send (plan, Known traps).
+# Above the worst case of one live request: token renewal and the send call, 30 s per phase each
+# (review round 1 L-1).
+STALE_SENDING_SECONDS = 120
 
 MESSAGES = {
     "GMAIL_UNAVAILABLE": "Gmail bağlantısı şu an kullanılamıyor. Lütfen daha sonra tekrar deneyin.",

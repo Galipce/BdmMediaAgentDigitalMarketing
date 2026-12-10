@@ -214,6 +214,9 @@ def test_stale_sending_reads_unknown(api_client: TestClient, db_session: Session
         assert code(send(s.manager, s, d["id"])) == "DRAFT_SEND_IN_PROGRESS"
         assert s.manager.get(f"{s.base}/{d['id']}").json()["draft"]["sendState"] == "sending"
         row.send_started_at = fixed_now - timedelta(seconds=61)
+        db_session.commit()  # a live request may still be within its phases (review round 1 L-1)
+        assert s.manager.get(f"{s.base}/{d['id']}").json()["draft"]["sendState"] == "sending"
+        row.send_started_at = fixed_now - timedelta(seconds=121)
         db_session.commit()
         assert s.manager.get(f"{s.base}/{d['id']}").json()["draft"]["sendState"] == "unknown"
         assert code(send(s.manager, s, d["id"])) == "DRAFT_SEND_UNKNOWN"
@@ -312,3 +315,20 @@ def test_http_client_tokens_and_revoke(monkeypatch: pytest.MonkeyPatch):
     assert _client(lambda r: httpx.Response(400)).revoke("rt") is False
     url = HttpGmailClient().authorization_url("st", "ch")
     assert "gmail.readonly" not in url and "mail.google.com" not in url and "access_type=offline" in url
+
+
+def test_mark_sent_records_the_attempted_recipient(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 L-2: the record keeps the address the unknown attempt went to."""
+    with fake_ai(), fake_gmail() as g:
+        s, d = linked()
+        g.send_error = "GMAIL_SEND_UNKNOWN"
+        send(s.manager, s, d["id"])
+        edited = s.editor.patch(f"/api/workspaces/{s.ws['id']}/brands/{s.brand_id}", json={"email": "yeni@lavanta-ornek.com"})
+        assert edited.status_code == 200, edited.text
+        out = s.manager.post(f"{s.base}/{d['id']}/mark-sent").json()["draft"]
+        assert out["sentTo"] == EMAIL
+        # a certain failure puts the earlier record back: nothing went to a new address
+        g.send_error = "GMAIL_NETWORK"
+        other = approved_email(s)
+        send(s.manager, s, other["id"])
+        assert db_session.get(OutreachDraft, other["id"]).sent_to is None

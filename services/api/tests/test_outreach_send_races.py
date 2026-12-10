@@ -95,3 +95,31 @@ def test_sent_cannot_resend_or_delete(api_client: TestClient, db_session: Sessio
         assert (copy["status"], copy["sendState"], copy["sentBy"], copy["subject"]) == ("draft", None, None, d["subject"])
         assert code(send(s.manager, s, copy["id"])) == "DRAFT_NOT_APPROVED"  # the copy goes through approval
         assert len(g.sent) == 1
+
+
+def test_stale_claim_never_overwrites_a_later_record(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 L-1: a request that outlives the stale threshold finishes after a manager marked
+    the draft; the manual record stays."""
+    from datetime import timedelta
+
+    from app.models import OutreachDraft
+
+    with fake_ai(), fake_gmail() as g:
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        d = approved_email(s)
+        g.gate = threading.Event()
+        first: list[int] = []
+        t = threading.Thread(target=lambda: first.append(send(s.manager, s, d["id"]).status_code))
+        t.start()
+        assert g.entered.wait(10)
+        row = db_session.get(OutreachDraft, d["id"])
+        row.send_started_at = fixed_now - timedelta(seconds=121)
+        db_session.commit()
+        marked = s.owner.post(f"{s.base}/{d['id']}/mark-sent")
+        assert marked.status_code == 200, marked.text
+        g.gate.set()
+        t.join(15)
+        assert first == [200]
+        after = s.viewer.get(f"{s.base}/{d['id']}").json()["draft"]
+        assert (after["sendState"], after["sentManually"], after["sentBy"]) == ("sent", True, "sahip@ornek.com")
