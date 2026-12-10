@@ -42,6 +42,7 @@ class FakeGmail:
         self.sent: list[bytes] = []
         self.revoked: list[str] = []
         self.gate: threading.Event | None = None
+        self.exchange_barrier: threading.Barrier | None = None
         self.entered = threading.Event()
         self.lock = threading.Lock()
 
@@ -54,6 +55,8 @@ class FakeGmail:
 
     def exchange_code(self, code: str, code_verifier: str) -> Grant:
         self.exchanged.append((code, code_verifier))
+        if self.exchange_barrier is not None:
+            self.exchange_barrier.wait(5)  # both returns are past the state check before either saves
         if self.exchange_error:
             raise GmailFailure(self.exchange_error)
         return Grant(refresh_token=self.refresh_token, address=self.address)

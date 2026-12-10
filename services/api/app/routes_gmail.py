@@ -22,6 +22,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .access import Member, current_member, load_workspace, require_manager_role, role_in, workspace_not_found
@@ -217,7 +218,15 @@ def oauth_callback(
             linked_at=now_utc(),
         )
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # two returns for the same company at once: the other one won (review round 1 I-1); this
+        # grant is withdrawn so no permission is left behind without a stored connection
+        db.rollback()
+        gmail.revoke(grant.refresh_token)
+        logger.info("gmail connect outcome=concurrent")
+        return back_to_panel("failed", ws_id)
     if old_token is not None:
         gmail.revoke(old_token)  # R-2: the replaced account's permission, best effort
     logger.info("gmail connect outcome=ok")
