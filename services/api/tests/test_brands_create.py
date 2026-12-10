@@ -23,7 +23,9 @@ def test_add_name_only_defaults_to_aday(api_client: TestClient, db_session: Sess
     body = resp.json()
     assert body["brand"]["name"] == "Kuzey Kahve"
     assert body["brand"]["stage"] == "candidate"
-    assert (body["brand"]["instagram"], body["brand"]["email"], body["brand"]["note"]) == ("", "", "")
+    assert (body["brand"]["instagram"], body["brand"]["note"]) == ("", "")
+    # spec 0015 supersedes 0012/AC-2: no e-mail given → the brand has no contact (CB-3, G-2)
+    assert "email" not in body["brand"] and body["contacts"] == []
     assert [(h["from"], h["to"], h["by"]) for h in body["history"]] == [(None, "candidate", "mert@ornek.com")]
     listed = editor.get(base).json()["brands"]
     assert [b["name"] for b in listed] == ["Kuzey Kahve"]
@@ -48,7 +50,11 @@ def test_add_all_fields_first_event(api_client: TestClient, db_session: Session,
     brand = resp.json()["brand"]
     assert brand["instagram"] == "lavantakozmetik"  # the leading @ is dropped, the handle is stored once
     assert brand["stage"] == "negotiating"
-    assert brand["email"] == "pr@lavanta-ornek.com" and brand["website"] == "https://lavanta-ornek.com"
+    assert brand["website"] == "https://lavanta-ornek.com"
+    # spec 0015 supersedes 0012/AC-2: the e-mail of "Marka ekle" is the primary, unnamed contact (G-2)
+    assert "email" not in brand
+    contacts = resp.json()["contacts"]
+    assert [(c["email"], c["name"], c["primary"]) for c in contacts] == [("pr@lavanta-ornek.com", "", True)]
     history = resp.json()["history"]
     assert len(history) == 1 and history[0]["from"] is None and history[0]["to"] == "negotiating"
     assert history[0]["by"] == OWNER_EMAIL and history[0]["at"] == fixed_now.isoformat()
@@ -156,7 +162,8 @@ def test_unchanged_edit_keeps_updated_at(api_client: TestClient, db_session: Ses
     advance_clock(60)
     same = editor.patch(
         path,
-        json={"name": "Kuzey Kahve", "instagram": "", "email": "", "website": "", "category": "Kahve", "note": ""},
+        # spec 0015 G-2: the edit form has no e-mail field
+        json={"name": "Kuzey Kahve", "instagram": "", "website": "", "category": "Kahve", "note": ""},
     )
     assert same.status_code == 200, same.text
     assert same.json()["brand"]["updatedAt"] == created["updatedAt"]
@@ -174,6 +181,11 @@ def test_nul_rejected_with_fixed_code(api_client: TestClient, db_session: Sessio
         {"field": "note", "code": "FIELD_CHARS", "message": "Not geçersiz bir karakter içeriyor."}
     ]
     created = owner.post(base, json={"name": "Lavanta"}).json()["brand"]
-    edit = owner.patch(f"{base}/{created['id']}", json={"email": "a\x00@b.co"})
+    edit = owner.patch(f"{base}/{created['id']}", json={"note": "a\x00b"})
     assert edit.status_code == 422 and edit.json()["error"]["details"][0]["code"] == "FIELD_CHARS"
+    # spec 0015 supersedes 0012/AC-5 (e-mail edit): the e-mail is taken on creation and on a contact
+    added = owner.post(base, json={"name": "Kuzey", "email": "a\x00@b.co"})
+    assert added.status_code == 422 and added.json()["error"]["details"][0]["code"] == "FIELD_CHARS"
+    contact = owner.post(f"{base}/{created['id']}/contacts", json={"email": "a\x00@b.co"})
+    assert contact.status_code == 422 and contact.json()["error"]["details"][0]["code"] == "FIELD_CHARS"
     assert db_session.query(Brand).count() == 1

@@ -19,7 +19,9 @@ def test_delete_removes_rows_and_history(api_client: TestClient, db_session: Ses
     count = lambda sql, **p: db_session.execute(text(sql), p).scalar_one()
     assert count("select count(*) from brands where id = :b", b=gone["id"]) == 0
     assert count("select count(*) from brand_stage_events where brand_id = :b", b=gone["id"]) == 0
-    assert count("select count(*) from brands where email = 'pr@lavanta-ornek.com' or note like '%silinecek%'") == 0
+    assert count("select count(*) from brands where note like '%silinecek%'") == 0
+    # spec 0015 G-7: the brand's contacts go with it (the e-mail is a contact since 0015)
+    assert count("select count(*) from brand_contacts where brand_id = :b or email = 'pr@lavanta-ornek.com'", b=gone["id"]) == 0
     assert count("select count(*) from brand_stage_events where brand_id = :b", b=kept["id"]) == 1
     assert [b["id"] for b in owner.get(base).json()["brands"]] == [kept["id"]]
 
