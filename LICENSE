@@ -1,21 +1,43 @@
-MIT License
+Copyright (c) 2026 Galip Badem. All rights reserved.
 
-Copyright (c) 2026 Engin Demiroğ
+This repository holds two kinds of material under different terms.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. BDM Media Digital Marketing — proprietary, all rights reserved
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+   Only the following are proprietary to Galip Badem:
+   - apps/, packages/, services/ (application code, its tests and contracts)
+   - specs/active/, specs/done/, specs/plans/ (except README.md and TEMPLATE files), specs/backlog.md
+   - docs/architecture.md, docs/domain.md, and the product decisions docs/decisions/0001-*.md and
+     later numbered ADRs
+   - .claude/agents/qa.md and .claude/agents/explorer.md (project agents added for this product)
+   - scripts/with-postgres
+   - root configuration added for this product: package.json, package-lock.json, .env.example
+   - this LICENSE file (LICENSES/ANEW-MIT.txt is ANEW's own license text)
+   - the product-specific content added to template files listed in section 2 (for example the
+     project section of AGENTS.md, the steps in scripts/check.conf and the product rows in
+     docs/conventions.md and docs/security.md)
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+   Viewing the source on GitHub does not grant any license to use, copy, modify, distribute or
+   deploy it. Any use requires prior written permission from the copyright holder.
+
+2. ANEW — AI Native Engineering Workspace — MIT License
+
+   Everything else in this repository came with, or is adapted from, the ANEW template this
+   repository was bootstrapped from, and stays under the MIT License,
+   Copyright (c) 2026 Engin Demiroğ — see LICENSES/ANEW-MIT.txt. This includes, among others:
+   README.md, CHANGELOG.md, AGENTS.md, adapters/, prompts/, workflows/, scripts/ (other than the
+   files named in section 1), .anew-dev/, .anew-version, .github/, .gitattributes, .gitignore,
+   .cursor/, .claude/agents/reviewer.md (adapted from ANEW's Claude Code adapter),
+   docs/commands.md, docs/conventions.md, docs/git.md, docs/security.md, docs/testing.md, docs/roles/, docs/decisions/README.md, docs/decisions/TEMPLATE.md,
+   docs/decisions/anew/, specs/TEMPLATE.md, specs/TEMPLATE-mini.md, specs/plans/TEMPLATE.md, the
+   README.md files under specs/, and the workflow skills under .agents/skills/ (adr, analyze,
+   bootstrap, build, change, fix-bug, new-feature, plan, recover, refactor, review, verify).
+   Files adapted for this product remain under the MIT License for their ANEW-derived parts.
+
+3. Other third-party material
+
+   - Skills under .agents/skills/ that come from other authors keep their own licenses: design-system
+     (claudekit) and karpathy-guidelines declare the MIT License in their SKILL.md; domain-modeling,
+     tdd and ui-ux-pro-max are third-party skills whose terms are those of their original sources.
+     No rights in any of them are claimed here.
+   - Dependencies installed by package managers keep their own licenses.

@@ -17,7 +17,7 @@ REFRESH_TOKEN = "1//rt-GIZLI-REFRESH-0014-abcdefghijklmnop"
 ACCESS_TOKEN = "ya29.at-GIZLI-ACCESS-0014-qrstuvwxyz"
 CLIENT_SECRET = "GOCSPX-gizli-istemci-sirri-0014"
 TOKEN_KEY = base64.b64encode(bytes(range(32))).decode()
-ADDRESS = "thedidivibe@gmail.com"
+ADDRESS = "ornek@gmail.com"
 
 
 def configure() -> None:

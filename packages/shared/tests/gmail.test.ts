@@ -11,7 +11,7 @@ import { DraftSchema } from "../src/schemas/outreach.ts";
 
 const LINKED = {
   status: "linked",
-  address: "thedidivibe@gmail.com",
+  address: "ornek@gmail.com",
   senderName: "thedidivibe",
   linkedBy: "sahip@ornek.com",
   linkedAt: "2026-12-10T11:05:00Z",

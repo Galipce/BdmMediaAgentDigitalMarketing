@@ -27,7 +27,7 @@ describe("Gmail connection screen (spec 0014)", () => {
   it("linked shows address, linker, time; a manager can replace or remove (AC-1)", async () => {
     const { container, unmount } = await screen("manager");
     const facts = container.querySelector("[data-testid='gmail-facts']")!.textContent!;
-    assert.match(facts, /thedidivibe@gmail\.com/);
+    assert.match(facts, /ornek@gmail\.com/);
     assert.match(facts, /thedidivibe \(şirket adı\)/);
     assert.match(facts, /Yalnızca e-posta gönderme/);
     assert.match(facts, /sahip@ornek\.com · 10 Ara 2026/);
