@@ -12,6 +12,7 @@ import {
 } from "@bdm/shared";
 import { formatDateTime } from "../../lib/brands-client";
 import { busyButton, card, dangerButton, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
+import { sendTone, sentLine } from "./send-section";
 
 /* Spec 0013: one draft (design `Draft*`). A draft is edited by editors and managers and approved by a
    manager (R-4, R-5); an approved text is frozen and only it can be copied (R-6). The AI's text is
@@ -36,18 +37,23 @@ interface DraftViewProps {
   onDuplicate: () => void;
   onDelete: () => void;
   onAcceptStage: () => void;
+  /** spec 0014: the "Gmail ile gönderim" section under an approved e-mail draft */
+  sendSlot?: React.ReactNode;
+  /** spec 0014 R-8: the e-mail was just sent from here; the stage suggestion follows */
+  sentNow?: boolean;
 }
 
 type CopyState = { what: "subject" | "body"; ok: boolean } | null;
 
-const pill = (approved: boolean) => ({
+const pill = (tone: { bg: string; bd: string; fg: string }) => ({
   padding: "3px 10px",
   borderRadius: 999,
-  background: approved ? "#062A1E" : "#1F2937",
-  border: `1px solid ${approved ? "#047857" : "#4B5563"}`,
-  color: approved ? "#6EE7B7" : "#E5E7EB",
+  background: tone.bg,
+  border: `1px solid ${tone.bd}`,
+  color: tone.fg,
   fontSize: 12,
   fontWeight: 700,
+  whiteSpace: "nowrap" as const,
 });
 
 function selectContents(el: HTMLElement | null) {
@@ -134,7 +140,9 @@ export function DraftView(props: DraftViewProps) {
     }
   };
 
-  const showSuggestion = copy?.ok === true && props.brandStage === "candidate" && !dismissed;
+  const showSuggestion = (copy?.ok === true || props.sentNow === true) && props.brandStage === "candidate" && !dismissed;
+  const tone = sendTone(draft);
+  const sentText = sentLine(draft);
   const titleText = `${OUTREACH_CHANNEL_LABELS[draft.channel]} taslağı · ${OUTREACH_LANGUAGE_LABELS[draft.language]}`;
 
   return (
@@ -151,10 +159,13 @@ export function DraftView(props: DraftViewProps) {
                 Onaylayan {draft.approvedBy} · <time dateTime={draft.approvedAt}>{formatDateTime(draft.approvedAt)}</time>
               </p>
             )}
+            {sentText && (
+              <p data-testid="draft-sent-line" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "#BFDBFE" }}>{sentText}</p>
+            )}
           </div>
-          <span style={pill(approved)}>
+          <span style={pill(tone)}>
             <span className="bdm-sr">Durum: </span>
-            {DRAFT_STATUS_LABELS[draft.status]}
+            {draft.sendState ? tone.label : DRAFT_STATUS_LABELS[draft.status]}
           </span>
         </div>
 
@@ -236,6 +247,7 @@ export function DraftView(props: DraftViewProps) {
               </div>
               <p ref={bodyRef} data-testid="draft-body" style={{ margin: 0, padding: "14px 16px", borderRadius: 10, background: copy?.ok === false && copy.what === "body" ? "#312E81" : ui.bg, border: `1px solid ${ui.border}`, fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{draft.body}</p>
             </div>
+            {props.sendSlot}
             {approved && canWrite && (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                 <p style={{ margin: 0, fontSize: 13, color: ui.muted }}>Onaylanan metin değiştirilemez.</p>
@@ -257,8 +269,13 @@ export function DraftView(props: DraftViewProps) {
             </p>
           ) : (
             <>
+              {props.sentNow && <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#6EE7B7" }}>E-posta gönderildi.</p>}
               <h3 id="ds-title" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#DBEAFE" }}>{props.brandName} hâlâ Aday aşamasında.</h3>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: ui.infoFg }}>Mesajı gönderdiyseniz aşamayı İletişime geçildi yapın; değişiklik aşama geçmişine yazılır.</p>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: ui.infoFg }}>
+                {props.sentNow
+                  ? "Aşamayı İletişime geçildi yapın; değişiklik aşama geçmişine yazılır. Aşama kendiliğinden değişmez."
+                  : "Mesajı gönderdiyseniz aşamayı İletişime geçildi yapın; değişiklik aşama geçmişine yazılır."}
+              </p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
                 <button type="button" aria-disabled={props.stageSaving} onClick={() => !props.stageSaving && props.onAcceptStage()} style={props.stageSaving ? busyButton : primaryButton}>
                   {props.stageSaving ? "Kaydediliyor…" : "Aşamayı İletişime geçildi yap"}

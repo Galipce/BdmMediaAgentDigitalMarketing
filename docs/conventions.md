@@ -61,6 +61,7 @@
 - **location.href atamaları:** Aynı görevde `location.href`'e iki atama yapılırsa sonuncusu kazanır.
 - **jsdom ve axe-core renk kontrastı:** jsdom'da axe-core `color-contrast` kuralını değerlendiremez; kontrast kanıtı gerçek tarayıcı ister.
 - **Next rewrite hedefi kapalıysa:** Next rewrite hedefi kapalıysa tarayıcı ağ hatası değil 500 alır.
+- **Üçüncü taraf OAuth dönüşü çerez taşımaz:** `SameSite=Strict` oturum çerezi Google'dan dönen siteler arası istekte gitmez. Web middleware'inden yalnızca tam callback yolu (`/api/oauth/google/callback`) geçirilir, kimlik tek kullanımlık `state` satırından okunur ve rol o anda yeniden kontrol edilir; panele dönüş kendi kökenimizden meta refresh ile yapılır (spec 0014 A-3/A-4).
 
 ## Enforced by tooling
 - Python: `ruff` (linting ve formatting), `mypy` (statik tip kontrolü).

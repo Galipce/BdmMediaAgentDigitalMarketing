@@ -15,6 +15,7 @@
 - **A02 — Cryptographic Failures (Kriptografik Hatalar):**
   - İletişim TLS 1.3 ile şifrelenir.
   - Parola saklama: `Argon2id` veya `bcrypt`.
+  - Dış hesap erişim bilgisi (ADR 0005, spec 0014): uzun ömürlü refresh token yalnızca `services/api`'de AES-256-GCM ile, şirket kimliği ek doğrulanmış veri olarak bağlı şifrelenir (başka şirketin satırına kopyalanan değer çözülmez); anahtar `EXTERNAL_TOKEN_KEY` veritabanından ayrı, yalnızca api ortamında. Token, `client_secret`, Google hata gövdesi, gönderilen metin ve alıcı hiçbir log, yanıt ya da hata mesajına girmez; yalnızca sonuç kodu loglanır. Web paketinde bulunmazlar (`secret-scan-web`).
 - **A03 — Injection (Komut ve SQL Enjeksiyonu Koruması):**
   - **SQL Injection:** Tüm veritabanı sorguları parametreli ORM (SQLAlchemy / Prisma) üzerinden yürütülür; ham SQL kullanımı yasaktır.
   - **OS Command Injection (FFmpeg Koruması):** Video işleme süreçlerinde `shell=True` kesinlikle yasaktır. Tüm FFmpeg ve harici araç çağrıları doğrulanmış argüman listeleri (`subprocess.run(["ffmpeg", "-i", validated_path, ...], shell=False)`) ile çalıştırılır.
@@ -29,6 +30,7 @@
 - **A07 — Identification & Authentication:**
   - Kısa ömürlü JWT erişim token'ları (Access Token: 15 dk, Refresh Token: 7 gün, rotasyonlu).
   - Web tarafında token'lar `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde saklanır.
+  - Üçüncü taraf OAuth (0014): yetkilendirme kodu + PKCE (S256); `state` rastgele, tek kullanımlık, 10 dakikalık, veritabanında yalnızca SHA-256 özeti; istenen izin yalnızca `gmail.send` + `openid email` (adres için). Dönüşte rol yeniden okunur; dönüş sayfası `no-store`, `no-referrer`, `default-src 'none'`.
 - **A10 — Server-Side Request Forgery (SSRF):**
   - Dış bağlantılardan video veya görsel indirilirken özel IP bloklarına (127.0.0.1, 10.x, 192.168.x, 169.254.x) giden istekler engellenir; allowlist kontrolü uygulanır.
 

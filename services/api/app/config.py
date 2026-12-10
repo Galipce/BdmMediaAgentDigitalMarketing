@@ -53,3 +53,53 @@ def get_ai_engine_token() -> str | None:
 
 
 AI_ENGINE_TIMEOUT_SECONDS = 30.0
+
+
+# Spec 0014 / ADR 0005: the company's Gmail connection. Any value missing or malformed → a
+# connection cannot be made or used (GMAIL_UNAVAILABLE); the rest of the panel works. None of
+# these is ever logged or sent to a client.
+GMAIL_TIMEOUT_SECONDS = 30.0
+GMAIL_SCOPES = ("openid", "email", "https://www.googleapis.com/auth/gmail.send")
+OAUTH_STATE_MINUTES = 10
+
+
+class GoogleOAuth:
+    def __init__(self, client_id: str, client_secret: str, redirect_uri: str) -> None:
+        self.client_id = client_id
+        self.client_secret = client_secret
+        self.redirect_uri = redirect_uri
+
+
+def _redirect_ok(uri: str) -> bool:
+    """https anywhere; plain http only on localhost itself, never "http://localhost.example.com"
+    (review round 1 I-3)."""
+    from urllib.parse import urlparse
+
+    parts = urlparse(uri)
+    if parts.scheme == "https":
+        return bool(parts.hostname)
+    return parts.scheme == "http" and parts.hostname == "localhost"
+
+
+def get_google_oauth() -> GoogleOAuth | None:
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip()
+    if not client_id or not client_secret or not _redirect_ok(redirect_uri):
+        return None
+    return GoogleOAuth(client_id, client_secret, redirect_uri)
+
+
+def get_token_key() -> bytes | None:
+    """EXTERNAL_TOKEN_KEY: 32 random bytes, base64 (ADR 0005). Anything else counts as not set."""
+    import base64
+    import binascii
+
+    raw = os.environ.get("EXTERNAL_TOKEN_KEY", "").strip()
+    if not raw:
+        return None
+    try:
+        key = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return key if len(key) == 32 else None

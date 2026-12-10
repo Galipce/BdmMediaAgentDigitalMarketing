@@ -15,7 +15,7 @@ const OFFLINE: ApiFailure = {
   details: [],
 };
 
-async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
+export async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
   let res: Response;
   try {
     res = await fetchWithSession(url, {
@@ -64,6 +64,10 @@ export const outreachApi = {
     call<DraftResponse>(`${one(ws, brand, id)}/approve`, json("POST", { expectedVersion })),
   duplicate: (ws: string, brand: string, id: string) => call<DraftResponse>(`${one(ws, brand, id)}/duplicate`, json("POST")),
   remove: (ws: string, brand: string, id: string) => call<null>(one(ws, brand, id), json("DELETE")),
+  // spec 0014: send an approved e-mail from the company's Gmail; `force` only after "Yine de gönder"
+  send: (ws: string, brand: string, id: string, force = false) =>
+    call<DraftResponse>(`${one(ws, brand, id)}/send`, json("POST", force ? { force: true } : {})),
+  markSent: (ws: string, brand: string, id: string) => call<DraftResponse>(`${one(ws, brand, id)}/mark-sent`, json("POST")),
 };
 
 export type OutreachApi = typeof outreachApi;

@@ -1,0 +1,142 @@
+"""Shared steps for spec 0014 tests (not a test module): a fake Gmail client in place of Google, the
+configuration it needs, and a creator workspace whose Gmail is connected through the real routes."""
+
+import base64
+import os
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from email import message_from_bytes, policy
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from app.gmail_client import Grant, GmailFailure, get_gmail_client
+from app.main import app
+
+REFRESH_TOKEN = "1//rt-GIZLI-REFRESH-0014-abcdefghijklmnop"
+ACCESS_TOKEN = "ya29.at-GIZLI-ACCESS-0014-qrstuvwxyz"
+CLIENT_SECRET = "GOCSPX-gizli-istemci-sirri-0014"
+TOKEN_KEY = base64.b64encode(bytes(range(32))).decode()
+ADDRESS = "thedidivibe@gmail.com"
+
+
+def configure() -> None:
+    os.environ["GOOGLE_CLIENT_ID"] = "test-client.apps.googleusercontent.com"
+    os.environ["GOOGLE_CLIENT_SECRET"] = CLIENT_SECRET
+    os.environ["GOOGLE_REDIRECT_URI"] = "http://localhost:3000/api/oauth/google/callback"
+    os.environ["EXTERNAL_TOKEN_KEY"] = TOKEN_KEY
+
+
+class FakeGmail:
+    """Records every call; answers like Google, or raises the code set for that call."""
+
+    def __init__(self) -> None:
+        self.address = ADDRESS
+        self.refresh_token = REFRESH_TOKEN
+        self.exchange_error: str | None = None
+        self.token_error: str | None = None
+        self.send_error: str | None = None
+        self.revoke_ok = True
+        self.exchanged: list[tuple[str, str]] = []
+        self.refreshed: list[str] = []
+        self.sent: list[bytes] = []
+        self.revoked: list[str] = []
+        self.gate: threading.Event | None = None
+        self.exchange_barrier: threading.Barrier | None = None
+        self.entered = threading.Event()
+        self.lock = threading.Lock()
+
+    def authorization_url(self, state: str, code_challenge: str) -> str:
+        return (
+            "https://accounts.google.com/o/oauth2/v2/auth?scope=openid+email+"
+            "https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.send"
+            f"&state={state}&code_challenge={code_challenge}&code_challenge_method=S256"
+        )
+
+    def exchange_code(self, code: str, code_verifier: str) -> Grant:
+        self.exchanged.append((code, code_verifier))
+        if self.exchange_barrier is not None:
+            self.exchange_barrier.wait(5)  # both returns are past the state check before either saves
+        if self.exchange_error:
+            raise GmailFailure(self.exchange_error)
+        return Grant(refresh_token=self.refresh_token, address=self.address)
+
+    def access_token(self, refresh_token: str) -> str:
+        self.refreshed.append(refresh_token)
+        if self.token_error:
+            raise GmailFailure(self.token_error)
+        return ACCESS_TOKEN
+
+    def send(self, access_token: str, raw_message: bytes) -> None:
+        assert access_token == ACCESS_TOKEN
+        self.entered.set()
+        if self.gate is not None:
+            self.gate.wait(10)
+        if self.send_error:
+            raise GmailFailure(self.send_error)
+        with self.lock:
+            self.sent.append(raw_message)
+
+    def revoke(self, token: str) -> bool:
+        self.revoked.append(token)
+        return self.revoke_ok
+
+
+@contextmanager
+def fake_gmail() -> Iterator[FakeGmail]:
+    configure()
+    fake = FakeGmail()
+    app.dependency_overrides[get_gmail_client] = lambda: fake
+    try:
+        yield fake
+    finally:
+        app.dependency_overrides.pop(get_gmail_client, None)
+
+
+def state_of(authorization_url: str) -> str:
+    return parse_qs(urlparse(authorization_url).query)["state"][0]
+
+
+def connect(client: Any, workspace_id: str, *, code: str = "kod-123") -> Any:
+    """Start the consent as `client`, then come back from Google WITHOUT the session cookie."""
+    start = client.post(f"/api/workspaces/{workspace_id}/gmail/connect")
+    assert start.status_code == 200, start.text
+    from tests.org_flow import new_client
+
+    return new_client().get(
+        "/api/oauth/google/callback", params={"state": state_of(start.json()["authorizationUrl"]), "code": code}
+    )
+
+
+def parsed(raw: bytes):
+    return message_from_bytes(raw, policy=policy.default)
+
+
+def user_id(email: str) -> str:
+    from app.db import get_session_factory
+    from app.models import User
+
+    with get_session_factory()() as db:
+        user = db.query(User).filter(User.email == email).one()
+        return user.id
+
+
+def gmail_url(workspace_id: str) -> str:
+    return f"/api/workspaces/{workspace_id}/gmail"
+
+
+def approved_email(s: Any, **body: Any) -> dict[str, Any]:
+    """An approved e-mail draft on the setup's brand (spec 0013 flow, the fake AI in place)."""
+    d = s.draft(**body)
+    resp = s.manager.post(f"{s.base}/{d['id']}/approve", json={"expectedVersion": d["version"]})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["draft"]
+
+
+def send(client: Any, s: Any, draft_id: str, **body: Any) -> Any:
+    return client.post(f"{s.base}/{draft_id}/send", json=body)
+
+
+def text_of(msg: Any) -> str:
+    """The body as the reader sees it: the wire form uses CRLF line ends (RFC 5322)."""
+    return msg.get_content().replace("\r\n", "\n").rstrip("\n")

@@ -9,6 +9,7 @@ import {
   type Draft,
   type DraftGenerateInput,
   type DraftListResponse,
+  type GmailConnection,
   type Workspace,
 } from "@bdm/shared";
 import { brandsApi, formatDateTime, type BrandDetailItem, type BrandsApi } from "../../lib/brands-client";
@@ -17,6 +18,8 @@ import { isDenied, type ApiFailure } from "../../lib/workspaces-client";
 import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { DraftForm, type DraftFormFailure } from "./draft-form";
 import { DraftView } from "./draft-view";
+import { SendSection, sendTone, sentParts, type SendFailure } from "./send-section";
+import type { GmailApi } from "../../lib/gmail-client";
 
 /* Spec 0013: "İletişim taslakları" of one brand (design `OutreachView`): the list on the left, the
    chosen draft or the new-draft form on the right; stacked on a phone. Roles come from the member's
@@ -35,19 +38,23 @@ interface OutreachPanelProps {
   onOpenSettings?: () => void;
   api?: OutreachApi;
   brands?: BrandsApi;
+  /** spec 0014: the company's Gmail; without it the draft has no send section (0013 behaviour) */
+  gmail?: GmailApi;
+  onOpenGmail?: () => void;
 }
 
-const chip = (approved: boolean) => ({
+const chip = (tone: { bg: string; bd: string; fg: string }) => ({
   padding: "2px 9px",
   borderRadius: 999,
-  background: approved ? "#062A1E" : "#1F2937",
-  border: `1px solid ${approved ? "#047857" : "#4B5563"}`,
-  color: approved ? "#6EE7B7" : "#E5E7EB",
+  background: tone.bg,
+  border: `1px solid ${tone.bd}`,
+  color: tone.fg,
   fontSize: 12,
   fontWeight: 700,
+  whiteSpace: "nowrap" as const,
 });
 
-export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDenied, onOpenSettings, api = outreachApi, brands = brandsApi }: OutreachPanelProps) {
+export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDenied, onOpenSettings, api = outreachApi, brands = brandsApi, gmail, onOpenGmail }: OutreachPanelProps) {
   const ws = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canApprove = workspace.role === "manager";
@@ -65,6 +72,11 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
   const [stage, setStage] = useState<BrandStage>(brand.stage);
   const [stageSaving, setStageSaving] = useState(false);
   const [stageConflict, setStageConflict] = useState<BrandStage | null>(null);
+  const [gmailConn, setGmailConn] = useState<GmailConnection | null>(null);
+  const [gmailFailed, setGmailFailed] = useState(false);
+  const [sendBusy, setSendBusy] = useState<"send" | "mark" | null>(null);
+  const [sendFailure, setSendFailure] = useState<SendFailure>(null);
+  const [sentNow, setSentNow] = useState(false);
 
   const fail = useCallback(
     (f: ApiFailure): boolean => {
@@ -91,6 +103,18 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
     void loadList();
   }, [loadList]);
 
+  const loadGmail = useCallback(async () => {
+    if (!gmail) return;
+    const res = await gmail.get(ws);
+    const conn = res.ok ? res.data?.connection : undefined;
+    setGmailConn(conn ?? null);
+    setGmailFailed(!conn);
+  }, [gmail, ws]);
+
+  useEffect(() => {
+    void loadGmail();
+  }, [loadGmail]);
+
   const showDraft = (d: Draft) => {
     setDraft(d);
     setDraftState("ready");
@@ -101,6 +125,50 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
     setApproveConflict(false);
     setError(null);
     setStageConflict(null);
+    setSendFailure(null);
+    setSentNow(false);
+  };
+
+  /** spec 0014: send (or, from the unknown state, send again) the approved e-mail (R-4…R-7a) */
+  const sendDraft = async (force: boolean) => {
+    if (!draft || sendBusy) return;
+    const id = draft.id;
+    setSendBusy("send");
+    setSendFailure(null);
+    setSentNow(false);
+    const res = await api.send(ws, brand.id, id, force);
+    if (res.ok) {
+      setSendBusy(null);
+      setDraft(res.data.draft);
+      setSentNow(true);
+      void loadList();
+      return;
+    }
+    if (fail(res)) {
+      setSendBusy(null);
+      return;
+    }
+    // the server may have moved the draft (unknown, sent by someone else) or the link (broken)
+    const fresh = await api.get(ws, brand.id, id);
+    if (fresh.ok) setDraft(fresh.data.draft);
+    if (res.code === "GMAIL_BROKEN" || res.code === "GMAIL_NOT_LINKED") await loadGmail();
+    setSendBusy(null);
+    setSendFailure({ code: res.code, message: res.message });
+    void loadList();
+  };
+
+  const markSent = async () => {
+    if (!draft || sendBusy) return;
+    setSendBusy("mark");
+    setSendFailure(null);
+    const res = await api.markSent(ws, brand.id, draft.id);
+    setSendBusy(null);
+    if (res.ok) {
+      setDraft(res.data.draft);
+      void loadList();
+    } else if (!fail(res)) {
+      setSendFailure({ code: res.code, message: res.message });
+    }
   };
 
   /** `notice` is shown once the draft is open (resetDraftFlags would otherwise clear it, review L-1) */
@@ -282,11 +350,11 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
                     <button type="button" data-testid="draft-row" aria-current={current ? "true" : undefined} onClick={() => void openDraft(d.id)} style={{ width: "100%", minHeight: 44, boxSizing: "border-box", padding: "14px 16px", borderRadius: 12, background: current ? "#1E1B4B" : ui.surface, border: `1px solid ${current ? "#6366F1" : ui.border}`, color: ui.text, font: "inherit", textAlign: "left", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6 }}>
                       <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                         <span style={{ fontSize: 12, fontWeight: 700, color: "#C7D2FE", letterSpacing: "0.02em" }}>{d.channel === "email" ? "E-POSTA" : "INSTAGRAM DM"} · {d.language.toUpperCase()}</span>
-                        <span style={chip(d.status === "approved")}>{DRAFT_STATUS_LABELS[d.status]}</span>
+                        <span style={chip(sendTone(d))}>{d.sendState ? sendTone(d).label : DRAFT_STATUS_LABELS[d.status]}</span>
                       </span>
                       <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4, overflowWrap: "anywhere" }}>{d.preview}</span>
                       <span style={{ fontSize: 13, color: ui.muted }}>
-                        {d.status === "approved" && d.approvedBy && d.approvedAt ? `Onaylayan ${d.approvedBy} · ${formatDateTime(d.approvedAt)}` : `${d.createdBy} · ${formatDateTime(d.createdAt)}`}
+                        {sentParts(d)?.who ?? (d.status === "approved" && d.approvedBy && d.approvedAt ? `Onaylayan ${d.approvedBy} · ${formatDateTime(d.approvedAt)}` : `${d.createdBy} · ${formatDateTime(d.createdAt)}`)}
                       </span>
                     </button>
                   </li>
@@ -341,6 +409,25 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
                 onDuplicate={duplicate}
                 onDelete={remove}
                 onAcceptStage={acceptStage}
+                sentNow={sentNow}
+                sendSlot={
+                  gmail ? (
+                    <SendSection
+                      draft={draft}
+                      brandName={brand.name}
+                      brandEmail={brand.email}
+                      gmail={gmailConn}
+                      gmailFailed={gmailFailed}
+                      manager={canApprove}
+                      busy={sendBusy}
+                      failure={sendFailure}
+                      justSent={sentNow}
+                      onSend={(force) => void sendDraft(force)}
+                      onMarkSent={() => void markSent()}
+                      onOpenGmail={onOpenGmail}
+                    />
+                  ) : undefined
+                }
               />
             )}
           </div>

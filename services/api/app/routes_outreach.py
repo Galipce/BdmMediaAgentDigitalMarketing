@@ -11,6 +11,7 @@ Privacy (R-10, AC-12): no text, instruction or model answer is ever logged or pu
 """
 
 import logging
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Response
@@ -23,7 +24,10 @@ from .ai_client import AIClient, AIFailure, get_ai_client
 from .clock import now_utc
 from .db import get_db
 from .errors import APIError
-from .models import Brand, OutreachDailyUsage, OutreachDraft, Workspace, generate_uuid7
+from .config import get_google_oauth
+from .gmail_client import GmailClient, GmailFailure, get_gmail_client
+from .mail_rules import MESSAGES, STALE_SENDING_SECONDS, build_message, mail_error, new_message_id, validate_send
+from .models import Brand, GmailConnection, OutreachDailyUsage, OutreachDraft, Workspace, generate_uuid7
 from .outreach_rules import (
     DAILY_DRAFTS,
     model_input,
@@ -35,6 +39,7 @@ from .outreach_rules import (
     validate_generate,
 )
 from .routes_brands import brand_workspace, find_brand, require_writer
+from .routes_gmail import read_refresh_token
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands/{brand_id}/drafts", tags=["outreach"])
 
@@ -85,7 +90,23 @@ def draft_view(d: OutreachDraft) -> dict[str, Any]:
         "updatedAt": d.updated_at.isoformat(),
         "approvedBy": d.approved_by_email,
         "approvedAt": d.approved_at.isoformat() if d.approved_at else None,
+        "sendState": effective_send_state(d),
+        "sentBy": d.sent_by_email,
+        "sentAt": d.sent_at.isoformat() if d.sent_at else None,
+        "sentTo": d.sent_to if d.send_state == "sent" else None,
+        "sentManually": d.sent_manually,
     }
+
+
+def effective_send_state(d: OutreachDraft) -> str | None:
+    """A send that started over a minute ago and never finished (the process stopped) is unknown."""
+    if (
+        d.send_state == "sending"
+        and d.send_started_at is not None
+        and now_utc() - d.send_started_at > timedelta(seconds=STALE_SENDING_SECONDS)
+    ):
+        return "unknown"
+    return d.send_state
 
 
 def summary_view(d: OutreachDraft) -> dict[str, Any]:
@@ -386,3 +407,183 @@ def delete_draft(
     db.delete(draft)
     db.commit()
     return Response(status_code=204)
+
+
+# --- Spec 0014: sending an approved e-mail draft from the company's Gmail -------------------------
+#
+# One send at most (R-6, AC-6): the draft row is locked, its state checked and `sending` committed
+# BEFORE Google is called; the call runs outside any lock, and a second request meanwhile sees
+# `sending`. A certain failure puts the state back (R-7); a timeout makes it `unknown` (R-7a). The
+# connection is found only through the draft's own workspace (R-9). No text, recipient or token is
+# logged: only the outcome code.
+
+
+def _finish_send(db: Session, draft_id: str, apply: Any) -> OutreachDraft | None:
+    """Record the outcome in a fresh transaction; None if the draft is gone meanwhile."""
+    db.rollback()
+    row = db.query(OutreachDraft).filter(OutreachDraft.id == draft_id).with_for_update().one_or_none()
+    if row is not None:
+        apply(row)
+    db.commit()
+    if row is not None:
+        db.refresh(row)
+    return row
+
+
+def _mark_broken(db: Session, workspace_id: str) -> None:
+    db.rollback()
+    conn = db.get(GmailConnection, workspace_id)
+    if conn is not None:
+        conn.status = "broken"
+    db.commit()
+
+
+@router.post("/{draft_id}/send")
+def send_draft(
+    workspace_id: str,
+    brand_id: str,
+    draft_id: str,
+    body: Any = Body(default=None),
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+    gmail: GmailClient = Depends(get_gmail_client),
+):
+    ws, role = brand_workspace(db, member, workspace_id)
+    require_manager_role(role)
+    force = validate_send(body)
+    brand = find_brand(db, ws, brand_id)
+    draft = find_draft(db, brand, draft_id, lock=True)
+    state = effective_send_state(draft)
+
+    def refuse(code: str) -> APIError:
+        db.rollback()
+        logger.info("outreach send outcome=%s", code)
+        return mail_error(code)
+
+    if draft.channel != "email":
+        raise refuse("DRAFT_NOT_EMAIL")
+    if draft.status != "approved":
+        raise refuse("DRAFT_NOT_APPROVED")
+    if state == "sent":
+        raise refuse("DRAFT_ALREADY_SENT")
+    if state == "sending":
+        raise refuse("DRAFT_SEND_IN_PROGRESS")
+    if force and state != "unknown":
+        raise refuse("DRAFT_NOT_UNKNOWN")
+    if state == "unknown" and not force:
+        raise refuse("DRAFT_SEND_UNKNOWN")
+    to = brand.email.strip()
+    if not to:
+        raise refuse("BRAND_EMAIL_MISSING")
+    conn = db.get(GmailConnection, ws.id)  # only this workspace's connection, never another's
+    if conn is None:
+        raise refuse("GMAIL_NOT_LINKED")
+    if conn.status == "broken":
+        raise refuse("GMAIL_BROKEN")
+    if get_google_oauth() is None:
+        raise refuse("GMAIL_UNAVAILABLE")
+    try:
+        refresh = read_refresh_token(conn)
+    except GmailFailure:
+        _mark_broken(db, ws.id)
+        logger.info("outreach send outcome=GMAIL_BROKEN")
+        raise mail_error("GMAIL_BROKEN") from None
+    previous = draft.send_state if draft.send_state != "sending" else "unknown"
+    previous_to = draft.sent_to
+    message_id = new_message_id()
+    sender, address, subject, text_body = ws.name, conn.address, draft.subject, draft.body
+    ws_id, d_id = ws.id, draft.id
+    draft.send_state = "sending"
+    draft.send_started_at = now_utc()
+    draft.message_id = message_id
+    draft.sent_to = to  # the address this attempt goes to (review round 1 L-2)
+    db.commit()  # the claim is visible; no lock is held while Google answers
+
+    reached_send = False
+    outcome = "error"
+    try:
+        try:
+            access = gmail.access_token(refresh)
+            raw = build_message(sender, address, to, subject, text_body, message_id)
+            reached_send = True
+            gmail.send(access, raw)
+            outcome = "ok"
+        except GmailFailure as failure:
+            outcome = failure.code
+    except Exception as exc:  # noqa: BLE001 — logged by type only; the message may hold the text
+        logger.error("outreach send failed unexpectedly: %s", type(exc).__name__)
+        outcome = "GMAIL_SEND_UNKNOWN" if reached_send else "GMAIL_REJECTED"
+
+    if outcome == "GMAIL_BROKEN":
+        _mark_broken(db, ws_id)
+
+    def apply(row: OutreachDraft) -> None:
+        # only this attempt's own claim is settled: a manager may have marked it, or sent it again,
+        # after it went stale meanwhile; that later record is never overwritten (review round 1 L-1)
+        if row.send_state != "sending" or row.message_id != message_id:
+            return
+        if outcome == "ok":
+            row.send_state = "sent"
+            row.sent_at = now_utc()
+            row.sent_by_user_id = member.user.id
+            row.sent_by_email = member.user.email
+            row.sent_to = to
+            row.sent_manually = False
+        elif outcome == "GMAIL_SEND_UNKNOWN":
+            row.send_state = "unknown"
+        else:
+            row.send_state = previous  # certain: nothing went out this time
+            row.sent_to = previous_to
+
+    try:
+        row = _finish_send(db, d_id, apply)
+    except Exception as exc:  # noqa: BLE001 — logged by type only
+        logger.error("outreach send record failed: %s", type(exc).__name__)
+
+        def as_unknown(row: OutreachDraft) -> None:
+            # the outcome could not be written: the draft says "unknown" now rather than "sending"
+            # until the stale rule (review round 1 L-6); only this attempt's own claim
+            if row.send_state == "sending" and row.message_id == message_id:
+                row.send_state = "unknown"
+
+        try:
+            _finish_send(db, d_id, as_unknown)
+        except Exception as again:  # noqa: BLE001 — the stale rule turns the claim into unknown later
+            logger.error("outreach send unknown not recorded: %s", type(again).__name__)
+        raise APIError(status_code=500, code="INTERNAL_ERROR", message=MESSAGES["GMAIL_SEND_UNKNOWN"]) from None
+    logger.info("outreach send outcome=%s", outcome)
+    if outcome != "ok":
+        raise mail_error(outcome)
+    if row is None:
+        raise draft_not_found()
+    return {"draft": draft_view(row)}
+
+
+@router.post("/{draft_id}/mark-sent")
+def mark_sent(
+    workspace_id: str,
+    brand_id: str,
+    draft_id: str,
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+):
+    """R-7a: after checking Gmail's Sent folder, a manager records the unknown send as sent; no
+    e-mail is sent."""
+    ws, role = brand_workspace(db, member, workspace_id)
+    require_manager_role(role)
+    brand = find_brand(db, ws, brand_id)
+    draft = find_draft(db, brand, draft_id, lock=True)
+    if effective_send_state(draft) != "unknown":
+        db.rollback()
+        raise mail_error("DRAFT_NOT_UNKNOWN")
+    draft.send_state = "sent"
+    draft.sent_at = now_utc()
+    draft.sent_by_user_id = member.user.id
+    draft.sent_by_email = member.user.email
+    # the address the unknown attempt went to, not today's brand e-mail (review round 1 L-2)
+    draft.sent_to = draft.sent_to or brand.email.strip() or None
+    draft.sent_manually = True
+    db.commit()
+    db.refresh(draft)
+    logger.info("outreach send outcome=marked_sent")
+    return {"draft": draft_view(draft)}
