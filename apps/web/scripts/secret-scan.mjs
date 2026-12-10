@@ -13,6 +13,9 @@ const TEST_BUILD_DB_URL = process.env.TEST_BUILD_DB_URL || 'postgresql://mock_us
 // Spec 0013 / ADR 0004: the model key and the internal ai-engine token live only on the servers.
 const TEST_BUILD_ANTHROPIC_KEY = 'sk-ant-mock_anthropic_key_do_not_leak';
 const TEST_BUILD_AI_ENGINE_TOKEN = 'mock_ai_engine_token_do_not_leak';
+// Spec 0014 / ADR 0005: the Google OAuth client secret and the token encryption key live only in services/api.
+const TEST_BUILD_GOOGLE_CLIENT_SECRET = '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_not_leak';
+const TEST_BUILD_EXTERNAL_TOKEN_KEY = 'bW9ja19leHRlcm5hbF90b2tlbl9rZXlfZG9fbm90X2w=';
 
 // Build with unique mock secrets injected into environment (M-7)
 console.log('Building Next.js app with injected mock secret environment variables...');
@@ -24,6 +27,8 @@ execSync('npm run build -w @bdm/web', {
     DATABASE_URL: TEST_BUILD_DB_URL,
     ANTHROPIC_API_KEY: TEST_BUILD_ANTHROPIC_KEY,
     AI_ENGINE_TOKEN: TEST_BUILD_AI_ENGINE_TOKEN,
+    GOOGLE_CLIENT_SECRET: TEST_BUILD_GOOGLE_CLIENT_SECRET,
+    EXTERNAL_TOKEN_KEY: TEST_BUILD_EXTERNAL_TOKEN_KEY,
     TEST_BUILD_JWT_SECRET,
     TEST_BUILD_DB_URL,
   },
@@ -47,6 +52,11 @@ const FORBIDDEN_PATTERNS = [
   { name: 'ANTHROPIC_API_KEY variable name', regex: /ANTHROPIC_API_KEY/ },
   { name: 'AI_ENGINE_TOKEN variable name', regex: /AI_ENGINE_TOKEN/ },
   { name: 'Anthropic key shape', regex: /sk-ant-[A-Za-z0-9_-]{8,}/ },
+  { name: 'Injected mock GOOGLE_CLIENT_SECRET value', regex: /mock_google_client_secret_do_not_leak/ },
+  { name: 'Injected mock EXTERNAL_TOKEN_KEY value', regex: /bW9ja19leHRlcm5hbF90b2tlbl9rZXlfZG9fbm90X2w/ },
+  { name: 'GOOGLE_CLIENT_SECRET variable name', regex: /GOOGLE_CLIENT_SECRET/ },
+  { name: 'EXTERNAL_TOKEN_KEY variable name', regex: /EXTERNAL_TOKEN_KEY/ },
+  { name: 'Google client secret shape', regex: /GOCSPX-[A-Za-z0-9_-]{8,}/ },
   { name: 'Postgres connection string credentials', regex: /postgres(?:ql)?:\/\/[^@\s]+:[^@\s]+@/i },
 ];
 

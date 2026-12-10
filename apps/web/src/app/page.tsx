@@ -16,7 +16,8 @@ import {
   rememberedWorkspace,
   workspacesApi,
 } from "../lib/workspaces-client";
-import type { MeResponse } from "@bdm/shared";
+import type { GmailReturn, MeResponse } from "@bdm/shared";
+import { takeGmailReturn } from "../lib/gmail-client";
 import {
   HealthStatusSchema,
   type HealthStatus,
@@ -136,6 +137,17 @@ export default function HomePage() {
   };
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("story-studio");
+
+  // spec 0014: Google's consent came back here (`/?gmail=…&workspace=…`): that workspace is remembered
+  // before the member is read, and the Markalar tab opens on the Gmail connection with the result
+  const [gmailReturn, setGmailReturn] = useState<GmailReturn | null>(null);
+  useEffect(() => {
+    const returned = takeGmailReturn();
+    if (returned) {
+      setGmailReturn(returned);
+      setActiveTab("brands");
+    }
+  }, []);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -541,6 +553,7 @@ CTA: ${generatedStory.callToAction}`;
             workspace={workspace}
             onDenied={refreshMe}
             onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
+            gmailReturn={gmailReturn}
           />
         )}
 

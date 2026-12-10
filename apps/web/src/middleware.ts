@@ -12,6 +12,9 @@ export function middleware(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/auth") ||
+    // spec 0014 / ADR 0005: Google's return carries no session cookie (SameSite=Strict); the API
+    // checks the single-use state instead
+    pathname === "/api/oauth/google/callback" ||
     pathname.startsWith("/favicon.ico") ||
     pathname === "/giris"
   ) {

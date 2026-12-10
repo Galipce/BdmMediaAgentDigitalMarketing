@@ -17,6 +17,8 @@ const nextConfig = {
       { source: "/api/org/:path*", destination: `${apiUrl}/api/org/:path*` },
       { source: "/api/workspaces", destination: `${apiUrl}/api/workspaces` },
       { source: "/api/workspaces/:path*", destination: `${apiUrl}/api/workspaces/:path*` },
+      // spec 0014: Google's return after the Gmail consent (ADR 0005)
+      { source: "/api/oauth/google/callback", destination: `${apiUrl}/api/oauth/google/callback` },
     ];
   },
 };

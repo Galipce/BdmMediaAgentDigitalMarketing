@@ -9,6 +9,8 @@ import {
   type BrandInput,
   type BrandStage,
   type BrandSummary,
+  type GmailConnection,
+  type GmailReturn,
   type Workspace,
 } from "@bdm/shared";
 import { brandsApi, formatDate, searchKey, type BrandDetailItem, type BrandsApi } from "../../lib/brands-client";
@@ -19,6 +21,8 @@ import { BrandForm, valuesOf, type BrandFieldErrors, type BrandFormFailure } fro
 import { StageBadge } from "./stage-badge";
 import { OutreachPanel } from "../outreach/outreach-panel";
 import type { OutreachApi } from "../../lib/outreach-client";
+import { gmailApi, type GmailApi } from "../../lib/gmail-client";
+import { GmailConnectionView, MailIcon, StatusPill } from "../gmail/gmail-connection";
 
 /* Spec 0012: the Markalar tab of a creator workspace — the list with its stage filter and search
    (R-8), the add/edit form and a brand's page. The role comes from the member's workspace record:
@@ -29,7 +33,8 @@ type View =
   | { name: "add" }
   | { name: "detail"; id: string }
   | { name: "edit"; id: string }
-  | { name: "outreach"; id: string };
+  | { name: "outreach"; id: string }
+  | { name: "gmail" };
 type ListState = { status: "loading" } | { status: "ready"; brands: BrandSummary[] } | { status: "error"; message: string };
 type Filter = BrandStage | "all";
 
@@ -41,6 +46,10 @@ interface BrandsPanelProps {
   onOpenSettings?: () => void;
   api?: BrandsApi;
   outreach?: OutreachApi;
+  /** spec 0014: the company's Gmail connection (header entry, its screen, sending) */
+  gmail?: GmailApi;
+  /** the page was opened by Google's return: the connection screen opens with its result */
+  gmailReturn?: GmailReturn | null;
 }
 
 function formFailure(f: ApiFailure): BrandFormFailure {
@@ -57,12 +66,13 @@ function formFailure(f: ApiFailure): BrandFormFailure {
   return { message: f.message };
 }
 
-export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, outreach }: BrandsPanelProps) {
+export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, outreach, gmail = gmailApi, gmailReturn = null }: BrandsPanelProps) {
   const wsId = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canDelete = workspace.role === "manager";
 
-  const [view, setView] = useState<View>({ name: "list" });
+  const [view, setView] = useState<View>(gmailReturn ? { name: "gmail" } : { name: "list" });
+  const [gmailConn, setGmailConn] = useState<GmailConnection | null>(null);
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -94,6 +104,17 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  // spec 0014: the header shows the connection's state to every role (R-10)
+  useEffect(() => {
+    let alive = true;
+    void gmail.get(wsId).then((res) => {
+      if (alive) setGmailConn(res.ok ? res.data?.connection ?? null : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [gmail, wsId]);
 
   const openDetail = useCallback(
     async (id: string) => {
@@ -220,6 +241,19 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
     );
   }
 
+  if (view.name === "gmail") {
+    return (
+      <GmailConnectionView
+        workspace={workspace}
+        returned={gmailReturn}
+        onBack={backToList}
+        onDenied={deny}
+        onChanged={setGmailConn}
+        api={gmail}
+      />
+    );
+  }
+
   if (view.name === "outreach" && detail) {
     return (
       <OutreachPanel
@@ -231,6 +265,8 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
         onOpenSettings={onOpenSettings}
         api={outreach}
         brands={api}
+        gmail={gmail}
+        onOpenGmail={() => setView({ name: "gmail" })}
       />
     );
   }
@@ -309,12 +345,19 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
             Bu şirketin iş birliği hattı: her markanın hangi aşamada olduğu. Yalnızca bu şirkette rolü olan üyeler görür.
           </p>
         </div>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <button type="button" data-testid="gmail-entry" onClick={() => setView({ name: "gmail" })} style={{ ...secondaryButton, background: ui.surface, display: "inline-flex", alignItems: "center", gap: 10 }}>
+          <MailIcon />
+          Gmail bağlantısı
+          {gmailConn && <StatusPill status={gmailConn.status} />}
+        </button>
         {canWrite && (
           <button type="button" onClick={() => { setFailure(null); setView({ name: "add" }); }} style={{ ...primaryButton, display: "inline-flex", alignItems: "center", gap: 8 }}>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             Marka ekle
           </button>
         )}
+        </div>
       </div>
 
       {list.status === "error" && (
