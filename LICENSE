@@ -9,8 +9,10 @@ This repository holds two kinds of material under different terms.
    - specs/active/, specs/done/, specs/plans/ (except README.md and TEMPLATE files), specs/backlog.md
    - docs/architecture.md, docs/domain.md, and the product decisions docs/decisions/0001-*.md and
      later numbered ADRs
-   - .claude/agents/ (project agents added for this product)
+   - .claude/agents/qa.md and .claude/agents/explorer.md (project agents added for this product)
    - scripts/with-postgres
+   - root configuration added for this product: package.json, package-lock.json, .env.example
+   - this LICENSE file (LICENSES/ANEW-MIT.txt is ANEW's own license text)
    - the product-specific content added to template files listed in section 2 (for example the
      project section of AGENTS.md, the steps in scripts/check.conf and the product rows in
      docs/conventions.md and docs/security.md)
@@ -20,13 +22,13 @@ This repository holds two kinds of material under different terms.
 
 2. ANEW — AI Native Engineering Workspace — MIT License
 
-   Everything else in this repository comes from, or is adapted from, the ANEW template this
+   Everything else in this repository came with, or is adapted from, the ANEW template this
    repository was bootstrapped from, and stays under the MIT License,
    Copyright (c) 2026 Engin Demiroğ — see LICENSES/ANEW-MIT.txt. This includes, among others:
    README.md, CHANGELOG.md, AGENTS.md, adapters/, prompts/, workflows/, scripts/ (other than the
    files named in section 1), .anew-dev/, .anew-version, .github/, .gitattributes, .gitignore,
-   .cursor/, docs/commands.md, docs/conventions.md, docs/git.md, docs/security.md,
-   docs/testing.md, docs/roles/, docs/decisions/README.md, docs/decisions/TEMPLATE.md,
+   .cursor/, .claude/agents/reviewer.md (adapted from ANEW's Claude Code adapter),
+   docs/commands.md, docs/conventions.md, docs/git.md, docs/security.md, docs/testing.md, docs/roles/, docs/decisions/README.md, docs/decisions/TEMPLATE.md,
    docs/decisions/anew/, specs/TEMPLATE.md, specs/TEMPLATE-mini.md, specs/plans/TEMPLATE.md, the
    README.md files under specs/, and the workflow skills under .agents/skills/ (adr, analyze,
    bootstrap, build, change, fix-bug, new-feature, plan, recover, refactor, review, verify).
