@@ -19,7 +19,7 @@ def test_editor_viewer_read_only(api_client: TestClient, db_session: Session, fi
             assert resp.status_code == 403 and code(resp) == "ROLE_FORBIDDEN"
         connect(s.manager, s.ws["id"])
         for c in (s.editor, s.viewer):
-            assert c.get(gmail_url(s.ws["id"])).json()["connection"]["address"] == "thedidivibe@gmail.com"
+            assert c.get(gmail_url(s.ws["id"])).json()["connection"]["address"] == "ornek@gmail.com"
             resp = c.delete(gmail_url(s.ws["id"]))
             assert resp.status_code == 403 and code(resp) == "ROLE_FORBIDDEN"
         assert db_session.query(GmailConnection).count() == 1

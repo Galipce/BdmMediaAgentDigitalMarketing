@@ -7,7 +7,7 @@ import { makeDraft } from "./outreach-fixtures.ts";
 export function connection(extra: Partial<GmailConnection> = {}): GmailConnection {
   return {
     status: "linked",
-    address: "thedidivibe@gmail.com",
+    address: "ornek@gmail.com",
     senderName: "thedidivibe",
     linkedBy: "sahip@ornek.com",
     linkedAt: "2026-12-10T11:05:00Z",

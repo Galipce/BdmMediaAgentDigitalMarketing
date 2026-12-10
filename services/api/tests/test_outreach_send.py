@@ -283,14 +283,14 @@ def test_http_client_tokens_and_revoke(monkeypatch: pytest.MonkeyPatch):
 
     configure()
     cid = "test-client.apps.googleusercontent.com"
-    good = {"aud": cid, "email": "TheDidiVibe@gmail.com", "email_verified": True}
+    good = {"aud": cid, "email": "Ornek@gmail.com", "email_verified": True}
     scope = "openid email https://www.googleapis.com/auth/gmail.send"
 
     def token_answer(body: dict):
         return _client(lambda r: httpx.Response(200, json=body))
 
     grant = token_answer({"refresh_token": "rt", "scope": scope, "id_token": _id_token(good)}).exchange_code("c", "v")
-    assert (grant.refresh_token, grant.address) == ("rt", "thedidivibe@gmail.com")
+    assert (grant.refresh_token, grant.address) == ("rt", "ornek@gmail.com")
     for bad in (
         {"refresh_token": "rt", "scope": "openid email", "id_token": _id_token(good)},  # send unticked
         {"refresh_token": "rt", "scope": scope, "id_token": _id_token({**good, "aud": "baska"})},

@@ -53,14 +53,14 @@ describe("Send section (spec 0014)", () => {
   it("confirm shows from, to, subject; cancel sends nothing; Esc closes and the focus returns (AC-4, AC-11)", async () => {
     const { container, out, unmount } = await panel();
     const section = container.querySelector("[data-testid='send-section']")!;
-    assert.match(section.textContent!, /Gönderenthedidivibe <thedidivibe@gmail\.com>/);
+    assert.match(section.textContent!, /Gönderenthedidivibe <ornek@gmail\.com>/);
     assert.match(section.textContent!, /Alıcıis@lavanta\.com/);
     const open = byText(container, "Gmail ile gönder")!;
     fireEvent.click(open);
     const dialog = container.querySelector("[role='dialog']")!;
     assert.equal(dialog.getAttribute("aria-modal"), "true");
     assert.match(dialog.textContent!, /Bu e-posta gönderilsin mi\?/);
-    assert.match(dialog.textContent!, /Gönderenthedidivibe <thedidivibe@gmail\.com>/);
+    assert.match(dialog.textContent!, /Gönderenthedidivibe <ornek@gmail\.com>/);
     assert.match(dialog.textContent!, /Alıcıis@lavanta\.com/);
     assert.match(dialog.textContent!, /KonuYaz koleksiyonu için iş birliği/);
     assert.equal(document.activeElement?.textContent, "Vazgeç");
