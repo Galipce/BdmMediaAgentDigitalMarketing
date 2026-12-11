@@ -40,6 +40,7 @@ from .outreach_rules import (
     validate_generate,
 )
 from .routes_brands import brand_workspace, find_brand, ordered_contacts, require_writer
+from .reply_rules import reply_view
 from .routes_gmail import read_refresh_token
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands/{brand_id}/drafts", tags=["outreach"])
@@ -98,6 +99,8 @@ def draft_view(d: OutreachDraft) -> dict[str, Any]:
         "sentTo": list(d.recipients_to) if effective_send_state(d) in ("sent", "unknown") else [],
         "sentCc": list(d.recipients_cc) if effective_send_state(d) in ("sent", "unknown") else [],
         "sentManually": d.sent_manually,
+        # spec 0016: replies to the sent e-mail (count, latest sender address and time, flags)
+        "reply": reply_view(d, now_utc()),
     }
 
 
@@ -522,12 +525,13 @@ def send_draft(
 
     reached_send = False
     outcome = "error"
+    thread_id: str | None = None
     try:
         try:
             access = gmail.access_token(refresh)
             raw = build_message(sender, address, to, cc, subject, text_body, message_id)
             reached_send = True
-            gmail.send(access, raw)
+            thread_id = gmail.send(access, raw)
             outcome = "ok"
         except GmailFailure as failure:
             outcome = failure.code
@@ -550,6 +554,12 @@ def send_draft(
             row.sent_by_email = member.user.email
             row.recipients_to, row.recipients_cc = to, cc
             row.sent_manually = False
+            # spec 0016 (ADR 0006): the thread whose headers the reply check reads, and the account it
+            # went from (G-7); no thread id from Google = not tracked
+            row.gmail_thread_id = thread_id
+            row.sent_from_address = address
+            row.reply_count, row.reply_last_from, row.reply_last_at = 0, None, None
+            row.reply_auto, row.reply_bounced, row.replies_checked_at = False, False, None
         elif outcome == "GMAIL_SEND_UNKNOWN":
             row.send_state = "unknown"
         else:

@@ -1,7 +1,7 @@
 """Spec 0014 / ADR 0005: the calls from services/api to Google for the company's Gmail account.
 
-Four calls: exchange the consent code, renew a short-lived access token, send one message, withdraw
-the permission. Every failure becomes a fixed reason code; no token, client secret, Google error
+Five calls: exchange the consent code, renew a short-lived access token, send one message, read the
+headers of one thread (spec 0016, ADR 0006), withdraw the permission. Every failure becomes a fixed reason code; no token, client secret, Google error
 body or message text reaches a log, a response or an exception message (R-7, R-9, AC-10).
 
 Only the send call can end with an unknown result: a timeout after the request may have reached
@@ -19,13 +19,16 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .config import GMAIL_SCOPES, GMAIL_TIMEOUT_SECONDS, get_google_oauth
+from .config import GMAIL_METADATA_SCOPE, GMAIL_SCOPES, GMAIL_SEND_SCOPE, GMAIL_TIMEOUT_SECONDS, get_google_oauth
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
-SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+THREAD_URL = "https://gmail.googleapis.com/gmail/v1/users/me/threads/"
+SEND_SCOPE = GMAIL_SEND_SCOPE
+# R-3: the only headers asked for; the subject, names in other headers and the body are never requested
+REPLY_HEADERS = ("From", "Auto-Submitted", "X-Autoreply", "Precedence", "Content-Type")
 
 
 class GmailFailure(Exception):
@@ -38,13 +41,26 @@ class GmailFailure(Exception):
 class Grant:
     refresh_token: str
     address: str
+    # spec 0016 R-7, G-5: Google also granted header reading (the user may untick it)
+    read_granted: bool = False
+
+
+@dataclass
+class ThreadMessage:
+    """One message of a thread, as far as spec 0016 needs it: its labels, the time Gmail received it
+    and the few headers in REPLY_HEADERS (names as Gmail gives them)."""
+
+    labels: list[str]
+    received_ms: int
+    headers: dict[str, str]
 
 
 class GmailClient(Protocol):
     def authorization_url(self, state: str, code_challenge: str) -> str: ...
     def exchange_code(self, code: str, code_verifier: str) -> Grant: ...
     def access_token(self, refresh_token: str) -> str: ...
-    def send(self, access_token: str, raw_message: bytes) -> None: ...
+    def send(self, access_token: str, raw_message: bytes) -> str | None: ...
+    def thread_headers(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[ThreadMessage]: ...
     def revoke(self, token: str) -> bool: ...
 
 
@@ -129,7 +145,7 @@ class HttpGmailClient:
         address = _id_token_email(data.get("id_token"), oauth.client_id)
         if not isinstance(refresh, str) or not refresh or SEND_SCOPE not in scopes or address is None:
             raise GmailFailure("GMAIL_REJECTED")
-        return Grant(refresh_token=refresh, address=address)
+        return Grant(refresh_token=refresh, address=address, read_granted=GMAIL_METADATA_SCOPE in scopes)
 
     def access_token(self, refresh_token: str) -> str:
         oauth = self._oauth()
@@ -146,7 +162,9 @@ class HttpGmailClient:
             raise GmailFailure("GMAIL_REJECTED")
         return token
 
-    def send(self, access_token: str, raw_message: bytes) -> None:
+    def send(self, access_token: str, raw_message: bytes) -> str | None:
+        """Sends; returns the Gmail thread id of the sent message (spec 0016), or None if Google's
+        answer did not carry one (the message is sent either way)."""
         body = {"raw": base64.urlsafe_b64encode(raw_message).decode("ascii")}
         try:
             with self._client() as client:
@@ -158,7 +176,7 @@ class HttpGmailClient:
         except httpx.HTTPError:
             raise GmailFailure("GMAIL_SEND_UNKNOWN") from None  # the connection broke mid-request
         if 200 <= resp.status_code < 300:
-            return
+            return _thread_id(resp)
         if resp.status_code == 401:
             raise GmailFailure("GMAIL_BROKEN")
         if resp.status_code == 429 or (resp.status_code == 403 and _rate_limited(resp)):
@@ -166,6 +184,37 @@ class HttpGmailClient:
         if resp.status_code >= 500:
             raise GmailFailure("GMAIL_SEND_UNKNOWN")  # Google's own failure: it may or may not have gone
         raise GmailFailure("GMAIL_REJECTED")
+
+    def thread_headers(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[ThreadMessage]:
+        """ADR 0006: `threads.get` with `format=metadata` and only REPLY_HEADERS. 404 (the thread was
+        deleted) is GMAIL_THREAD_GONE; 403 for a missing permission is GMAIL_READ_NOT_GRANTED."""
+        params = httpx.QueryParams({"format": "metadata", "metadataHeaders": list(REPLY_HEADERS)})
+        limit = GMAIL_TIMEOUT_SECONDS if timeout is None else max(0.1, min(timeout, GMAIL_TIMEOUT_SECONDS))
+        try:
+            with httpx.Client(timeout=limit, transport=self.transport) as client:
+                resp = client.get(
+                    THREAD_URL + _safe_id(thread_id), params=params, headers={"Authorization": f"Bearer {access_token}"}
+                )
+        except httpx.HTTPError:
+            raise GmailFailure("GMAIL_NETWORK") from None
+        if resp.status_code == 404:
+            raise GmailFailure("GMAIL_THREAD_GONE")
+        if resp.status_code == 401:
+            raise GmailFailure("GMAIL_BROKEN")
+        if resp.status_code == 429 or (resp.status_code == 403 and _rate_limited(resp)):
+            raise GmailFailure("GMAIL_LIMIT")
+        if resp.status_code == 403:
+            raise GmailFailure("GMAIL_READ_NOT_GRANTED")
+        if resp.status_code != 200:
+            raise GmailFailure("GMAIL_REJECTED")
+        try:
+            data = resp.json()
+        except ValueError:
+            raise GmailFailure("GMAIL_REJECTED") from None
+        messages = data.get("messages") if isinstance(data, dict) else None
+        if not isinstance(messages, list):
+            raise GmailFailure("GMAIL_REJECTED")
+        return [m for m in (_thread_message(x) for x in messages) if m is not None]
 
     def revoke(self, token: str) -> bool:
         try:
@@ -184,6 +233,43 @@ def _rate_limited(resp: httpx.Response) -> bool:
     errors = data.get("error", {}).get("errors", []) if isinstance(data, dict) else []
     reasons = {e.get("reason") for e in errors if isinstance(e, dict)}
     return bool(reasons & {"rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"})
+
+
+def _safe_id(thread_id: str) -> str:
+    """A Gmail id is hex; anything else never reaches the URL path."""
+    if not thread_id or len(thread_id) > 64 or not all(c in "0123456789abcdefABCDEF" for c in thread_id):
+        raise GmailFailure("GMAIL_THREAD_GONE")
+    return thread_id
+
+
+def _thread_id(resp: httpx.Response) -> str | None:
+    try:
+        data = resp.json()
+    except ValueError:
+        return None
+    tid = data.get("threadId") if isinstance(data, dict) else None
+    try:
+        return _safe_id(tid) if isinstance(tid, str) else None
+    except GmailFailure:
+        return None
+
+
+def _thread_message(raw: Any) -> ThreadMessage | None:
+    if not isinstance(raw, dict):
+        return None
+    labels = [x for x in raw.get("labelIds", []) if isinstance(x, str)] if isinstance(raw.get("labelIds"), list) else []
+    try:
+        received = int(raw.get("internalDate", ""))
+    except (TypeError, ValueError):
+        return None
+    headers: dict[str, str] = {}
+    payload = raw.get("payload")
+    for h in payload.get("headers", []) if isinstance(payload, dict) else []:
+        if isinstance(h, dict) and isinstance(h.get("name"), str) and isinstance(h.get("value"), str):
+            name = next((n for n in REPLY_HEADERS if n.lower() == h["name"].lower()), None)
+            if name is not None:
+                headers[name] = h["value"]  # only the asked-for headers are kept, whatever Google sends
+    return ThreadMessage(labels=labels, received_ms=received, headers=headers)
 
 
 def get_gmail_client() -> GmailClient:
