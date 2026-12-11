@@ -1,6 +1,6 @@
 # Spec 0015 — Markanın iletişim kişileri ve çoklu alıcıyla gönderim (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0015-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-10)
@@ -53,54 +53,54 @@ yapılmayanlar: BCC, elle yazılan alıcı, ek dosya, toplu ya da zamanlanmış 
 - G-9 — Tek spec (bkz. Constraints).
 
 ## Changed behavior
-- [ ] CB-1 — Editör ve Yönetici markaya iletişim kişisi ekler, kişinin e-postasını ve adını
+- [x] CB-1 — Editör ve Yönetici markaya iletişim kişisi ekler, kişinin e-postasını ve adını
   düzenler, kişiyi siler ve başka bir kişiyi birincil yapar; marka sayfası kişileri birincil üstte
   olacak şekilde ad ve e-postasıyla gösterir. İzleyici listeyi görür, kontrolleri yoktur ve
   istekleri reddedilir.
-- [ ] CB-2 — Kişi kuralları: e-posta 0012'deki e-posta kuralıyla doğrulanır (geçerli adres, en fazla
+- [x] CB-2 — Kişi kuralları: e-posta 0012'deki e-posta kuralıyla doğrulanır (geçerli adres, en fazla
   254); ad isteğe bağlı, en fazla 60 karakter; aynı markada aynı e-posta (büyük/küçük harf ve
   baştaki/sondaki boşluk farkı yok sayılarak) ikinci kez eklenemez; 6. kişi reddedilir — aynı anda
   gelen iki ekleme de 6. kişiyi oluşturamaz (G-6); birincil kişi silinince listedeki bir sonraki
   kişi birincil olur; sıra birincil üstte, diğerleri eklenme sırasıyla (G-8). "Marka ekle"
   formundaki e-posta doluysa birincil kişi olur; düzenleme formunda e-posta alanı yoktur (G-2).
   Marka silinince kişileri de silinir (G-7). Her ret sabit sebep kodu ve Türkçe mesajla döner.
-- [ ] CB-3 — Mevcut veri: bugün e-postası kayıtlı her marka, değişiklikten sonra o adresi adsız ve
+- [x] CB-3 — Mevcut veri: bugün e-postası kayıtlı her marka, değişiklikten sonra o adresi adsız ve
   birincil tek kişi olarak taşır; e-postası boş markanın kişi listesi boştur. Daha önce gönderilmiş
   taslakların kaydı aynı alıcıyı Kime olarak gösterir.
-- [ ] CB-4 — Onay adımı markanın her kişisini "Kime · CC · Gönderme" seçimiyle gösterir; açılışta
+- [x] CB-4 — Onay adımı markanın her kişisini "Kime · CC · Gönderme" seçimiyle gösterir; açılışta
   birincil kişi Kime'de, diğerleri Gönderme'dedir. Kime boşken ya da Kime + CC 5'i aşarken "Gönder"
   çalışmaz ve sebebi görünür. Giden e-postanın Kime ve CC başlıkları seçilenlerin aynısıdır; BCC ve
   ek yoktur; konu, gövde, gönderen adı ve düz metin UTF-8 kuralı 0014'teki gibidir.
-- [ ] CB-5 — Markanın hiç kişisi yoksa gönder kontrolü yoktur ve "Markanın iletişim kişisi yok"
+- [x] CB-5 — Markanın hiç kişisi yoksa gönder kontrolü yoktur ve "Markanın iletişim kişisi yok"
   açıklaması görünür (Editör/Yönetici için kişi eklemeye yönlendirme).
-- [ ] CB-6 — Sunucu gönderim isteğindeki alıcıları doğrular: her biri gönderim anında markanın
+- [x] CB-6 — Sunucu gönderim isteğindeki alıcıları doğrular: her biri gönderim anında markanın
   kişisi olmalı, en az bir Kime olmalı, toplam 5'i aşmamalı, aynı adres iki kez seçilmemeli; aksi
   hâlde e-posta gönderilmez, taslak onaylı kalır ve sabit bir sebep kodu döner (ör. onay adımı
   açıkken başka bir üye kişiyi sildiyse "Alıcılar değişti; yeniden seçin" ve onay adımı güncel
   listeyle yeniden açılır). Giden e-postanın Kime ve CC başlıklarında yalnızca adres vardır, kişi
   adı yoktur (G-5).
-- [ ] CB-7 — Gönderilen taslak listede ve taslakta gönderen üyeyi, zamanı ve Kime ile CC adreslerini
+- [x] CB-7 — Gönderilen taslak listede ve taslakta gönderen üyeyi, zamanı ve Kime ile CC adreslerini
   ayrı ayrı gösterir. "Gönderim sonucu bilinmiyor" durumunda "Gönderildi olarak işaretle" o denemenin
   alıcılarını doğrulamadan, olduğu gibi kaydeder; "Yine de gönder" o denemenin alıcılarına gider,
   ayrı onay adımı bu alıcıları gösterir ve alıcılar CB-6'daki gibi yeniden doğrulanır (G-4).
-- [ ] CB-8 — Kişi adları ve e-postaları kişisel veridir: yalnızca o şirkette rolü olan üyelere
+- [x] CB-8 — Kişi adları ve e-postaları kişisel veridir: yalnızca o şirkette rolü olan üyelere
   görünür; hiçbir log satırına, hata yanıtına ve AI'ya giden isteğe yazılmaz.
 
 ## Preserved behavior
-- [ ] PB-1 — Gönderimi yalnızca Yönetici yapar; onaysız taslak, DM taslağı, Gmail bağlı değil ve
+- [x] PB-1 — Gönderimi yalnızca Yönetici yapar; onaysız taslak, DM taslağı, Gmail bağlı değil ve
   bağlantı koptu durumlarında gönder kontrolü yoktur ve istek reddedilir (0014 AC-5'in kişi dışı
   kısmı).
-- [ ] PB-2 — Aynı taslak iki kez gönderilmez: aynı anda iki istekten en fazla biri e-posta gönderir;
+- [x] PB-2 — Aynı taslak iki kez gönderilmez: aynı anda iki istekten en fazla biri e-posta gönderir;
   gönderilmiş taslak tekrar gönderilmez ve silinmez; zaman aşımı "Gönderim sonucu bilinmiyor" olur
   (0014 AC-6, AC-7, AC-7a).
-- [ ] PB-3 — İzolasyon: bir şirketin kişileri ve Gmail bağlantısı başka şirketin hiçbir isteğinde
+- [x] PB-3 — İzolasyon: bir şirketin kişileri ve Gmail bağlantısı başka şirketin hiçbir isteğinde
   kullanılmaz; başka şirketin ya da görülemeyen şirketin markası "marka yok" gibi yanıtlanır;
   yerel işletme türünde kişi istekleri de "şirket yok" gibi yanıtlanır (0010, 0012 AC-1, 0014 AC-9).
-- [ ] PB-4 — Marka ekleme ve düzenlemenin geri kalanı (ad, Instagram, web sitesi, kategori, not,
+- [x] PB-4 — Marka ekleme ve düzenlemenin geri kalanı (ad, Instagram, web sitesi, kategori, not,
   aşama, aynı ad/Instagram kuralı, silme, geçmiş), marka listesindeki arama (ad ve Instagram adı,
   G-3) ve AI taslak üretimi değişmez; AI'ya markanın
   e-postası ve kişileri gitmez (0012, 0013 R-3).
-- [ ] PB-5 — Gmail erişim bilgisi hiçbir yanıtta, logda ve web paketinde yoktur; gönderilen metin ve
+- [x] PB-5 — Gmail erişim bilgisi hiçbir yanıtta, logda ve web paketinde yoktur; gönderilen metin ve
   alıcılar loga yazılmaz (0014 AC-10).
 
 ## User experience
@@ -138,7 +138,7 @@ yapılmayanlar: BCC, elle yazılan alıcı, ek dosya, toplu ya da zamanlanmış 
   (G-9).
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots, agent-captured, judged at SHIP)
+- [x] Spec moved to `specs/done/` (immutable there)
