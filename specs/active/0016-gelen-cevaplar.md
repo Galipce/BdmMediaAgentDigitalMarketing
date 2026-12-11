@@ -3,14 +3,16 @@
 - Status: Draft
 - Mode: lite
 - Plan: `specs/plans/0016-plan.md`
-- Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11); G-1 tasarım
-  sürümü spec onayından önce Design alanına yazılır
+- Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11)
 - Source: ADR 0002 yol haritası madde 3'ün kalan kısmı ("gelen cevapların hatta düşmesi"); spec 0014
   ve 0015 Out of scope ("Gelen cevaplar (sonraki spec)"); ADR 0005 Revisit triggers ("kısıtlı izin
   sınıfı (posta okuma)"). CLARIFY kararları C-1–C-7: Galip Badem, 2026-12-11 (önerilerin aynen
   kabulü — "önerilerinle devam et"); C-2 kayıttan yanıtlandı: Google uygulaması test modunda,
   bağlanan hesaplar test kullanıcısı, bağlantı ~7 günde düşebilir (0014 C-5).
-- Design: — (self-critique G-1)
+- Design: https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1796979804-246c`, 2026-12-11,
+  0015 görsel diliyle; "Spec 0016 — gelen cevaplar" bölümü (self-critique G-1). 0014/0015 tasarım
+  artifact'i (3L2bfTEVSuZezp7uQQGKS5) bu oturumdan açılamadı; bölüm 0015 kişi tasarımının yanına
+  eklendi (Galip Badem, 2026-12-11).
 
 ## Intent
 thedidivibe ekibi markalara panelden e-posta gönderiyor (0014, 0015), ama marka cevap verdiğinde
@@ -87,7 +89,10 @@ kontrol (C-3).
     · otomatik yanıt · teslim edilemedi · cevap izlenmiyor (bu işten önceki ya da elle işaretlenen
     gönderim) · izleme süresi doldu · gönderen hesap artık bağlı değil · aşama önerisi
   - telefon genişliği: tek sütun
-- **Design reference:** — (self-critique G-1)
+- **Design reference:** https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1796979804-246c`,
+  2026-12-11; "Spec 0016 — gelen cevaplar" bölümündeki artboard'lar: `ReplyList`, `ReplyListStates`,
+  `ReplySection`, `ReplySectionStates`, `ReplyViewer`, `ReplyPhone`. Ekran metinleri tasarımdaki
+  gibidir. Bu sürümden sonraki tasarım değişikliği bir spec değişikliğidir (R-08).
 - **Accessibility:** akışlar yalnızca klavyeyle tamamlanır; "kontrol ediliyor", sonuç ve hata ekran
   okuyucuya duyurulur; rozetler metin taşır; "Gmail'de aç" bağlantısının yeni sekmede açıldığı
   metinle söylenir; metin kontrastı WCAG AA.
