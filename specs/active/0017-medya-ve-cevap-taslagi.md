@@ -10,7 +10,8 @@
   2026-12-11 (önerilerin aynen kabulü — "önerilerini onaylıyorum"); C-1 KVKK kararı insanın, hukuki
   görüş alınmadı.
 - Supersedes: 0016/AC-6 (istenen izin: gönderim + `gmail.readonly`; ADR 0006'nın yerini ADR 0007 alır)
-- Design: — (self-critique)
+- Design: https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1797001689-39be`, 2026-12-11, 0015/0016
+  görsel diliyle; "Spec 0017 — medya kütüphanesi ve cevap taslağı" bölümü (self-critique G-1)
 
 ## Intent
 Ekip şirketin görsel ve videolarını telefonda ve Drive'da dağınık tutuyor; markadan gelen cevaba da
@@ -85,7 +86,10 @@ video düzenleme ve kare çıkarma, şirketler arası paylaşım, klasörler, ot
   - cevap taslağı: hazırla kontrolü · hazırlanıyor · taslak hazır · okuma izni yok ("yeniden bağlayın")
     · yalnızca otomatik yanıt · cevap silinmiş · metin kırpıldı notu · günlük hak doldu · AI hatası
   - telefon genişliği: tek sütun; medya ızgarası iki sütun
-- **Design reference:** — (self-critique)
+- **Design reference:** https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1797001689-39be`, 2026-12-11; artboard'lar: `MediaList`,
+  `MediaStates`, `MediaUpload`, `MediaDetail`, `MediaVideo`, `MediaDelete`, `ReplyDraftStart`,
+  `ReplyDraftReady`, `MediaPhone`. Ekran metinleri tasarımdaki gibidir. Bu sürümden sonraki tasarım
+  değişikliği bir spec değişikliğidir (R-08).
 - **Accessibility:** yükleme yalnızca klavyeyle (dosya seçme düğmesi; sürükle-bırak ek kolaylık);
   ilerleme ve sonuç duyurulur; önizlemelerde alternatif metin dosya adıdır; video oynatıcı tarayıcının
   kendi kontrolleri; silme onayı diyalog kuralları; metin kontrastı WCAG AA.
