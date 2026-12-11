@@ -1,6 +1,6 @@
 # Spec 0016 — Gönderilen e-postalara gelen cevapların panelde görünmesi
 
-- Status: Draft
+- Status: Approved
 - Mode: lite
 - Plan: `specs/plans/0016-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11)
