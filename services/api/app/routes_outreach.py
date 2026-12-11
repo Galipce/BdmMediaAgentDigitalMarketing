@@ -11,7 +11,8 @@ Privacy (R-10, AC-12): no text, instruction or model answer is ever logged or pu
 """
 
 import logging
-from datetime import timedelta
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Response
@@ -24,7 +25,7 @@ from .ai_client import AIClient, AIFailure, get_ai_client
 from .clock import now_utc
 from .db import get_db
 from .errors import APIError
-from .config import get_google_oauth
+from .config import REPLY_READ_TIMEOUT_SECONDS, get_google_oauth
 from .gmail_client import GmailClient, GmailFailure, get_gmail_client
 from .contact_rules import email_key
 from .mail_rules import MESSAGES, STALE_SENDING_SECONDS, build_message, mail_error, new_message_id, validate_send
@@ -34,13 +35,16 @@ from .outreach_rules import (
     model_input,
     model_text,
     next_reset,
+    reply_subject,
     turkey_day,
     validate_approve,
     validate_edit,
     validate_generate,
+    validate_reply_draft,
 )
 from .routes_brands import brand_workspace, find_brand, ordered_contacts, require_writer
-from .reply_rules import reply_view
+from .reply_rules import display_name, latest_reply, reply_draft_error, reply_view, tracking
+from .reply_text import prepare
 from .routes_gmail import read_refresh_token
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands/{brand_id}/drafts", tags=["outreach"])
@@ -101,6 +105,23 @@ def draft_view(d: OutreachDraft) -> dict[str, Any]:
         "sentManually": d.sent_manually,
         # spec 0016: replies to the sent e-mail (count, latest sender address and time, flags)
         "reply": reply_view(d, now_utc()),
+        # spec 0017 R-10: the sent draft and the reply this draft answers; never the reply's text
+        "replyOf": reply_of_view(d),
+    }
+
+
+def reply_of_view(d: OutreachDraft) -> dict[str, Any] | None:
+    if d.reply_of_draft_id is None and d.reply_to_at is None:
+        return None
+    from sqlalchemy.orm import object_session
+
+    session = object_session(d)
+    source = session.get(OutreachDraft, d.reply_of_draft_id) if session and d.reply_of_draft_id else None
+    return {
+        "draftId": d.reply_of_draft_id,
+        "at": d.reply_to_at.isoformat() if d.reply_to_at else None,
+        # R-11: who wrote the latest reply of the answered e-mail (0016 keeps this address); the To default
+        "from": source.reply_last_from if source is not None else None,
     }
 
 
@@ -216,13 +237,37 @@ def generate_draft(
     brand = find_brand(db, ws, brand_id)
     channel, language, instruction = validate_generate(body)
     payload = model_input(brand, ws, channel, language, instruction)
-    ws_id, b_id = ws.id, brand.id
+    draft, ws = _create_draft(db, member, workspace_id, ws.id, brand.id, ai, payload, channel, language, instruction)
+    return {"draft": draft_view(draft), "quota": quota(db, ws)}
+
+
+def _create_draft(
+    db: Session,
+    member: Member,
+    workspace_id: str,
+    ws_id: str,
+    b_id: str,
+    ai: AIClient,
+    payload: dict[str, Any],
+    channel: str,
+    language: str,
+    instruction: str,
+    *,
+    subject: str | None = None,
+    reply_of: OutreachDraft | None = None,
+    reply_message_id: str | None = None,
+    reply_at: Any = None,
+) -> tuple[OutreachDraft, Workspace]:
+    """One model call under a daily slot (0013, R-8): the slot is taken and committed first, the model
+    runs outside any lock, and ANY failure gives the slot back and saves nothing (AC-9, review M-1).
+    Spec 0017: a reply draft fixes its subject ("Re: …") and records which reply it answers."""
     day = turkey_day(now_utc())
     take_slot(db, ws_id, day)  # committed: no lock is held during the model call
     # From here on, ANY failure gives the slot back and nothing is saved (AC-9, review M-1); an
     # unexpected one answers with a fixed code and is never re-raised, so no traceback (which
     # could carry the text as SQL parameters) reaches a log (AC-12).
     outcome = "error"
+    reply_id = reply_of.id if reply_of is not None else None
     try:
         try:
             answer = ai.draft(payload)
@@ -233,13 +278,16 @@ def generate_draft(
         if text_ok is None:
             outcome = "AI_BAD_OUTPUT"
             raise ai_error("AI_BAD_OUTPUT")
-        subject, text_body = text_ok
+        model_subject, text_body = text_ok
         # the brand may have been deleted meanwhile: then nothing is saved and the slot goes back
         ws, _ = brand_workspace(db, member, workspace_id)
         brand_now = db.query(Brand).filter(Brand.id == b_id, Brand.workspace_id == ws.id).one_or_none()
         if brand_now is None:
             outcome = "brand_gone"
             raise brand_gone()
+        if reply_id is not None and db.get(OutreachDraft, reply_id) is None:
+            outcome = "draft_gone"  # the answered draft was deleted meanwhile
+            raise draft_not_found()
         now = now_utc()
         draft = OutreachDraft(
             id=generate_uuid7(),
@@ -248,7 +296,7 @@ def generate_draft(
             channel=channel,
             language=language,
             instruction=instruction,
-            subject=subject,
+            subject=subject if subject is not None else model_subject,
             body=text_body,
             status="draft",
             version=1,
@@ -256,6 +304,9 @@ def generate_draft(
             created_by_email=member.user.email,
             created_at=now,
             updated_at=now,
+            reply_of_draft_id=reply_id,
+            reply_to_message_id=reply_message_id,
+            reply_to_at=reply_at,
         )
         db.add(draft)
         try:
@@ -284,7 +335,7 @@ def generate_draft(
         raise APIError(status_code=500, code="INTERNAL_ERROR", message=UNEXPECTED) from None
     logger.info("outreach draft outcome=ok")
     db.refresh(draft)
-    return {"draft": draft_view(draft), "quota": quota(db, ws)}
+    return draft, ws
 
 
 @router.get("/{draft_id}")
@@ -394,6 +445,110 @@ def duplicate_draft(
     db.commit()
     db.refresh(copy)
     return {"draft": draft_view(copy)}
+
+
+# --- Spec 0017 (ADR 0007): a draft answering the brand's reply -------------------------------------
+#
+# Read first, then the slot: the reply is read from Gmail at this moment (R-8) and nothing is held
+# while Google answers; a read that fails costs no slot (AC-12). The text lives in local variables of
+# this request only: never logged, never stored, never in an error (AC-9). Only this workspace's
+# connection and the sent draft's own thread are used (AC-13).
+
+MESSAGE_ID = re.compile(r"^<[^<>\s]{1,250}>$")
+
+
+def _reply_refuse(db: Session, code: str) -> APIError:
+    db.rollback()
+    logger.info("outreach reply draft outcome=%s", code)
+    if code in ("GMAIL_NOT_LINKED", "GMAIL_BROKEN", "GMAIL_UNAVAILABLE"):
+        return mail_error(code)
+    return reply_draft_error(code)
+
+
+@router.post("/{draft_id}/reply-draft", status_code=201)
+def reply_draft(
+    workspace_id: str,
+    brand_id: str,
+    draft_id: str,
+    body: Any = Body(default=None),
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+    ai: AIClient = Depends(get_ai_client),
+    gmail: GmailClient = Depends(get_gmail_client),
+):
+    ws, role = brand_workspace(db, member, workspace_id)
+    require_writer(role)  # R-7: a viewer never prepares one
+    brand = find_brand(db, ws, brand_id)
+    source = find_draft(db, brand, draft_id)
+    language, instruction = validate_reply_draft(body)
+    conn = db.get(GmailConnection, ws.id)  # only this workspace's connection, never another's
+    if source.channel != "email" or effective_send_state(source) != "sent":
+        raise _reply_refuse(db, "REPLY_NOT_FOUND")
+    if conn is None:
+        raise _reply_refuse(db, "GMAIL_NOT_LINKED")
+    if conn.status == "broken":
+        raise _reply_refuse(db, "GMAIL_BROKEN")
+    if not conn.text_read_granted:
+        raise _reply_refuse(db, "GMAIL_READ_NOT_GRANTED")  # AC-11: no request to Gmail
+    if tracking(source, conn, now_utc()) not in ("tracked", "expired") or source.gmail_thread_id is None:
+        raise _reply_refuse(db, "REPLY_NOT_FOUND")  # no thread, or one in an account no longer connected
+    if get_google_oauth() is None:
+        raise _reply_refuse(db, "GMAIL_UNAVAILABLE")
+    if quota(db, ws)["remaining"] <= 0:
+        take_slot(db, ws.id, turkey_day(now_utc()))  # answers DAILY_LIMIT_REACHED; nothing read
+    try:
+        refresh = read_refresh_token(conn)
+    except GmailFailure:
+        _mark_broken(db, ws.id)
+        logger.info("outreach reply draft outcome=GMAIL_BROKEN")
+        raise mail_error("GMAIL_BROKEN") from None
+    ws_id, b_id, address, thread_id = ws.id, brand.id, conn.address, source.gmail_thread_id
+    sent_subject, sent_body = source.subject, source.body
+    payload_base = model_input(brand, ws, "email", language, instruction)
+    db.commit()  # nothing is held while Google answers
+
+    try:
+        access = gmail.access_token(refresh)
+        messages = gmail.thread_full(access, thread_id, timeout=REPLY_READ_TIMEOUT_SECONDS)
+    except GmailFailure as failure:
+        if failure.code == "GMAIL_BROKEN":
+            _mark_broken(db, ws_id)
+            raise _reply_refuse(db, "GMAIL_BROKEN") from None
+        if failure.code == "GMAIL_READ_NOT_GRANTED":
+            db.rollback()
+            row = db.get(GmailConnection, ws_id)
+            if row is not None:
+                row.text_read_granted = False  # Google says the permission is gone
+            db.commit()
+            raise _reply_refuse(db, "GMAIL_READ_NOT_GRANTED") from None
+        if failure.code == "GMAIL_THREAD_GONE":
+            raise _reply_refuse(db, "REPLY_NOT_FOUND") from None
+        raise _reply_refuse(db, "REPLY_READ_FAILED") from None
+    except Exception as exc:  # noqa: BLE001 — logged by type only; the message may hold the text
+        logger.error("outreach reply read failed unexpectedly: %s", type(exc).__name__)
+        raise _reply_refuse(db, "REPLY_READ_FAILED") from None
+    kind, message = latest_reply(messages, address)
+    if kind == "none" or message is None:
+        raise _reply_refuse(db, "REPLY_ONLY_AUTO" if kind == "only_auto" else "REPLY_NOT_FOUND")
+    incoming, truncated = prepare(message.text, display_name(message.headers.get("From", "")))
+    del messages
+    if not incoming:
+        raise _reply_refuse(db, "REPLY_EMPTY")
+    raw_id = message.headers.get("Message-ID", "").strip()
+    reply_message_id = raw_id if MESSAGE_ID.match(raw_id) else None
+    reply_at = datetime.fromtimestamp(message.received_ms / 1000, tz=UTC)
+    del message
+    payload = {**payload_base, "reply": {"incoming": incoming, "sent_subject": sent_subject, "sent_body": sent_body}}
+    del incoming
+    source_now = db.get(OutreachDraft, draft_id)
+    draft, ws = _create_draft(
+        db, member, workspace_id, ws_id, b_id, ai, payload, "email", language, instruction,
+        subject=reply_subject(sent_subject),
+        reply_of=source_now,
+        reply_message_id=reply_message_id,
+        reply_at=reply_at,
+    )
+    return {"draft": draft_view(draft), "quota": quota(db, ws), "truncated": truncated}
 
 
 @router.delete("/{draft_id}", status_code=204)
@@ -511,6 +666,17 @@ def send_draft(
         _mark_broken(db, ws.id)
         logger.info("outreach send outcome=GMAIL_BROKEN")
         raise mail_error("GMAIL_BROKEN") from None
+    # spec 0017 R-11: a reply draft goes into the answered e-mail's thread, when that e-mail went from
+    # this same account
+    thread_to: str | None = None
+    in_reply_to: str | None = None
+    references: list[str] = []
+    if draft.reply_of_draft_id is not None:
+        answered = db.get(OutreachDraft, draft.reply_of_draft_id)
+        if answered is not None and answered.gmail_thread_id and answered.sent_from_address == conn.address:
+            thread_to = answered.gmail_thread_id
+            in_reply_to = draft.reply_to_message_id
+            references = [r for r in (answered.message_id, draft.reply_to_message_id) if r]
     previous = draft.send_state if draft.send_state != "sending" else "unknown"
     previous_to, previous_cc = list(draft.recipients_to), list(draft.recipients_cc)
     message_id = new_message_id()
@@ -529,9 +695,12 @@ def send_draft(
     try:
         try:
             access = gmail.access_token(refresh)
-            raw = build_message(sender, address, to, cc, subject, text_body, message_id)
+            raw = build_message(
+                sender, address, to, cc, subject, text_body, message_id,
+                in_reply_to=in_reply_to, references=references,
+            )
             reached_send = True
-            thread_id = gmail.send(access, raw)
+            thread_id = gmail.send(access, raw, thread_to)
             outcome = "ok"
         except GmailFailure as failure:
             outcome = failure.code

@@ -24,15 +24,16 @@ def test_manager_connects_send_and_metadata_scope(api_client: TestClient, db_ses
         assert start.status_code == 200, start.text
         query = parse_qs(urlparse(start.json()["authorizationUrl"]).query)
         scopes = query["scope"][0].split()
-        # sending and headers only, plus the account's own address (0014 plan R-2); never a scope that
-        # reads a message body (spec 0016 AC-6, ADR 0006). The fake builds the real URL (plan 0016 R-3).
+        # sending and reading, plus the account's own address (0014 plan R-2). Spec 0017 supersedes
+        # 0016/AC-6: reading is gmail.readonly (ADR 0007, a reply draft reads the reply's text); never a
+        # scope that changes or deletes mail. The fake builds the real URL (plan 0016 R-3).
         assert set(scopes) == {
             "openid",
             "email",
             "https://www.googleapis.com/auth/gmail.send",
-            "https://www.googleapis.com/auth/gmail.metadata",
+            "https://www.googleapis.com/auth/gmail.readonly",
         }
-        assert not any(x.endswith(("gmail.readonly", "gmail.modify", "mail.google.com/")) for x in scopes)
+        assert not any(x.endswith(("gmail.modify", "mail.google.com/", "gmail.compose", "gmail.insert")) for x in scopes)
         assert query["code_challenge_method"] == ["S256"]
         back = new_client().get(
             "/api/oauth/google/callback", params={"state": state_of(start.json()["authorizationUrl"]), "code": "k"}
@@ -53,6 +54,7 @@ def test_manager_connects_send_and_metadata_scope(api_client: TestClient, db_ses
         assert conn["linkedAt"] == fixed_now.isoformat()
         assert conn["linkedByActive"] is True
         assert conn["readGranted"] is True
+        assert conn["textReadGranted"] is True  # spec 0017 R-12
         # the owner connects too (the owner is a manager in every company)
         assert "gmail=connected" in connect(s.owner, s.ws["id"]).text
 
@@ -130,7 +132,7 @@ def test_remove_deletes_token_then_send_not_linked(api_client: TestClient, db_se
             "connection": {
                 "status": "not_linked", "address": None, "senderName": "thedidivibe",
                 "linkedBy": None, "linkedAt": None, "linkedByActive": False,
-                "readGranted": False, "repliesCheckedAt": None,  # spec 0016: the shape grew; exact still
+                "readGranted": False, "textReadGranted": False, "repliesCheckedAt": None,  # 0016, 0017: the shape grew; exact still
             },
             "revokeFailed": False,
         }

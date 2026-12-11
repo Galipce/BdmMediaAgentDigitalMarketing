@@ -85,8 +85,12 @@ def build_message(
     subject: str,
     body: str,
     message_id: str,
+    in_reply_to: str | None = None,
+    references: list[str] | None = None,
 ) -> bytes:
-    """The raw RFC 5322 message: text/plain; charset=utf-8, headers RFC 2047-encoded when needed."""
+    """The raw RFC 5322 message: text/plain; charset=utf-8, headers RFC 2047-encoded when needed.
+    Spec 0017 R-11: a reply carries In-Reply-To (the reply it answers) and References (our first
+    e-mail, then that reply), so mail programs show it in the same conversation."""
     local, _, domain = sender_address.partition("@")
     msg = EmailMessage(policy=policy.SMTP)
     msg["From"] = Address(display_name=_clean_header(sender_name), username=local, domain=domain)
@@ -95,6 +99,11 @@ def build_message(
         msg["Cc"] = tuple(_address(a) for a in cc)
     msg["Subject"] = _clean_header(subject)
     msg["Message-ID"] = _clean_header(message_id)
+    if in_reply_to:
+        msg["In-Reply-To"] = _clean_header(in_reply_to)
+    refs = [r for r in (references or []) if r]
+    if refs:
+        msg["References"] = _clean_header(" ".join(refs))
     msg.set_content(body, subtype="plain", charset="utf-8")
     return msg.as_bytes()
 

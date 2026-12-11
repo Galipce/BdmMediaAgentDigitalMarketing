@@ -10,7 +10,7 @@ from email import message_from_bytes, policy
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from app.gmail_client import Grant, GmailFailure, HttpGmailClient, ThreadMessage, get_gmail_client
+from app.gmail_client import FullMessage, Grant, GmailFailure, HttpGmailClient, ThreadMessage, get_gmail_client
 from app.main import app
 
 REFRESH_TOKEN = "1//rt-GIZLI-REFRESH-0014-abcdefghijklmnop"
@@ -40,6 +40,12 @@ class FakeGmail:
         # spec 0016: whether Google grants header reading too (G-5), the thread of each send, and
         # the headers each thread answers with; every thread read is recorded
         self.read_granted = True
+        # spec 0017: whether Google grants gmail.readonly (text reading); each full read and the
+        # thread each send went into are recorded
+        self.text_read_granted = True
+        self.full_threads: dict[str, list[FullMessage]] = {}
+        self.full_calls: list[str] = []
+        self.send_threads: list[str | None] = []
         self.next_thread = 0
         self.sent_threads: list[str] = []
         self.threads: dict[str, list[ThreadMessage]] = {}
@@ -66,7 +72,12 @@ class FakeGmail:
             self.exchange_barrier.wait(5)  # both returns are past the state check before either saves
         if self.exchange_error:
             raise GmailFailure(self.exchange_error)
-        return Grant(refresh_token=self.refresh_token, address=self.address, read_granted=self.read_granted)
+        return Grant(
+            refresh_token=self.refresh_token,
+            address=self.address,
+            read_granted=self.read_granted,
+            text_read_granted=self.text_read_granted,
+        )
 
     def access_token(self, refresh_token: str) -> str:
         self.refreshed.append(refresh_token)
@@ -74,8 +85,9 @@ class FakeGmail:
             raise GmailFailure(self.token_error)
         return ACCESS_TOKEN
 
-    def send(self, access_token: str, raw_message: bytes) -> str | None:
+    def send(self, access_token: str, raw_message: bytes, thread_id: str | None = None) -> str | None:
         assert access_token == ACCESS_TOKEN
+        self.send_threads.append(thread_id)
         self.entered.set()
         if self.gate is not None:
             self.gate.wait(10)
@@ -84,9 +96,10 @@ class FakeGmail:
         with self.lock:
             self.sent.append(raw_message)
             self.next_thread += 1
-            thread_id = f"{0x18C0000000000000 + self.next_thread:x}"
-            self.sent_threads.append(thread_id)
-            return thread_id
+            # a reply sent into a thread stays in it (spec 0017), as Gmail answers
+            new_thread = thread_id or f"{0x18C0000000000000 + self.next_thread:x}"
+            self.sent_threads.append(new_thread)
+            return new_thread
 
     def thread_headers(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[ThreadMessage]:
         assert access_token == ACCESS_TOKEN
@@ -98,6 +111,14 @@ class FakeGmail:
         if thread_id in self.thread_errors:
             raise GmailFailure(self.thread_errors[thread_id])
         return list(self.threads.get(thread_id, []))
+
+    def thread_full(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[FullMessage]:
+        assert access_token == ACCESS_TOKEN
+        with self.lock:
+            self.full_calls.append(thread_id)
+        if thread_id in self.thread_errors:
+            raise GmailFailure(self.thread_errors[thread_id])
+        return list(self.full_threads.get(thread_id, []))
 
     def revoke(self, token: str) -> bool:
         self.revoked.append(token)

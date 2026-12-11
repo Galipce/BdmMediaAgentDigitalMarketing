@@ -80,6 +80,7 @@ def connection_view(db: Session, ws: Workspace, conn: GmailConnection | None) ->
             "linkedAt": None,
             "linkedByActive": False,
             "readGranted": False,
+            "textReadGranted": False,
             "repliesCheckedAt": replies_checked_at(db, ws.id),
         }
     return {
@@ -91,6 +92,8 @@ def connection_view(db: Session, ws: Workspace, conn: GmailConnection | None) ->
         "linkedByActive": linked_by_active(db, conn),
         # spec 0016 R-7, G-5: what Google actually granted, from the token answer
         "readGranted": conn.read_granted,
+        # spec 0017 R-12: gmail.readonly granted, so a reply draft may read the reply's text
+        "textReadGranted": conn.text_read_granted,
         "repliesCheckedAt": replies_checked_at(db, ws.id),
     }
 
@@ -228,6 +231,7 @@ def oauth_callback(
             linked_by_email=user.email,
             linked_at=now_utc(),
             read_granted=grant.read_granted,
+            text_read_granted=grant.text_read_granted,
         )
     )
     try:

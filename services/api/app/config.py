@@ -60,9 +60,13 @@ AI_ENGINE_TIMEOUT_SECONDS = 30.0
 # these is ever logged or sent to a client.
 GMAIL_TIMEOUT_SECONDS = 30.0
 GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
-# spec 0016 / ADR 0006: headers only; Google refuses the body and search with this scope
+# spec 0016 / ADR 0006: headers only; a connection made before 0017 may hold only this one
 GMAIL_METADATA_SCOPE = "https://www.googleapis.com/auth/gmail.metadata"
-GMAIL_SCOPES = ("openid", "email", GMAIL_SEND_SCOPE, GMAIL_METADATA_SCOPE)
+# spec 0017 / ADR 0007 (supersedes ADR 0006's choice): a reply's text is read for a reply draft; this
+# permission covers the headers too. Never gmail.modify or https://mail.google.com/
+GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_SCOPES = ("openid", "email", GMAIL_SEND_SCOPE, GMAIL_READONLY_SCOPE)
+REPLY_READ_TIMEOUT_SECONDS = 20.0
 REPLY_WINDOW_DAYS = 60
 REPLY_CHECK_MIN_SECONDS = 60
 REPLY_CHECK_MAX_THREADS = 100

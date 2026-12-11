@@ -72,6 +72,32 @@ def validate_generate(body: Any) -> tuple[str, str, str]:
     return str(channel), str(language), instruction
 
 
+def validate_reply_draft(body: Any) -> tuple[str, str]:
+    """Spec 0017 R-9: a reply draft is always an e-mail; language (default Turkish, G-5) and the
+    optional instruction follow 0013's rules."""
+    data = require_object({} if body is None else body)
+    errors = null_and_unknown_details(data, ("language", "instruction"), BRAND_IGNORED)
+    language = data.get("language", "tr")
+    if language is not None and language not in LANGUAGES:
+        errors.append(detail("language", "LANGUAGE_INVALID", "Dil seçin: Türkçe ya da İngilizce."))
+    instruction = _text(data, "instruction", "Ek talimat", errors) or ""
+    if len(instruction) > INSTRUCTION_MAX:
+        errors.append(
+            detail("instruction", "INSTRUCTION_LENGTH", f"Ek talimat en fazla 500 karakter olmalı (şu an {len(instruction)}).")
+        )
+    if errors:
+        raise validation_failed(errors)
+    return str(language), instruction
+
+
+def reply_subject(sent_subject: str) -> str:
+    """R-11: "Re: …" of the e-mail we sent, within the 150-character subject limit."""
+    base = sent_subject.strip()
+    if base.lower().startswith("re:"):
+        return base[:150]
+    return ("Re: " + base)[:150]
+
+
 def text_problems(channel: str, subject: str, body: str) -> list[dict[str, str]]:
     """The channel's text limits, the same rules and messages as packages/shared `draftTextProblems`."""
     out: list[dict[str, str]] = []
@@ -135,10 +161,19 @@ def model_text(channel: str, answer: dict[str, str]) -> tuple[str, str] | None:
     return subject, body
 
 
-def model_input(brand: Brand, ws: Workspace, channel: str, language: str, instruction: str) -> dict[str, Any]:
+def model_input(
+    brand: Brand,
+    ws: Workspace,
+    channel: str,
+    language: str,
+    instruction: str,
+    reply: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """R-3 / ADR 0004 madde 5 — the ONLY fields the model may see. The brand's e-mail and note,
-    member e-mails, person names and other brands or workspaces never appear here."""
-    return {
+    member e-mails, person names and other brands or workspaces never appear here. Spec 0017 R-9:
+    a reply draft adds `reply` — the cleaned, masked reply and our sent e-mail's subject and text;
+    never the replier's name or address, the contacts or the note."""
+    data: dict[str, Any] = {
         "channel": channel,
         "language": language,
         "brand": {
@@ -150,3 +185,10 @@ def model_input(brand: Brand, ws: Workspace, channel: str, language: str, instru
         "company": {"name": ws.name, "description": ws.description},
         "instruction": instruction,
     }
+    if reply is not None:
+        data["reply"] = {
+            "incoming": reply["incoming"],
+            "sent_subject": reply["sent_subject"],
+            "sent_body": reply["sent_body"],
+        }
+    return data
