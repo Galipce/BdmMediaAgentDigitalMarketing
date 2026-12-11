@@ -3,7 +3,7 @@
 - Status: Draft
 - Mode: lite
 - Plan: `specs/plans/0017-plan.md`
-- Self-critique: pending
+- Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11)
 - Source: ADR 0002 yol haritası madde 4 (medya kütüphanesi; "numaralar kaydı; sıra geçerli") ve madde
   3'ün son parçası (cevap taslağı; ADR 0004 Revisit triggers "gelen e-postaya cevap taslağı … KVKK
   kararı"); spec 0016 Out of scope ("AI ile cevap taslağı"). CLARIFY kararları C-1–C-7: Galip Badem,
@@ -37,17 +37,25 @@ video düzenleme ve kare çıkarma, şirketler arası paylaşım, klasörler, ot
 - R-5 — Kütüphane en yeni önce listelenir; ada ve etikete göre arama, türe göre süzme vardır. Klasör
   yoktur (C-6).
 - R-6 — Dosyaya yalnızca kısa ömürlü, o kullanıcı için üretilmiş bağlantıyla erişilir; kalıcı herkese
-  açık bağlantı yoktur. Depolama erişim bilgisi web paketinde ve yanıtlarda bulunmaz (C-4).
+  açık bağlantı yoktur: indirme bağlantısı yalnızca kayıt varken üretilir ve 5 dakika geçerlidir.
+  Depolama erişim bilgisi web paketinde ve yanıtlarda bulunmaz (C-4, G-7). Medya hiçbir AI'a ya da
+  dış servise gönderilmez; yalnızca şirketin deposunda durur (G-9).
+- R-6a — Yükleme tamamlanana kadar kayıt listede görünmez; yarım kalan yükleme 24 saat sonra temizlenir.
+  Alan sınırı eşzamanlı yüklemelerde de aşılmaz. Silmede kayıt hemen gider, depodaki dosya hemen
+  silinir; silinemezse yeniden denenir ve bu arada hiçbir bağlantı üretilmez (G-7, G-8).
 
 ### Gelen cevaba AI taslağı
 - R-7 — Gönderilmiş ve cevabı olan bir e-postada (0016) Editör ya da Yönetici "Cevap taslağı hazırla"
   der; taslak her seferinde bir insan isteğiyle üretilir, kendiliğinden üretilmez (C-1).
 - R-8 — Panel, taslak için yazışmadaki en son (markadan gelen, otomatik olmayan) cevabın metnini
   Gmail'den o anda okur; metin panelde saklanmaz, loglanmaz ve taslak üretildikten sonra atılır (C-2).
-- R-9 — AI'a giden: temizlenmiş cevap metni (alıntılanan eski yazışma ve imza bloğu çıkarılmış; e-posta
-  adresleri ve telefon numaraları maskelenmiş), bizim gönderdiğimiz e-postanın onaylı metni, markanın ve
+- R-9 — AI'a giden: temizlenmiş cevap metni (alıntılanan eski yazışma ve imza bloğu bilinen kalıplarla
+  çıkarılmış — en iyi çaba, G-3; e-posta adresleri, telefon numaraları ve cevap verenin görünen adı
+  temizlikten bağımsız olarak her durumda maskelenmiş; HTML cevapta düz metin bölümü, yoksa etiketleri
+  temizlenmiş metin, ekler hiç okunmaz, G-4), bizim gönderdiğimiz e-postanın onaylı metni, markanın ve
   şirketin 0013'teki alanları, dil ve isteğe bağlı ek talimat. Gitmeyen: cevap verenin adı ve adresi,
-  kişiler, not, başka yazışmalar (C-1).
+  kişiler, not, başka yazışmalar (C-1). Taslak her zaman o anki en son cevaba yanıttır (G-6); dil
+  0013'teki gibi seçilir, varsayılan Türkçe (G-5).
 - R-10 — Üretilen taslak, markanın normal e-posta taslağıdır (0013): düzenlenir, onaylanır, günlük 30
   taslak hakkından düşer. Taslak hangi cevaba yanıt olduğunu taşır (C-3).
 - R-11 — Onaylı cevap taslağı 0014/0015 gönderim akışıyla gider; e-posta aynı Gmail yazışmasının içine
@@ -56,7 +64,8 @@ video düzenleme ve kare çıkarma, şirketler arası paylaşım, klasörler, ot
   kişidir) (C-3).
 - R-12 — Gmail bağlantısı cevap metnini okumak için `gmail.readonly` iznini ister (ADR 0007, 0016'nın
   `gmail.metadata` kararının yerine). Okuma izni olmayan bağlantıda "Cevap taslağı hazırla" yerine
-  "Gmail'i yeniden bağlayın" görünür; 0016'nın cevap takibi çalışmaya devam eder (C-2).
+  "Gmail'i yeniden bağlayın" görünür; 0016'nın cevap takibi hem yalnızca başlık izniyle bağlı hem yeni
+  izinle bağlı bağlantıda çalışmaya devam eder (C-2, G-2).
 - R-13 — Hatalar sabit sebep koduyla: cevap bulunamadı / silinmiş, yalnızca otomatik yanıt var, metin
   boş ya da çok uzun (temizlenmiş metin en fazla 5000 karakter; fazlası kırpılır ve ekran bunu söyler),
   AI zaman aşımı / reddi (0013 kodları), günlük hak doldu, Gmail bağlantısı yok/koptu.
@@ -120,7 +129,10 @@ video düzenleme ve kare çıkarma, şirketler arası paylaşım, klasörler, ot
   reddedilir; silmeyi yalnızca Yönetici onayla yapar, dosya ve kayıt birlikte gider.
 - [ ] AC-5 — Bir şirketin medyası başka şirketin hiçbir isteğinde görünmez ve indirilemez; dosyaya
   yalnızca kısa ömürlü bağlantıyla erişilir (süresi geçince açılmaz); depolama erişim bilgisi yanıtlarda,
-  loglarda ve web paketinde yoktur; görülemeyen şirket "şirket yok" gibi yanıtlanır.
+  loglarda ve web paketinde yoktur; görülemeyen şirket "şirket yok" gibi yanıtlanır. Silinmiş dosyanın
+  bağlantısı üretilmez; medya hiçbir AI ya da dış servis isteğinde bulunmaz (G-7, G-9).
+- [ ] AC-5a — Yükleme tamamlanmadan kayıt listede görünmez; aynı anda gelen iki yükleme şirketin 20 GB
+  sınırını aşamaz; yarım kalan yükleme 24 saat sonra temizlenir (G-8).
 - [ ] AC-6 — Ekranlar medya durumlarını tasarımdaki gibi gösterir; yükleme klavyeyle yapılır, ilerleme ve
   sonuç duyurulur; telefonda ızgara iki sütun.
 - [ ] AC-7 — Cevabı olan gönderilmiş e-postada Editör/Yönetici "Cevap taslağı hazırla" ile, en son
@@ -128,13 +140,15 @@ video düzenleme ve kare çıkarma, şirketler arası paylaşım, klasörler, ot
   haktan düşer; kendiliğinden taslak üretilmez.
 - [ ] AC-8 — AI'a giden istek temizlenmiş cevap metnini (alıntı ve imza çıkarılmış, adres ve telefon
   maskelenmiş), gönderdiğimiz onaylı metni ve 0013 alanlarını taşır; cevap verenin adı ve adresi,
-  kişiler ve not taşımaz.
+  kişiler ve not taşımaz — temizlik bir kalıbı kaçırsa bile ad ve adres maskesi uygulanır (G-3); HTML
+  cevap metne çevrilir, ekler okunmaz (G-4); taslak en son cevaba yanıttır (G-6).
 - [ ] AC-9 — Cevap metni veritabanına yazılmaz, loglanmaz, hata mesajına girmez; Gmail'den yalnızca
   taslak isteği sırasında okunur.
 - [ ] AC-10 — Onaylı cevap taslağı gönderilince e-posta aynı Gmail yazışmasına cevap olarak düşer (konu
   "Re: …", yazışma başlıkları ilk iletiye bağlı); alıcı kuralı 0015 gibidir (yalnızca kişiler).
 - [ ] AC-11 — Okuma izni olmayan bağlantıda "Cevap taslağı hazırla" yerine "Gmail'i yeniden bağlayın"
-  görünür ve Gmail'e metin isteği gitmez; 0016'nın cevap takibi çalışmaya devam eder.
+  görünür ve Gmail'e metin isteği gitmez; 0016'nın cevap takibi hem yalnızca başlık izniyle bağlı hem
+  `gmail.readonly` ile bağlı bağlantıda çalışmaya devam eder (G-2).
 - [ ] AC-12 — Hata durumları sabit sebep ve Türkçe mesajla: yalnızca otomatik yanıt, cevap silinmiş,
   metin 5000 karakteri aşıyor (kırpılır, not görünür), AI zaman aşımı/reddi, günlük hak doldu, Gmail
   bağlı değil/koptu; hiçbirinde taslak açılmaz (kırpma hariç) ve hak düşmez.
