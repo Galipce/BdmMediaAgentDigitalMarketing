@@ -11,7 +11,7 @@
 - **A01 — Broken Access Control (Kırık Erişim Kontrolü):**
   - Şirket (workspace) bazlı katı RBAC uygulanır: her istek, kullanıcının o şirketteki rolüyle sunucuda doğrulanır (ADR 0002, spec 0010). Eski Brand/Creator hesap rolü hiçbir yetki vermez (0012).
   - Bir kullanıcının yalnızca kendi ID'sine ve projesine ait verilere erişebildiği her servis çağrısında doğrulanır (IDOR koruması). Şirkete ait kayıtlar (örn. markalar) kimlik **ve** şirket kimliğiyle birlikte aranır; başka şirketin kaydı var olmayan kayıtla aynı yanıtı alır. İstek gövdesindeki şirket, rol ya da sahiplik alanları yok sayılır (0012).
-  - **Kişisel veri (`contact-data`, KVKK):** markanın notu ve iletişim kişileri (ad, e-posta; 0015) yalnızca o şirkette rolü olan üyelere döner; liste yanıtında yoktur; hiçbir log satırına, hata yanıtına ya da ret mesajına değeri yazılmaz; marka silinince kişileri ve geçmişiyle birlikte kalıcı olarak silinir (0012 R-7, R-10; 0015 CB-8, G-7). Kişi sayısı ve aynı adres kuralı marka satırı kilidi ve benzersiz indeksle korunur.
+  - **Kişisel veri (`contact-data`, KVKK):** markanın notu ve iletişim kişileri (ad, e-posta; 0015) yalnızca o şirkette rolü olan üyelere döner; liste yanıtında yoktur; hiçbir log satırına, hata yanıtına ya da ret mesajına değeri yazılmaz; marka silinince kişileri ve geçmişiyle birlikte kalıcı olarak silinir (0012 R-7, R-10; 0015 CB-8, G-7). Kişi sayısı ve aynı adres kuralı marka satırı kilidi ve benzersiz indeksle korunur. Gelen cevaplardan (0016, ADR 0006) yalnızca cevap sayısı, son cevabın gönderen adresi (görünen ad atılır) ve zamanı, otomatik yanıt ve teslim edilemedi işaretleri saklanır; konu, metin ve ek ne istenir ne saklanır; cevap adresi log, hata mesajı ve AI isteğine girmez.
 - **A02 — Cryptographic Failures (Kriptografik Hatalar):**
   - İletişim TLS 1.3 ile şifrelenir.
   - Parola saklama: `Argon2id` veya `bcrypt`.
@@ -30,7 +30,7 @@
 - **A07 — Identification & Authentication:**
   - Kısa ömürlü JWT erişim token'ları (Access Token: 15 dk, Refresh Token: 7 gün, rotasyonlu).
   - Web tarafında token'lar `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde saklanır.
-  - Üçüncü taraf OAuth (0014): yetkilendirme kodu + PKCE (S256); `state` rastgele, tek kullanımlık, 10 dakikalık, veritabanında yalnızca SHA-256 özeti; istenen izin yalnızca `gmail.send` + `openid email` (adres için). Dönüşte rol yeniden okunur; dönüş sayfası `no-store`, `no-referrer`, `default-src 'none'`.
+  - Üçüncü taraf OAuth (0014): yetkilendirme kodu + PKCE (S256); `state` rastgele, tek kullanımlık, 10 dakikalık, veritabanında yalnızca SHA-256 özeti; istenen izin `gmail.send` + `gmail.metadata` (yalnızca başlık okuma; 0016, ADR 0006 — Google bu izinle gövdeyi ve aramayı reddeder) + `openid email` (adres için). Verilen izin token yanıtının `scope` alanından okunur; kullanıcı okumayı kaldırırsa bağlantı yalnızca gönderimle kurulur. Dönüşte rol yeniden okunur; dönüş sayfası `no-store`, `no-referrer`, `default-src 'none'`.
 - **A10 — Server-Side Request Forgery (SSRF):**
   - Dış bağlantılardan video veya görsel indirilirken özel IP bloklarına (127.0.0.1, 10.x, 192.168.x, 169.254.x) giden istekler engellenir; allowlist kontrolü uygulanır.
 
