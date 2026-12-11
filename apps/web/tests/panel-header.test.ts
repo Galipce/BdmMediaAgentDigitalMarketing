@@ -26,7 +26,8 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
 
     // Three panel tabs: Story, Editör, Ayarlar; no Briefler (spec 0010 AC-9)
     const tabs = Array.from(doc.querySelectorAll("nav button")).map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Story", "Editör", "Ayarlar"]);
+    // spec 0017 C-7: every company has Medya
+    assert.deepEqual(tabs, ["Medya", "Story", "Editör", "Ayarlar"]);
 
     // Active tab has aria-current="page"
     const buttons = Array.from(doc.querySelectorAll("button")) as unknown as HTMLElement[];
@@ -63,7 +64,7 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
     assert.deepEqual(Array.from(select.querySelectorAll("option")).map((o) => o.textContent), ["thedidivibe", "Badem Kahvaltı"]);
     // no Ayarlar for an Editör
     const tabs = Array.from(doc.querySelectorAll("nav button")).map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Story", "Editör"]);
+    assert.deepEqual(tabs, ["Medya", "Story", "Editör"]);
     // review L-1: the active tab is still marked
     const storyBtn = Array.from(doc.querySelectorAll("nav button")).find((b) => b.textContent?.trim() === "Story");
     assert.equal(storyBtn?.getAttribute("aria-current"), "page");
@@ -99,7 +100,7 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
     );
     const doc = new JSDOM(html).window.document;
     const tabs = Array.from(doc.querySelectorAll("nav button")).map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Markalar", "Story", "Editör", "Ayarlar"]);
+    assert.deepEqual(tabs, ["Markalar", "Medya", "Story", "Editör", "Ayarlar"]);
     assert.ok(!tabs.includes("Briefler"));
     const markalar = Array.from(doc.querySelectorAll("nav button")).find((b) => b.textContent?.trim() === "Markalar");
     assert.equal(markalar?.getAttribute("aria-current"), "page");

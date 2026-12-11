@@ -7,7 +7,7 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
 
 /* Spec 0010: Ayarlar shows for the owner and a Yönetici. Spec 0012: Markalar comes first, in a creator
    workspace only (R-1); the old Briefler tab is gone for good. */
-export type PanelTab = "markalar" | "story" | "editor" | "ayarlar";
+export type PanelTab = "markalar" | "medya" | "story" | "editor" | "ayarlar";
 
 interface PanelHeaderProps {
   activeTab?: PanelTab;
@@ -25,7 +25,7 @@ interface PanelHeaderProps {
   onLogout?: () => void;
 }
 
-const TAB_LABELS: Record<PanelTab, string> = { markalar: "Markalar", story: "Story", editor: "Editör", ayarlar: "Ayarlar" };
+const TAB_LABELS: Record<PanelTab, string> = { markalar: "Markalar", medya: "Medya", story: "Story", editor: "Editör", ayarlar: "Ayarlar" };
 
 export function PanelHeader({
   activeTab = "story",
@@ -50,6 +50,8 @@ export function PanelHeader({
 
   const tabs: PanelTab[] = [
     ...(showBrands ? (["markalar"] as const) : []),
+    // spec 0017 C-7: every company has a media library
+    "medya",
     "story",
     "editor",
     ...(canSettings ? (["ayarlar"] as const) : []),
