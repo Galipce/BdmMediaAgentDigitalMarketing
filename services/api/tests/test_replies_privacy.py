@@ -76,10 +76,11 @@ def test_only_count_address_time_stored(api_client: TestClient, db_session: Sess
         assert check(s.editor, s).status_code == 200
         row = db_session.get(OutreachDraft, d["id"])
         db_session.refresh(row)
-        stored = repr({c.name: getattr(row, c.key) for c in OutreachDraft.__table__.columns})
+        # VERIFY round 1 F-4: compared without case — a lower-cased name or subject is still caught
+        stored = repr({c.name: getattr(row, c.key) for c in OutreachDraft.__table__.columns}).lower()
         assert STRANGER in stored
-        for secret in (NAME, "Gizli", SUBJECT, "konu satırı"):
-            assert secret not in stored, secret
+        for secret in (NAME, "kişi adı", SUBJECT, "konu satırı"):  # "gizli" alone is in the contact address
+            assert secret.lower() not in stored, secret
         out = json.dumps(draft_of(s.editor, s, d["id"]), ensure_ascii=False)
         assert NAME not in out and SUBJECT not in out
 
@@ -164,3 +165,30 @@ def test_brand_delete_removes_replies(api_client: TestClient, db_session: Sessio
         assert db_session.query(OutreachDraft).filter(OutreachDraft.reply_last_from == STRANGER).count() == 0
         assert db_session.query(OutreachDraft).count() == 0
 
+
+
+def test_same_address_two_companies_isolated(api_client: TestClient, db_session: Session, fixed_now):
+    """VERIFY round 1 F-2b: two companies connected to the SAME Gmail address — each check reads only
+    its own company's threads (the company filter, not the address, keeps them apart)."""
+    with fake_ai(), fake_gmail() as g:
+        s, d, thread = sent_draft(g)
+        from tests.org_flow import create_workspace
+
+        other = create_workspace(s.owner, "İkinci Şirket", description="Başka işler.")
+        assert "gmail=connected" in connect(s.owner, other["id"]).text  # same fake address
+        brand = s.owner.post(
+            f"/api/workspaces/{other['id']}/brands", json={"name": "Kuzey Kahve", "email": "is@kuzey-ornek.com"}
+        ).json()["brand"]
+        base = f"/api/workspaces/{other['id']}/brands/{brand['id']}/drafts"
+        made = s.owner.post(base, json={"channel": "email"}).json()["draft"]
+        assert s.owner.post(f"{base}/{made['id']}/approve", json={"expectedVersion": made["version"]}).status_code == 200
+        assert s.owner.post(f"{base}/{made['id']}/send", json={"to": ["is@kuzey-ornek.com"], "cc": []}).status_code == 200
+        other_thread = g.sent_threads[-1]
+        g.threads[other_thread] = [message(STRANGER, T0 + 5_000)]
+        g.thread_calls.clear()
+        assert check(s.editor, s).status_code == 200
+        assert g.thread_calls == [thread]
+        assert draft_of(s.editor, s, d["id"])["reply"]["count"] == 0
+        g.thread_calls.clear()
+        assert s.owner.post(f"{gmail_url(other['id'])}/replies/check").status_code == 200
+        assert g.thread_calls == [other_thread]

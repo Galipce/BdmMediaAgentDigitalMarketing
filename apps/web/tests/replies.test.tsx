@@ -253,3 +253,14 @@ describe("Reply section per draft (spec 0016 review round 1 I-3a)", () => {
     v.unmount();
   });
 });
+
+describe("Reply badge on the phone list (spec 0016 VERIFY round 1 F-5)", () => {
+  it("the phone-width card list carries the same badge as the table (single column)", async () => {
+    const { container, unmount } = await listPanel("viewer");
+    const cards = [...container.querySelectorAll(".bdm-brand-cards li")];
+    assert.equal(cards.length, 2);
+    assert.match(cards[0].querySelector("[data-testid='reply-badge']")!.textContent!, /^Cevap geldi · /);
+    assert.equal(cards[1].querySelector("[data-testid='reply-badge']"), null);
+    unmount();
+  });
+});

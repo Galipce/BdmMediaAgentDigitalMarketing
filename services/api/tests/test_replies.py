@@ -277,6 +277,9 @@ def test_removed_connection_keeps_records(api_client: TestClient, db_session: Se
         assert (reply["tracking"], reply["count"]) == ("tracked", 1)
         assert brand_row(s.viewer, s)["lastReplyAt"] == _at(T0 + 1_000)
         assert db_session.get(ReplyCheck, s.ws["id"]) is not None
+        # VERIFY round 1 F-6: the last check time stays with no connection (G-8)
+        conn = s.viewer.get(gmail_url(s.ws["id"])).json()["connection"]
+        assert (conn["status"], conn["repliesCheckedAt"]) == ("not_linked", fixed_now.isoformat())
 
 
 def test_window_and_limit_choose_newest(api_client: TestClient, db_session: Session, fixed_now):
@@ -336,3 +339,35 @@ def test_forced_resend_records_its_thread(api_client: TestClient, db_session: Se
         assert check(s.editor, s).status_code == 200
         assert g.thread_calls == [g.sent_threads[-1]]
         assert draft_of(s.editor, s, d["id"])["reply"]["count"] == 1
+
+
+def test_deleted_thread_skipped_check_succeeds(api_client: TestClient, db_session: Session, fixed_now):
+    """VERIFY round 1 F-2, plan R-6: a thread deleted in Gmail is skipped — its last state stays, the
+    other thread is read and the check is complete (the last-check time moves)."""
+    with fake_ai(), fake_gmail() as g:
+        s, d1, t1 = sent_draft(g)
+        g.threads[t1].append(message(EMAIL, T0 + 1_000))
+        assert check(s.editor, s).status_code == 200
+        d2 = approved_email(s)
+        assert send(s.manager, s, d2["id"]).status_code == 200
+        t2 = g.sent_threads[-1]
+        g.threads[t2] = [ours(), message(STRANGER, T0 + 2_000)]
+        g.thread_errors[t1] = "GMAIL_THREAD_GONE"
+        g.thread_calls.clear()
+        later = advance_clock(61)
+        resp = check(s.editor, s)
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"repliesCheckedAt": later.isoformat(), "throttled": False}
+        assert sorted(g.thread_calls) == sorted([t1, t2])
+        assert draft_of(s.editor, s, d1["id"])["reply"]["count"] == 1  # its last state
+        assert draft_of(s.editor, s, d2["id"])["reply"]["lastFrom"] == STRANGER
+
+
+def test_sent_label_alone_is_ours(api_client: TestClient, db_session: Session, fixed_now):
+    """VERIFY round 1 F-3: a message labelled SENT from a send-as alias (another address of the
+    connected account) is ours, never a reply."""
+    with fake_ai(), fake_gmail() as g:
+        s, d, thread = sent_draft(g)
+        g.threads[thread].append(message("Takma Ad <takma@ornek-ajans.com>", T0 + 1_000, labels=("SENT",)))
+        assert check(s.editor, s).status_code == 200
+        assert draft_of(s.editor, s, d["id"])["reply"]["count"] == 0

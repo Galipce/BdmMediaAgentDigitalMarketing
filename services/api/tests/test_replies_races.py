@@ -42,3 +42,40 @@ def test_two_checks_at_once_one_gmail_read(api_client: TestClient, db_session: S
         first.join(15)
         assert results == [200]
         assert g.thread_calls == [thread]
+
+
+def test_two_claims_at_the_same_moment_one_wins(api_client: TestClient, db_session: Session, fixed_now, monkeypatch):
+    """VERIFY round 1 F-1: two checks inside the claim at once. Each request waits for the other just
+    before it decides; under the row lock the second cannot get that far until the first has committed
+    its claim, so exactly one claim wins. Without the lock both would win (two Gmail reads)."""
+    import app.routes_replies as rr
+    from app.db import get_session_factory
+    from app.models import ReplyCheck
+
+    with fake_ai(), fake_gmail() as g:
+        s, _, _ = sent_draft(g)
+        db_session.add(ReplyCheck(workspace_id=s.ws["id"], started_at=None, checked_at=None))
+        db_session.commit()
+        barrier = threading.Barrier(2)
+        real_now = rr.now_utc
+
+        def meeting_now():
+            try:
+                barrier.wait(1.5)  # both meet here only when neither is held by the lock
+            except threading.BrokenBarrierError:
+                pass
+            return real_now()
+
+        monkeypatch.setattr(rr, "now_utc", meeting_now)
+        wins: list[bool] = []
+
+        def claim():
+            with get_session_factory()() as db:
+                wins.append(rr._claim(db, s.ws["id"])[0])
+
+        threads = [threading.Thread(target=claim) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(15)
+        assert sorted(wins) == [False, True], wins
