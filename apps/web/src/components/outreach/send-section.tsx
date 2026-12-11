@@ -157,7 +157,7 @@ export function SendSection(props: SendSectionProps) {
   const [changed, setChanged] = useState(false);
   const [pickForce, setPickForce] = useState(false);
   const openPicker = (force: boolean, wasChanged: boolean) => {
-    setChoices(defaultChoices(props.contacts));
+    setChoices(defaultChoices(props.contacts, draft.replyOf?.from));
     setPickForce(force);
     setChanged(wasChanged);
     setDialog("send");

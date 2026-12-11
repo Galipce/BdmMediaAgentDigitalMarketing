@@ -49,9 +49,12 @@ export type ContactReasonCode = z.infer<typeof ContactReasonCodeSchema>;
 export type RecipientChoice = "to" | "cc" | "none";
 
 /** C-3: on opening, the primary contact is To and every other one is left out. */
-export function defaultChoices(contacts: readonly Contact[]): Record<string, RecipientChoice> {
+export function defaultChoices(contacts: readonly Contact[], preferredTo?: string | null): Record<string, RecipientChoice> {
+  // spec 0017 R-11: a reply draft opens with the replier as To when the replier is a contact
+  const key = preferredTo?.trim().toLowerCase();
+  const preferred = key ? contacts.find((c) => c.email.trim().toLowerCase() === key) : undefined;
   const out: Record<string, RecipientChoice> = {};
-  for (const c of contacts) out[c.id] = c.primary ? "to" : "none";
+  for (const c of contacts) out[c.id] = (preferred ? c.id === preferred.id : c.primary) ? "to" : "none";
   return out;
 }
 

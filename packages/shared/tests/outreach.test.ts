@@ -114,3 +114,18 @@ describe("Spec 0017 reply draft schemas (AC-7, AC-11, AC-13)", () => {
     assert.equal(replyDraftBlocker({ draft, canWrite: true, gmail: null }), "not_linked");
   });
 });
+
+import { defaultChoices } from "../src/schemas/contacts.ts";
+
+describe("Spec 0017 R-11: the replier is the default To when a contact", () => {
+  test("replier among the contacts: To; otherwise the primary as in 0015", () => {
+    const people = [
+      { id: "c1", email: "is@lavanta.com", name: "", primary: true },
+      { id: "c2", email: "PR@Lavanta-Ornek.com", name: "", primary: false },
+    ];
+    assert.deepEqual(defaultChoices(people, " pr@lavanta-ornek.com "), { c1: "none", c2: "to" });
+    assert.deepEqual(defaultChoices(people, "yabanci@ornek.com"), { c1: "to", c2: "none" });
+    assert.deepEqual(defaultChoices(people, null), { c1: "to", c2: "none" });
+    assert.deepEqual(defaultChoices(people), { c1: "to", c2: "none" });
+  });
+});

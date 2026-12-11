@@ -2,7 +2,7 @@
  * Outreach drafts client (spec 0013), the brands-client shape: never throws on HTTP errors; every call
  * returns a tagged result the draft screens turn into a state. The text of a draft is never logged.
  */
-import type { DraftGenerateInput, DraftListResponse, DraftResponse } from "@bdm/shared";
+import type { DraftGenerateInput, DraftListResponse, DraftResponse, ReplyDraftInput, ReplyDraftResponse } from "@bdm/shared";
 import { fetchWithSession } from "./session-client";
 import type { ApiFailure, ApiResult } from "./workspaces-client";
 
@@ -73,6 +73,9 @@ export const outreachApi = {
       json("POST", { ...(recipients ? { to: recipients.to, cc: recipients.cc } : {}), ...(force ? { force: true } : {}) }),
     ),
   markSent: (ws: string, brand: string, id: string) => call<DraftResponse>(`${one(ws, brand, id)}/mark-sent`, json("POST")),
+  // spec 0017: a draft answering the latest reply of this sent e-mail (read from Gmail now, ADR 0007)
+  replyDraft: (ws: string, brand: string, id: string, input: ReplyDraftInput) =>
+    call<ReplyDraftResponse>(`${one(ws, brand, id)}/reply-draft`, json("POST", input)),
 };
 
 export type OutreachApi = typeof outreachApi;
