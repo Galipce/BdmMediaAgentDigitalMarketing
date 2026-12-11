@@ -13,6 +13,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .clock import now_utc
@@ -168,14 +169,36 @@ class Brand(Base):
     instagram: Mapped[str] = mapped_column(String(30), nullable=False, default="")
     # null when no handle, so the partial unique index only covers brands that have one
     instagram_key: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    # contact data (sensitive area: contact-data): never logged, never echoed in a rejection
-    email: Mapped[str] = mapped_column(String(254), nullable=False, default="")
+    # spec 0015: the brand's e-mail addresses are its contacts (BrandContact), not a column here
     website: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     stage: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BrandContact(Base):
+    """Spec 0015: one contact of a brand (C-1). Contact data (sensitive area: contact-data): never
+    logged, never echoed in a rejection, never sent to the AI (CB-8). Goes with the brand (G-7).
+
+    At most five per brand and one address once (C-4): the brand row is locked while contacts
+    change, and `uq_brand_contacts_key` backs it. One primary at most (`uq_brand_contacts_primary`);
+    the list reads primary first, then in the order added (G-8)."""
+
+    __tablename__ = "brand_contacts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("brands.id", ondelete="CASCADE"), nullable=False
+    )
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    # the duplicate key: lower case, no surrounding spaces (CB-2)
+    email_key: Mapped[str] = mapped_column(String(254), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False, default="")
+    is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class BrandStageEvent(Base):
@@ -243,7 +266,9 @@ class OutreachDraft(Base):
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     sent_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    sent_to: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    # spec 0015 C-6: the To and CC addresses of the latest attempt; once sent, the record as it went
+    recipients_to: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    recipients_cc: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     sent_manually: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 

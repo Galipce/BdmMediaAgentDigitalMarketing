@@ -131,7 +131,9 @@ def validate_brand(body: Any, *, partial: bool) -> dict[str, str]:
     """Create (partial=False: name required, optional start stage) or edit (partial=True: info only,
     the stage is never edited here, AC-5). An empty optional text clears that field."""
     data = require_object(body)
-    allowed = INFO_FIELDS if partial else INFO_FIELDS + ("stage",)
+    # spec 0015 G-2: the e-mail is taken only on creation (it becomes the primary contact); after
+    # that the addresses are the brand's contacts, so an edit carrying one is an unknown field
+    allowed = tuple(f for f in INFO_FIELDS if f != "email") if partial else INFO_FIELDS + ("stage",)
     errors = null_and_unknown_details(data, allowed, BRAND_IGNORED)
     values = {
         "name": _name(data, errors, required=not partial),

@@ -82,7 +82,8 @@ def test_other_workspace_connection_never_used(api_client: TestClient, db_sessio
         base = f"/api/workspaces/{second['id']}/brands/{brand['id']}/drafts"
         d = a.owner.post(base, json={"channel": "email"}).json()["draft"]
         a.owner.post(f"{base}/{d['id']}/approve", json={"expectedVersion": 1})
-        assert code(a.owner.post(f"{base}/{d['id']}/send", json={})) == "GMAIL_NOT_LINKED"
+        to_b = {"to": ["b@marka.com"], "cc": []}  # spec 0015 C-7: a send names its recipients
+        assert code(a.owner.post(f"{base}/{d['id']}/send", json=to_b)) == "GMAIL_NOT_LINKED"
         src = db_session.get(GmailConnection, a.ws["id"])
         db_session.add(
             GmailConnection(
@@ -91,7 +92,7 @@ def test_other_workspace_connection_never_used(api_client: TestClient, db_sessio
             )
         )
         db_session.commit()
-        assert code(a.owner.post(f"{base}/{d['id']}/send", json={})) == "GMAIL_BROKEN"
+        assert code(a.owner.post(f"{base}/{d['id']}/send", json=to_b)) == "GMAIL_BROKEN"
         assert g.refreshed == [] and g.sent == []
         # A itself still sends with its own connection
         ad = approved_email(a)

@@ -10,6 +10,7 @@ from .config import get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
 from .routes_brands import router as brands_router
+from .routes_contacts import router as contacts_router
 from .routes_gmail import router as gmail_router
 from .routes_outreach import router as outreach_router
 from .routes_org import router as org_router
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(org_router)
     app.include_router(workspaces_router)
     app.include_router(brands_router)
+    app.include_router(contacts_router)
     app.include_router(outreach_router)
     app.include_router(gmail_router)
     app.add_exception_handler(APIError, api_error_handler)

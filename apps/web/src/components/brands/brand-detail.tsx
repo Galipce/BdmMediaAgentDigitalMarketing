@@ -7,7 +7,8 @@ import { Alert, busyButton, card, dangerButton, inputStyle, primaryButton, secon
 import { StageBadge } from "./stage-badge";
 
 /* Spec 0012: one brand (design `BrandDetailView`): its details, the stage change (editors and managers),
-   the stage history newest first (R-4) and the permanent delete (managers, R-7). */
+   the stage history newest first (R-4) and the permanent delete (managers, R-7). Spec 0015: the brand's
+   contacts come first (design `BrandContactsView`); the e-mail line of "Bilgiler" is gone. */
 
 interface BrandDetailProps {
   brand: Brand;
@@ -25,6 +26,8 @@ interface BrandDetailProps {
   onOutreach?: () => void;
   onStage: (to: BrandStage) => void;
   onDelete: () => void;
+  /** spec 0015: the "İletişim kişileri" section */
+  contactsSlot?: React.ReactNode;
 }
 
 const link = { color: "#C7D2FE", textUnderlineOffset: 3 } as const;
@@ -102,6 +105,8 @@ export function BrandDetail(props: BrandDetailProps) {
 
       {error && <Alert tone="error" title={error} />}
 
+      {props.contactsSlot}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", gap: 20, alignItems: "start" }}>
         <section aria-labelledby="bd-info" style={{ ...card, display: "flex", flexDirection: "column", gap: 16 }}>
           <h3 id="bd-info" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Bilgiler</h3>
@@ -111,10 +116,6 @@ export function BrandDetail(props: BrandDetailProps) {
               {brand.instagram ? (
                 <a href={`https://www.instagram.com/${encodeURIComponent(brand.instagram)}`} {...external} style={link}>@{brand.instagram}</a>
               ) : value("")}
-            </dd>
-            <dt style={{ color: ui.muted }}>E-posta</dt>
-            <dd style={{ margin: 0, overflowWrap: "anywhere" }}>
-              {brand.email ? <a href={`mailto:${brand.email}`} style={link}>{brand.email}</a> : value("")}
             </dd>
             <dt style={{ color: ui.muted }}>Web sitesi</dt>
             <dd style={{ margin: 0, overflowWrap: "anywhere" }}>

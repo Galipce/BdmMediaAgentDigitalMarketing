@@ -133,7 +133,18 @@ def approved_email(s: Any, **body: Any) -> dict[str, Any]:
     return resp.json()["draft"]
 
 
+def primary_contact(s: Any) -> str:
+    """The brand's primary contact address, as the confirmation step shows it (spec 0015 C-3)."""
+    brand_url = s.base.rsplit("/drafts", 1)[0]
+    contacts = s.owner.get(brand_url).json()["contacts"]
+    return next(c["email"] for c in contacts if c["primary"])
+
+
 def send(client: Any, s: Any, draft_id: str, **body: Any) -> Any:
+    """Spec 0015: a send names its recipients; left out, the confirmation step's default is used —
+    the brand's primary contact as the only To (C-3). A forced resend names none (G-4)."""
+    if "force" not in body and "to" not in body and "cc" not in body:
+        body = {"to": [primary_contact(s)], "cc": [], **body}
     return client.post(f"{s.base}/{draft_id}/send", json=body)
 
 

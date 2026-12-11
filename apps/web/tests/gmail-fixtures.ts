@@ -3,6 +3,7 @@
 import type { Draft, GmailConnection } from "@bdm/shared";
 import { failure } from "./brands-fixtures.ts";
 import { makeDraft } from "./outreach-fixtures.ts";
+import type { SendRecipients } from "../src/lib/outreach-client.ts";
 
 export function connection(extra: Partial<GmailConnection> = {}): GmailConnection {
   return {
@@ -48,19 +49,26 @@ export const sentDraft = (d: Draft, extra: Partial<Draft> = {}): Draft => ({
   sendState: "sent",
   sentBy: "ayse@ornek.com",
   sentAt: "2026-12-10T11:32:00Z",
-  sentTo: "is@lavanta.com",
+  sentTo: ["is@lavanta.com"],
+  sentCc: [],
   sentManually: false,
   ...extra,
 });
 
-/** `send`/`markSent` for fakeOutreach: answers success unless `answer` says otherwise. */
-export function sendCalls(drafts: Map<string, Draft>, log: string[], answer?: (force: boolean) => unknown) {
+/** `send`/`markSent` for fakeOutreach: answers success unless `answer` says otherwise. Spec 0015:
+ * the log names the recipients ("to a,b cc c"); a forced resend without them logs none. */
+export function sendCalls(drafts: Map<string, Draft>, log: string[], answer?: (force: boolean, recipients: SendRecipients | null) => unknown) {
   return {
-    send: async (_w: string, _b: string, id: string, force = false) => {
-      log.push(`send ${id}${force ? " force" : ""}`);
-      const custom = answer?.(force);
+    send: async (_w: string, _b: string, id: string, recipients: SendRecipients | null, force = false) => {
+      const named = recipients ? ` to ${recipients.to.join(",")}${recipients.cc.length ? ` cc ${recipients.cc.join(",")}` : ""}` : "";
+      log.push(`send ${id}${force ? " force" : ""}${named}`);
+      const custom = answer?.(force, recipients);
       if (custom) return custom;
-      const d = sentDraft(drafts.get(id)!);
+      // a forced resend without recipients goes to the unknown attempt's own (or the fixture's default)
+      const prev = drafts.get(id)!;
+      const sentTo = recipients?.to ?? (prev.sentTo.length ? prev.sentTo : ["is@lavanta.com"]);
+      const sentCc = recipients?.cc ?? prev.sentCc;
+      const d = sentDraft(drafts.get(id)!, { sentTo, sentCc });
       drafts.set(id, d);
       return { ok: true, data: { draft: d } };
     },

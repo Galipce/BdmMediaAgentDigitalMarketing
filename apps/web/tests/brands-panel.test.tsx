@@ -1,7 +1,7 @@
 import { axeViolations } from "./dom-setup.ts";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { OFFLINE, brand, fakeApi, wsOf } from "./brands-fixtures.ts";
+import { OFFLINE, brand, contact, fakeApi, wsOf } from "./brands-fixtures.ts";
 
 const React = await import("react");
 const { render, fireEvent, act, findByTestId, findByText, findAllByText, configure } = await import("@testing-library/react");
@@ -156,16 +156,17 @@ describe("Brands panel (spec 0012)", () => {
     assert.ok(box.textContent?.includes("Markaları bu şirketteki Editör ve Yöneticiler ekler."));
     first.unmount();
 
-    const { api, log } = fakeApi([brand("b1", "Lavanta", "agreed", { email: "a@lavanta.com", note: "not" })]);
+    // spec 0015 (plan A-2): the address is the brand's contact now (0012/AC-2 → CB-1)
+    const { api, log } = fakeApi([brand("b1", "Lavanta", "agreed", { note: "not" })], {}, { b1: [contact("c1", "a@lavanta.com", true, "Ayşe")] });
     const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("viewer"), api }));
     await findAllByText(container, "Lavanta");
     assert.equal(byText(container, "Marka ekle"), undefined);
     fireEvent.click(container.querySelector("[data-testid='brand-row'] th button")!);
     const detail = await findByTestId(container, "brand-detail");
-    for (const control of ["Düzenle", "Markayı sil", "Aşamayı kaydet"]) assert.equal(byText(detail, control), undefined, control);
+    for (const control of ["Düzenle", "Markayı sil", "Aşamayı kaydet", "+ Kişi ekle", "Birincil yap", "Sil"]) assert.equal(byText(detail, control), undefined, control);
     assert.equal(detail.querySelector("#bd-stage-select"), null);
-    // the viewer still reads the brand and its history
-    assert.ok(detail.textContent?.includes("a@lavanta.com"));
+    // the viewer still reads the brand, its contacts and its history
+    assert.ok(detail.querySelector("[data-testid='brand-contacts']")?.textContent?.includes("a@lavanta.com"));
     assert.ok(detail.querySelector("[data-testid='brand-history'] li"));
     assert.deepEqual(await axeViolations(container), []);
     assert.ok(!log.some((l) => /^(create|edit|stage|remove)/.test(l)));

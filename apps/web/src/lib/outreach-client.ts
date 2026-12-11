@@ -64,13 +64,21 @@ export const outreachApi = {
     call<DraftResponse>(`${one(ws, brand, id)}/approve`, json("POST", { expectedVersion })),
   duplicate: (ws: string, brand: string, id: string) => call<DraftResponse>(`${one(ws, brand, id)}/duplicate`, json("POST")),
   remove: (ws: string, brand: string, id: string) => call<null>(one(ws, brand, id), json("DELETE")),
-  // spec 0014: send an approved e-mail from the company's Gmail; `force` only after "Yine de gönder"
-  send: (ws: string, brand: string, id: string, force = false) =>
-    call<DraftResponse>(`${one(ws, brand, id)}/send`, json("POST", force ? { force: true } : {})),
+  // spec 0014: send an approved e-mail from the company's Gmail; `force` only after "Yine de gönder".
+  // Spec 0015: the To and CC chosen from the brand's contacts; a forced send without them goes to the
+  // unknown attempt's own recipients (G-4), with them to the ones chosen again (plan A-1)
+  send: (ws: string, brand: string, id: string, recipients: SendRecipients | null, force = false) =>
+    call<DraftResponse>(
+      `${one(ws, brand, id)}/send`,
+      json("POST", { ...(recipients ? { to: recipients.to, cc: recipients.cc } : {}), ...(force ? { force: true } : {}) }),
+    ),
   markSent: (ws: string, brand: string, id: string) => call<DraftResponse>(`${one(ws, brand, id)}/mark-sent`, json("POST")),
 };
 
 export type OutreachApi = typeof outreachApi;
+
+/** The addresses a send goes to (spec 0015 C-3). */
+export type SendRecipients = { to: string[]; cc: string[] };
 
 /** The AI-failure codes: the server saved nothing and kept the daily slot (R-9). */
 export const AI_FAILURES = ["AI_TIMEOUT", "AI_UNAVAILABLE", "AI_REFUSED", "AI_BAD_OUTPUT"];

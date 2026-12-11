@@ -11,7 +11,7 @@
 - **A01 — Broken Access Control (Kırık Erişim Kontrolü):**
   - Şirket (workspace) bazlı katı RBAC uygulanır: her istek, kullanıcının o şirketteki rolüyle sunucuda doğrulanır (ADR 0002, spec 0010). Eski Brand/Creator hesap rolü hiçbir yetki vermez (0012).
   - Bir kullanıcının yalnızca kendi ID'sine ve projesine ait verilere erişebildiği her servis çağrısında doğrulanır (IDOR koruması). Şirkete ait kayıtlar (örn. markalar) kimlik **ve** şirket kimliğiyle birlikte aranır; başka şirketin kaydı var olmayan kayıtla aynı yanıtı alır. İstek gövdesindeki şirket, rol ya da sahiplik alanları yok sayılır (0012).
-  - **Kişisel veri (`contact-data`, KVKK):** markanın e-postası ve notu yalnızca o şirkette rolü olan üyelere döner; liste yanıtında yoktur; hiçbir log satırına, hata yanıtına ya da ret mesajına değeri yazılmaz; marka silinince geçmişiyle birlikte kalıcı olarak silinir (0012 R-7, R-10).
+  - **Kişisel veri (`contact-data`, KVKK):** markanın notu ve iletişim kişileri (ad, e-posta; 0015) yalnızca o şirkette rolü olan üyelere döner; liste yanıtında yoktur; hiçbir log satırına, hata yanıtına ya da ret mesajına değeri yazılmaz; marka silinince kişileri ve geçmişiyle birlikte kalıcı olarak silinir (0012 R-7, R-10; 0015 CB-8, G-7). Kişi sayısı ve aynı adres kuralı marka satırı kilidi ve benzersiz indeksle korunur.
 - **A02 — Cryptographic Failures (Kriptografik Hatalar):**
   - İletişim TLS 1.3 ile şifrelenir.
   - Parola saklama: `Argon2id` veya `bcrypt`.
@@ -49,7 +49,7 @@
   - LLM çıktısı asla doğrudan komut satırına veya veritabanına aktarılmaz; yalnızca şemaya uyan doğrulanmış JSON nesneleri işleme alınır (`TimelineOp`; 0013 taslağı: konu/metin şeması + kanal sınırları). Taslak metni ekranda her yerde düz metindir: HTML işlenmez, bağlantı üretilmez.
 - **LLM06 — Sensitive Information Disclosure:**
   - Sistem promptlarında başka kullanıcılara, markalara veya sistem altyapısına ait gizli veriler bulunamaz.
-  - Veri asgarileştirme (ADR 0004): modele yalnızca markanın adı, kategorisi, Instagram adı, web sitesi, şirketin adı ve açıklaması, kanal, dil ve ek talimat gider; markanın e-postası ve notu, üye e-postaları ve kişi adları gitmez. Taslak metni, ek talimat ve model cevabı loglanmaz; yalnızca token sayıları ve sonuç loglanır. Model anahtarı ve iç ai-engine anahtarı web paketinde bulunmaz (`secret-scan-web`).
+  - Veri asgarileştirme (ADR 0004): modele yalnızca markanın adı, kategorisi, Instagram adı, web sitesi, şirketin adı ve açıklaması, kanal, dil ve ek talimat gider; markanın iletişim kişileri (ad, e-posta) ve notu, üye e-postaları gitmez (0015 PB-4). Taslak metni, ek talimat ve model cevabı loglanmaz; yalnızca token sayıları ve sonuç loglanır. Model anahtarı ve iç ai-engine anahtarı web paketinde bulunmaz (`secret-scan-web`).
 
 ## 5. Bağımlılık Güvenliği (Dependencies & CVEs)
 - Yeni bağımlılık ekleme politikası: Yalnızca aktif sürdürülen ve güvenilir lisansa sahip paketler eklenir.

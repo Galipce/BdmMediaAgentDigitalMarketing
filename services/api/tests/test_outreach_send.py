@@ -46,7 +46,7 @@ def test_send_exact_text_to_brand_email(api_client: TestClient, db_session: Sess
 def test_mime_plain_utf8_turkish_sender_name(api_client: TestClient, db_session: Session, fixed_now):
     subject = "Çağrı: İş birliği önerisi — şimdi ğüşıöç"
     body = "Merhaba,\n\nİstanbul'dan selamlar: ĞÜŞİÖÇ ğüşıöç.\n\nBadem Kahvaltı ekibi"
-    raw = build_message("Badem Kahvaltı", "badem@gmail.com", "is@marka.com", subject, body, "<a@bdm-panel>")
+    raw = build_message("Badem Kahvaltı", "badem@gmail.com", ["is@marka.com"], [], subject, body, "<a@bdm-panel>")
     head = raw.split(b"\r\n\r\n")[0]
     head.decode("ascii")  # every header is 7-bit (RFC 2047)
     msg = parsed(raw)
@@ -54,7 +54,7 @@ def test_mime_plain_utf8_turkish_sender_name(api_client: TestClient, db_session:
     assert msg["From"].addresses[0].display_name == "Badem Kahvaltı"
     assert text_of(msg) == body
     with pytest.raises(ValueError):
-        build_message("thedidivibe", "a@gmail.com", "b@c.com", "Konu\r\nBcc: x@y.com", "m", "<a@bdm-panel>")
+        build_message("thedidivibe", "a@gmail.com", ["b@c.com"], [], "Konu\r\nBcc: x@y.com", "m", "<a@bdm-panel>")
     # through the route, Turkish text arrives unchanged
     with fake_ai() as ai, fake_gmail() as g:
         ai.result = {"subject": subject, "body": body}
@@ -68,11 +68,11 @@ def test_sent_records_sender_time_recipient(api_client: TestClient, db_session: 
     with fake_ai(), fake_gmail():
         s, d = linked()
         out = send(s.manager, s, d["id"]).json()["draft"]
-        assert (out["sendState"], out["sentBy"], out["sentTo"], out["sentManually"]) == ("sent", "ayse@ornek.com", EMAIL, False)
+        assert (out["sendState"], out["sentBy"], out["sentTo"], out["sentManually"]) == ("sent", "ayse@ornek.com", [EMAIL], False)  # spec 0015 C-6: a list
         assert out["sentAt"] == fixed_now.isoformat()
         assert out["status"] == "approved" and out["subject"] == d["subject"]
         row = next(r for r in s.viewer.get(s.base).json()["drafts"] if r["id"] == d["id"])
-        assert (row["sendState"], row["sentBy"], row["sentTo"]) == ("sent", "ayse@ornek.com", EMAIL)
+        assert (row["sendState"], row["sentBy"], row["sentTo"]) == ("sent", "ayse@ornek.com", [EMAIL])
 
 
 def test_rejects_unapproved_dm_no_email_not_linked_editor_viewer(api_client: TestClient, db_session: Session, fixed_now):
@@ -92,13 +92,13 @@ def test_rejects_unapproved_dm_no_email_not_linked_editor_viewer(api_client: Tes
         for extra in ({"to": "baska@ornek.com"}, {"cc": "x@y.com"}, {"bcc": "x@y.com"}, {"force": "evet"}, {"force": None}):
             resp = send(s.manager, s, d["id"], **extra)
             assert resp.status_code == 422 and code(resp) == "VALIDATION_FAILED", extra
-        # a brand without an e-mail
+        # spec 0015 supersedes 0014/AC-5 "no e-mail": a brand without a contact (CB-5)
         nb = s.owner.post(f"/api/workspaces/{s.ws['id']}/brands", json={"name": "Postasız Marka"}).json()["brand"]
         base = f"/api/workspaces/{s.ws['id']}/brands/{nb['id']}/drafts"
         ai.result = dict(EMAIL_TEXT)
         nd = s.editor.post(base, json={"channel": "email"}).json()["draft"]
         s.manager.post(f"{base}/{nd['id']}/approve", json={"expectedVersion": 1})
-        assert code(s.manager.post(f"{base}/{nd['id']}/send", json={})) == "BRAND_EMAIL_MISSING"
+        assert code(s.manager.post(f"{base}/{nd['id']}/send", json={"to": [EMAIL], "cc": []})) == "BRAND_NO_CONTACTS"
         assert g.sent == [] and g.refreshed == []
         assert s.manager.get(f"{s.base}/{d['id']}").json()["draft"]["sendState"] is None
 
@@ -180,7 +180,7 @@ def test_mark_sent_manual_no_email(api_client: TestClient, db_session: Session, 
         for c in (s.editor, s.viewer):
             assert code(c.post(url)) == "ROLE_FORBIDDEN"
         out = s.owner.post(url).json()["draft"]
-        assert (out["sendState"], out["sentManually"], out["sentBy"], out["sentTo"]) == ("sent", True, "sahip@ornek.com", EMAIL)
+        assert (out["sendState"], out["sentManually"], out["sentBy"], out["sentTo"]) == ("sent", True, "sahip@ornek.com", [EMAIL])
         assert out["sentAt"] == fixed_now.isoformat()
         assert g.sent == []  # marking never sends
         g.send_error = None
@@ -231,7 +231,7 @@ def test_send_after_removal_not_linked_and_records_kept(api_client: TestClient, 
         assert s.manager.delete(gmail_url(s.ws["id"])).status_code == 200
         assert code(send(s.manager, s, other["id"])) == "GMAIL_NOT_LINKED"
         kept = s.manager.get(f"{s.base}/{d['id']}").json()["draft"]  # AC-2: earlier sends stay recorded
-        assert (kept["sendState"], kept["sentBy"], kept["sentTo"]) == ("sent", "ayse@ornek.com", EMAIL)
+        assert (kept["sendState"], kept["sentBy"], kept["sentTo"]) == ("sent", "ayse@ornek.com", [EMAIL])
         assert db_session.query(GmailConnection).count() == 0
 
 
@@ -318,20 +318,25 @@ def test_http_client_tokens_and_revoke(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_mark_sent_records_the_attempted_recipient(api_client: TestClient, db_session: Session, fixed_now):
-    """Review round 1 L-2: the record keeps the address the unknown attempt went to."""
+    """Review round 1 L-2: the record keeps the address the unknown attempt went to. Spec 0015 G-4:
+    the brand's address changes through its contacts now (0014/AC-4 superseded)."""
     with fake_ai(), fake_gmail() as g:
         s, d = linked()
         g.send_error = "GMAIL_SEND_UNKNOWN"
         send(s.manager, s, d["id"])
-        edited = s.editor.patch(f"/api/workspaces/{s.ws['id']}/brands/{s.brand_id}", json={"email": "yeni@lavanta-ornek.com"})
-        assert edited.status_code == 200, edited.text
+        brand_url = f"/api/workspaces/{s.ws['id']}/brands/{s.brand_id}"
+        assert s.editor.post(f"{brand_url}/contacts", json={"email": "yeni@lavanta-ornek.com"}).status_code == 201
+        old = next(c for c in s.editor.get(brand_url).json()["contacts"] if c["email"] == EMAIL)
+        assert s.editor.delete(f"{brand_url}/contacts/{old['id']}").status_code == 200
         out = s.manager.post(f"{s.base}/{d['id']}/mark-sent").json()["draft"]
-        assert out["sentTo"] == EMAIL
+        assert (out["sentTo"], out["sentCc"]) == ([EMAIL], [])
         # a certain failure puts the earlier record back: nothing went to a new address
         g.send_error = "GMAIL_NETWORK"
         other = approved_email(s)
         send(s.manager, s, other["id"])
-        assert db_session.get(OutreachDraft, other["id"]).sent_to is None
+        db_session.expire_all()
+        row = db_session.get(OutreachDraft, other["id"])
+        assert (row.recipients_to, row.recipients_cc) == ([], [])
 
 
 def test_record_failure_leaves_unknown_not_sending(api_client: TestClient, db_session: Session, fixed_now, monkeypatch: pytest.MonkeyPatch):

@@ -6,6 +6,7 @@ import {
   type Brand,
   type BrandDetailResponse,
   type BrandStage,
+  type Contact,
   type Draft,
   type DraftGenerateInput,
   type DraftListResponse,
@@ -13,7 +14,7 @@ import {
   type Workspace,
 } from "@bdm/shared";
 import { brandsApi, formatDateTime, type BrandDetailItem, type BrandsApi } from "../../lib/brands-client";
-import { AI_FAILURES, outreachApi, type OutreachApi } from "../../lib/outreach-client";
+import { AI_FAILURES, outreachApi, type OutreachApi, type SendRecipients } from "../../lib/outreach-client";
 import { isDenied, type ApiFailure } from "../../lib/workspaces-client";
 import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { DraftForm, type DraftFormFailure } from "./draft-form";
@@ -31,6 +32,8 @@ type ListState = { status: "loading" } | { status: "error"; message: string } | 
 interface OutreachPanelProps {
   workspace: Workspace;
   brand: Brand;
+  /** spec 0015: the brand's contacts, the recipients a send is chosen from (none: no send, CB-5) */
+  contacts?: Contact[];
   onBack: () => void;
   /** the brand changed here (stage suggestion): the brand page shows the new detail */
   onBrandChanged: (detail: BrandDetailResponse) => void;
@@ -43,6 +46,8 @@ interface OutreachPanelProps {
   onOpenGmail?: () => void;
 }
 
+const NO_CONTACTS: Contact[] = [];
+
 const chip = (tone: { bg: string; bd: string; fg: string }) => ({
   padding: "2px 9px",
   borderRadius: 999,
@@ -54,7 +59,7 @@ const chip = (tone: { bg: string; bd: string; fg: string }) => ({
   whiteSpace: "nowrap" as const,
 });
 
-export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDenied, onOpenSettings, api = outreachApi, brands = brandsApi, gmail, onOpenGmail }: OutreachPanelProps) {
+export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack, onBrandChanged, onDenied, onOpenSettings, api = outreachApi, brands = brandsApi, gmail, onOpenGmail }: OutreachPanelProps) {
   const ws = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canApprove = workspace.role === "manager";
@@ -129,14 +134,15 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
     setSentNow(false);
   };
 
-  /** spec 0014: send (or, from the unknown state, send again) the approved e-mail (R-4…R-7a) */
-  const sendDraft = async (force: boolean) => {
+  /** spec 0014: send (or, from the unknown state, send again) the approved e-mail (R-4…R-7a).
+   * Spec 0015: to the chosen To and CC; null with force: the unknown attempt's own recipients (G-4). */
+  const sendDraft = async (recipients: SendRecipients | null, force: boolean) => {
     if (!draft || sendBusy) return;
     const id = draft.id;
     setSendBusy("send");
     setSendFailure(null);
     setSentNow(false);
-    const res = await api.send(ws, brand.id, id, force);
+    const res = await api.send(ws, brand.id, id, recipients, force);
     if (res.ok) {
       setSendBusy(null);
       setDraft(res.data.draft);
@@ -152,6 +158,11 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
     const fresh = await api.get(ws, brand.id, id);
     if (fresh.ok) setDraft(fresh.data.draft);
     if (res.code === "GMAIL_BROKEN" || res.code === "GMAIL_NOT_LINKED") await loadGmail();
+    if (res.code === "RECIPIENTS_CHANGED" || res.code === "BRAND_NO_CONTACTS") {
+      // CB-6: the choice reopens with the brand's current contacts
+      const detail = await brands.get(ws, brand.id);
+      if (detail.ok) onBrandChanged(detail.data);
+    }
     setSendBusy(null);
     setSendFailure({ code: res.code, message: res.message });
     void loadList();
@@ -415,16 +426,17 @@ export function OutreachPanel({ workspace, brand, onBack, onBrandChanged, onDeni
                     <SendSection
                       draft={draft}
                       brandName={brand.name}
-                      brandEmail={brand.email}
+                      contacts={contacts}
                       gmail={gmailConn}
                       gmailFailed={gmailFailed}
                       manager={canApprove}
                       busy={sendBusy}
                       failure={sendFailure}
                       justSent={sentNow}
-                      onSend={(force) => void sendDraft(force)}
+                      onSend={(recipients, force) => void sendDraft(recipients, force)}
                       onMarkSent={() => void markSent()}
                       onOpenGmail={onOpenGmail}
+                      onAddContact={canWrite ? onBack : undefined}
                     />
                   ) : undefined
                 }

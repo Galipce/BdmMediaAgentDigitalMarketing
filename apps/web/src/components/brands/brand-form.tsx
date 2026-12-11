@@ -15,7 +15,9 @@ import {
 import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 
 /* Spec 0012: add or edit a brand (design `BrandForm`, version 1796737021-4df5). Only the name is
-   required; the start stage is chosen when adding only (R-3), editing never touches it (AC-5). */
+   required; the start stage is chosen when adding only (R-3), editing never touches it (AC-5).
+   Spec 0015 G-2: the e-mail is asked when adding only — it becomes the brand's primary contact; after
+   that the addresses are managed in "İletişim kişileri" on the brand page. */
 
 export type BrandFormValues = {
   name: string;
@@ -52,7 +54,7 @@ export function valuesOf(b: Brand): BrandFormValues {
   return {
     name: b.name,
     instagram: b.instagram,
-    email: b.email,
+    email: "",
     website: b.website,
     category: b.category,
     note: b.note,
@@ -61,7 +63,7 @@ export function valuesOf(b: Brand): BrandFormValues {
 }
 
 /** The same rules and messages as services/api/app/brand_rules.py (AC-3). */
-export function checkBrandForm(v: BrandFormValues): BrandFieldErrors {
+export function checkBrandForm(v: BrandFormValues, mode: "add" | "edit" = "add"): BrandFieldErrors {
   const e: BrandFieldErrors = {};
   const name = v.name.trim();
   if (name.length < BRAND_LIMITS.nameMin || name.length > BRAND_LIMITS.nameMax) {
@@ -71,7 +73,7 @@ export function checkBrandForm(v: BrandFormValues): BrandFieldErrors {
   if (ig && !INSTAGRAM_PATTERN.test(ig)) {
     e.instagram = "Instagram kullanıcı adı yalnızca harf, rakam, nokta ve alt çizgi içerebilir (en fazla 30 karakter).";
   }
-  const email = v.email.trim();
+  const email = mode === "add" ? v.email.trim() : "";
   if (email && (email.length > BRAND_LIMITS.emailMax || !EMAIL_PATTERN.test(email))) {
     e.email = "Geçerli bir e-posta adresi girin (örn. ad@alanadi.com).";
   }
@@ -90,6 +92,7 @@ export function checkBrandForm(v: BrandFormValues): BrandFieldErrors {
 export function toInput(v: BrandFormValues, mode: "add" | "edit"): BrandInput {
   const out: Record<string, string> = { name: v.name.trim() };
   for (const f of ["instagram", "email", "website", "category", "note"] as const) {
+    if (f === "email" && mode === "edit") continue; // G-2: no e-mail field when editing
     const value = v[f].trim();
     if (mode === "edit" || value) out[f] = value;
   }
@@ -101,7 +104,7 @@ const HELP: Record<Field, string> = {
   name: "1–80 karakter. Bu şirkette aynı adla ikinci bir marka olamaz.",
   instagram: "İsteğe bağlı. Harf, rakam, nokta ve alt çizgi; en fazla 30 karakter.",
   category: "En fazla 40 karakter, örn. Kozmetik.",
-  email: "İsteğe bağlı. Markanın iş birliği adresi.",
+  email: "İsteğe bağlı. Doluysa markanın birincil iletişim kişisi olur; diğer kişileri markanın sayfasından eklersiniz.",
   website: "İsteğe bağlı. http:// ya da https:// ile başlayan adres.",
   note: "En fazla 2000 karakter. İş için gerekmeyen kişisel bilgi yazmayın.",
 };
@@ -174,7 +177,7 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    const errs = checkBrandForm(values);
+    const errs = checkBrandForm(values, mode);
     setLocal(errs);
     if (Object.keys(errs).length > 0) {
       focusFirst(errs);
@@ -240,7 +243,7 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "22px 16px" }}>
           {input("instagram")}
           {input("category")}
-          {input("email", "email")}
+          {mode === "add" && input("email", "email")}
           {input("website", "url")}
         </div>
         {mode === "add" && (

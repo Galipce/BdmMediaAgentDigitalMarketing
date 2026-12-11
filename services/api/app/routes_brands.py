@@ -21,7 +21,8 @@ from .brand_rules import instagram_key, name_key, validate_brand, validate_stage
 from .clock import now_utc
 from .db import get_db
 from .errors import APIError
-from .models import Brand, BrandStageEvent, Workspace, generate_uuid7
+from .contact_rules import email_key
+from .models import Brand, BrandContact, BrandStageEvent, Workspace, generate_uuid7
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands", tags=["brands"])
 
@@ -70,7 +71,6 @@ def summary_view(b: Brand) -> dict[str, Any]:
 def brand_view(b: Brand) -> dict[str, Any]:
     return {
         **summary_view(b),
-        "email": b.email,
         "website": b.website,
         "note": b.note,
         "createdAt": b.created_at.isoformat(),
@@ -91,7 +91,40 @@ def history(db: Session, b: Brand) -> list[dict[str, Any]]:
 
 
 def detail_payload(db: Session, b: Brand) -> dict[str, Any]:
-    return {"brand": brand_view(b), "history": history(db, b)}
+    return {"brand": brand_view(b), "history": history(db, b), **contacts_payload(db, b.id)}
+
+
+# --- spec 0015: the brand's contacts (shared with routes_contacts) ---------------------------------
+
+
+def ordered_contacts(db: Session, brand_id: str) -> list[BrandContact]:
+    """G-8: the primary contact first, the others in the order they were added."""
+    return (
+        db.query(BrandContact)
+        .filter(BrandContact.brand_id == brand_id)
+        .order_by(BrandContact.is_primary.desc(), BrandContact.seq.asc())
+        .all()
+    )
+
+
+def contact_view(c: BrandContact) -> dict[str, Any]:
+    return {"id": c.id, "email": c.email, "name": c.name, "primary": c.is_primary}
+
+
+def contacts_payload(db: Session, brand_id: str) -> dict[str, Any]:
+    return {"contacts": [contact_view(c) for c in ordered_contacts(db, brand_id)]}
+
+
+def new_contact(brand: Brand, address: str, name: str, primary: bool) -> BrandContact:
+    return BrandContact(
+        id=generate_uuid7(),
+        brand_id=brand.id,
+        email=address,
+        email_key=email_key(address),
+        name=name,
+        is_primary=primary,
+        created_at=now_utc(),
+    )
 
 
 def taken_error(clash: Brand, field: str) -> APIError:
@@ -184,7 +217,6 @@ def create_brand(
         name_key=key,
         instagram=data.get("instagram", ""),
         instagram_key=ig_key,
-        email=data.get("email", ""),
         website=data.get("website", ""),
         category=data.get("category", ""),
         note=data.get("note", ""),
@@ -194,6 +226,9 @@ def create_brand(
     )
     db.add(brand)
     record(db, brand, member, None, brand.stage)  # inserted after the brand (foreign key order)
+    if data.get("email"):
+        # spec 0015 G-2: the e-mail of "Marka ekle" becomes the brand's primary, unnamed contact
+        db.add(new_contact(brand, data["email"], "", primary=True))
     commit_or_taken(db, ws, key, ig_key, None)
     db.refresh(brand)
     return detail_payload(db, brand)
@@ -224,12 +259,12 @@ def edit_brand(
     clash = find_clash(db, ws, key, ig_key, brand.id)
     if clash is not None:
         raise clash
-    before = {f: getattr(brand, f) for f in ("name", "instagram", "email", "website", "category", "note")}
+    before = {f: getattr(brand, f) for f in ("name", "instagram", "website", "category", "note")}
     if "name" in data and key is not None:
         brand.name, brand.name_key = data["name"], key
     if "instagram" in data:
         brand.instagram, brand.instagram_key = data["instagram"], ig_key
-    for field in ("email", "website", "category", "note"):
+    for field in ("website", "category", "note"):
         if field in data:
             setattr(brand, field, data[field])
     # G-4: the last save wins; the stage is untouched (AC-5). Review round 1 L-3: a save that changes

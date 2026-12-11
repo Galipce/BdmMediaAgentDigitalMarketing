@@ -24,7 +24,8 @@ export function makeDraft(id: string, extra: Partial<Draft> = {}): Draft {
     sendState: null,
     sentBy: null,
     sentAt: null,
-    sentTo: null,
+    sentTo: [],
+    sentCc: [],
     sentManually: false,
     ...extra,
   };

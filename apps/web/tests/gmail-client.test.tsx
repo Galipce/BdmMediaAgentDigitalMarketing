@@ -12,7 +12,8 @@ function reply(status: number, body: unknown) {
 }
 
 describe("Gmail client (spec 0014)", () => {
-  it("calls the connection and send paths; the send body carries only force", async () => {
+  // spec 0015 (plan A-2): the send body names To and CC (C-7); a forced resend may name none (G-4, A-1)
+  it("calls the connection and send paths; the send body carries To, CC and force", async () => {
     const seen: { url: string; method: string; body: unknown }[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push({ url: String(input), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -21,9 +22,10 @@ describe("Gmail client (spec 0014)", () => {
     await gmailApi.get("a/1");
     await gmailApi.connect("a");
     await gmailApi.remove("a");
-    await outreachApi.send("a", "b1", "d1");
-    await outreachApi.send("a", "b1", "d1", true);
+    await outreachApi.send("a", "b1", "d1", { to: ["pr@lavanta.com"], cc: ["ayse@lavanta.com"] });
+    await outreachApi.send("a", "b1", "d1", null, true);
     await outreachApi.markSent("a", "b1", "d1");
+    await outreachApi.send("a", "b1", "d1", { to: ["pr@lavanta.com"], cc: [] }, true);
     assert.deepEqual(seen.map((s) => `${s.method} ${s.url}`), [
       "GET /api/workspaces/a%2F1/gmail",
       "POST /api/workspaces/a/gmail/connect",
@@ -31,14 +33,16 @@ describe("Gmail client (spec 0014)", () => {
       "POST /api/workspaces/a/brands/b1/drafts/d1/send",
       "POST /api/workspaces/a/brands/b1/drafts/d1/send",
       "POST /api/workspaces/a/brands/b1/drafts/d1/mark-sent",
+      "POST /api/workspaces/a/brands/b1/drafts/d1/send",
     ]);
-    assert.deepEqual(seen[3].body, {});
+    assert.deepEqual(seen[3].body, { to: ["pr@lavanta.com"], cc: ["ayse@lavanta.com"] });
     assert.deepEqual(seen[4].body, { force: true });
+    assert.deepEqual(seen[6].body, { to: ["pr@lavanta.com"], cc: [], force: true });
   });
 
   it("a fixed reason code comes back as a tagged failure", async () => {
     globalThis.fetch = (async () => reply(409, { error: { code: "GMAIL_BROKEN", message: "Gmail bağlantısı koptu; Yönetici yeniden bağlamalı.", details: [] } })) as typeof fetch;
-    const res = await outreachApi.send("a", "b1", "d1");
+    const res = await outreachApi.send("a", "b1", "d1", { to: ["pr@lavanta.com"], cc: [] });
     assert.equal(res.ok, false);
     assert.equal(!res.ok && res.code, "GMAIL_BROKEN");
   });
