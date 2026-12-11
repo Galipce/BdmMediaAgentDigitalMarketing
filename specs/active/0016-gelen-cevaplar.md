@@ -1,6 +1,6 @@
 # Spec 0016 — Gönderilen e-postalara gelen cevapların panelde görünmesi
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0016-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11)
@@ -9,6 +9,8 @@
   sınıfı (posta okuma)"). CLARIFY kararları C-1–C-7: Galip Badem, 2026-12-11 (önerilerin aynen
   kabulü — "önerilerinle devam et"); C-2 kayıttan yanıtlandı: Google uygulaması test modunda,
   bağlanan hesaplar test kullanıcısı, bağlantı ~7 günde düşebilir (0014 C-5).
+- Supersedes: 0014/AC-1 (istenen izin: gönderim + yalnızca başlık okuma; plan 0016 R-2, Galip Badem,
+  2026-12-11)
 - Design: https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1796979804-246c`, 2026-12-11,
   0015 görsel diliyle; "Spec 0016 — gelen cevaplar" bölümü (self-critique G-1). 0014/0015 tasarım
   artifact'i (3L2bfTEVSuZezp7uQQGKS5) bu oturumdan açılamadı; bölüm 0015 kişi tasarımının yanına

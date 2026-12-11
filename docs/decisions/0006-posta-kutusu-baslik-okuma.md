@@ -1,6 +1,6 @@
 # ADR 0006 — Posta kutusundan yalnızca başlık okuma (gelen cevaplar)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
