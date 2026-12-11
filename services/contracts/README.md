@@ -6,3 +6,4 @@ bu gövdeyi kabul ettiğini doğrular (spec 0013 review L-4). Bir alan eklenir y
 taraftan biri kırmızıya döner.
 
 - `outreach-draft-request.json` — `POST /internal/v1/outreach/draft` (ADR 0004 madde 5'teki alanlar)
+- `outreach-reply-draft-request.json` — aynı uç, spec 0017 cevap taslağı (`reply`: temizlenmiş ve maskelenmiş gelen metin, gönderdiğimiz konu ve metin; ADR 0007)
