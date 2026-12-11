@@ -76,10 +76,15 @@ def test_only_count_address_time_stored(api_client: TestClient, db_session: Sess
         assert check(s.editor, s).status_code == 200
         row = db_session.get(OutreachDraft, d["id"])
         db_session.refresh(row)
-        # VERIFY round 1 F-4: compared without case — a lower-cased name or subject is still caught
-        stored = repr({c.name: getattr(row, c.key) for c in OutreachDraft.__table__.columns}).lower()
-        assert STRANGER in stored
-        for secret in (NAME, "kişi adı", SUBJECT, "konu satırı"):  # "gizli" alone is in the contact address
+        raw = repr({c.name: getattr(row, c.key) for c in OutreachDraft.__table__.columns})
+        assert STRANGER in raw
+        # as typed: neither the name, a part of it, nor the subject is kept
+        for secret in (NAME, "Gizli", SUBJECT, "konu satırı"):
+            assert secret not in raw, secret
+        # VERIFY round 1 F-4: also without case — a lower-cased name or subject is still caught ("gizli"
+        # alone is left out here: it is in the brand contact address gizli.kisi@…; review round 3)
+        stored = raw.lower()
+        for secret in (NAME, "kişi adı", SUBJECT, "konu satırı"):
             assert secret.lower() not in stored, secret
         out = json.dumps(draft_of(s.editor, s, d["id"]), ensure_ascii=False)
         assert NAME not in out and SUBJECT not in out
@@ -164,7 +169,6 @@ def test_brand_delete_removes_replies(api_client: TestClient, db_session: Sessio
         db_session.expire_all()
         assert db_session.query(OutreachDraft).filter(OutreachDraft.reply_last_from == STRANGER).count() == 0
         assert db_session.query(OutreachDraft).count() == 0
-
 
 
 def test_same_address_two_companies_isolated(api_client: TestClient, db_session: Session, fixed_now):
