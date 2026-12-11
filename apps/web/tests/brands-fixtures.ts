@@ -11,6 +11,7 @@ export function brand(id: string, name: string, stage: BrandStage, extra: Partia
     category: "",
     stage,
     updatedAt: "2026-12-08T09:00:00Z",
+    lastReplyAt: null, // spec 0016
     website: "",
     note: "",
     createdAt: "2026-12-08T09:00:00Z",
@@ -25,6 +26,7 @@ export const summary = (b: Brand): BrandSummary => ({
   category: b.category,
   stage: b.stage,
   updatedAt: b.updatedAt,
+  lastReplyAt: b.lastReplyAt,
 });
 
 export const added = (b: Brand, by = "ece@ornek.com"): BrandEvent => ({ id: `${b.id}-e0`, from: null, to: b.stage, by, at: b.createdAt });

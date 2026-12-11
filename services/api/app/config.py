@@ -59,7 +59,14 @@ AI_ENGINE_TIMEOUT_SECONDS = 30.0
 # connection cannot be made or used (GMAIL_UNAVAILABLE); the rest of the panel works. None of
 # these is ever logged or sent to a client.
 GMAIL_TIMEOUT_SECONDS = 30.0
-GMAIL_SCOPES = ("openid", "email", "https://www.googleapis.com/auth/gmail.send")
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+# spec 0016 / ADR 0006: headers only; Google refuses the body and search with this scope
+GMAIL_METADATA_SCOPE = "https://www.googleapis.com/auth/gmail.metadata"
+GMAIL_SCOPES = ("openid", "email", GMAIL_SEND_SCOPE, GMAIL_METADATA_SCOPE)
+REPLY_WINDOW_DAYS = 60
+REPLY_CHECK_MIN_SECONDS = 60
+REPLY_CHECK_MAX_THREADS = 100
+REPLY_CHECK_TIMEOUT_SECONDS = 30.0
 OAUTH_STATE_MINUTES = 10
 
 

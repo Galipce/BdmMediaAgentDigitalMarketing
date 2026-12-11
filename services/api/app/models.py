@@ -271,6 +271,17 @@ class OutreachDraft(Base):
     recipients_cc: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     sent_manually: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # spec 0016 (ADR 0006): the Gmail thread of the successful send and the account it went from;
+    # null = not tracked (sent before 0016, or marked sent by hand, G-2)
+    gmail_thread_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sent_from_address: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    # R-3: only a count, the latest reply's sender address and time, two flags; never text or a name
+    reply_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reply_last_from: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    reply_last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reply_auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reply_bounced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    replies_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutreachDailyUsage(Base):
@@ -306,6 +317,21 @@ class GmailConnection(Base):
     )
     linked_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
     linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # spec 0016 R-7 / ADR 0006: Google granted the header-reading permission too
+    read_granted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class ReplyCheck(Base):
+    """Spec 0016 R-4: one row per company. `started_at` claims a check (at most one a minute, G-6);
+    `checked_at` is the last complete one. Kept when the Gmail connection is removed (G-8)."""
+
+    __tablename__ = "reply_checks"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OAuthState(Base):

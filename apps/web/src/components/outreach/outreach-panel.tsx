@@ -20,6 +20,7 @@ import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { DraftForm, type DraftFormFailure } from "./draft-form";
 import { DraftView } from "./draft-view";
 import { SendSection, sendTone, sentParts, type SendFailure } from "./send-section";
+import { ReplySection } from "./reply-section";
 import type { GmailApi } from "../../lib/gmail-client";
 
 /* Spec 0013: "İletişim taslakları" of one brand (design `OutreachView`): the list on the left, the
@@ -281,11 +282,12 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
     } else if (!fail(res)) setError(`Taslak silinmedi: ${res.message}`);
   };
 
-  const acceptStage = async () => {
+  // 0014 R-8: İletişime geçildi after a send; spec 0016 R-6: Görüşülüyor after a reply
+  const acceptStage = async (to: BrandStage = "contacted") => {
     if (stageSaving) return;
     setStageSaving(true);
     setStageConflict(null);
-    const res = await brands.stage(ws, brand.id, "contacted", stage);
+    const res = await brands.stage(ws, brand.id, to, stage);
     setStageSaving(false);
     if (res.ok) {
       setStage(res.data.brand.stage);
@@ -419,7 +421,7 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
                 onApprove={approve}
                 onDuplicate={duplicate}
                 onDelete={remove}
-                onAcceptStage={acceptStage}
+                onAcceptStage={() => void acceptStage()}
                 sentNow={sentNow}
                 sendSlot={
                   gmail ? (
@@ -437,6 +439,20 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
                       onMarkSent={() => void markSent()}
                       onOpenGmail={onOpenGmail}
                       onAddContact={canWrite ? onBack : undefined}
+                    />
+                  ) : undefined
+                }
+                replySlot={
+                  draft.reply ? (
+                    <ReplySection
+                      key={draft.id}
+                      reply={draft.reply}
+                      checkedAt={gmailConn?.repliesCheckedAt ?? null}
+                      brandName={brand.name}
+                      stage={stage}
+                      canWrite={canWrite}
+                      stageSaving={stageSaving}
+                      onAcceptStage={() => void acceptStage("negotiating")}
                     />
                   ) : undefined
                 }

@@ -13,6 +13,7 @@ rejection; the list does not carry them at all (R-10, AC-11).
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Response
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ from .clock import now_utc
 from .db import get_db
 from .errors import APIError
 from .contact_rules import email_key
-from .models import Brand, BrandContact, BrandStageEvent, Workspace, generate_uuid7
+from .models import Brand, BrandContact, BrandStageEvent, OutreachDraft, Workspace, generate_uuid7
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/brands", tags=["brands"])
 
@@ -57,7 +58,20 @@ def find_brand(db: Session, ws: Workspace, brand_id: str, *, lock: bool = False)
     return brand
 
 
-def summary_view(b: Brand) -> dict[str, Any]:
+def last_replies(db: Session, workspace_id: str, brand_id: str | None = None) -> dict[str, str]:
+    """Spec 0016 R-5: per brand, the latest reply to its sent e-mails ("Cevap geldi"); one query.
+    A delivery failure notice is never counted as a reply (G-4), so it never shows here."""
+    q = (
+        db.query(OutreachDraft.brand_id, func.max(OutreachDraft.reply_last_at))
+        .filter(OutreachDraft.workspace_id == workspace_id, OutreachDraft.reply_count > 0)
+        .group_by(OutreachDraft.brand_id)
+    )
+    if brand_id is not None:
+        q = q.filter(OutreachDraft.brand_id == brand_id)
+    return {bid: at.isoformat() for bid, at in q.all() if at is not None}
+
+
+def summary_view(b: Brand, last_reply_at: str | None = None) -> dict[str, Any]:
     return {
         "id": b.id,
         "name": b.name,
@@ -65,6 +79,7 @@ def summary_view(b: Brand) -> dict[str, Any]:
         "category": b.category,
         "stage": b.stage,
         "updatedAt": b.updated_at.isoformat(),
+        "lastReplyAt": last_reply_at,
     }
 
 
@@ -191,7 +206,8 @@ def list_brands(workspace_id: str, member: Member = Depends(current_member), db:
         .order_by(Brand.updated_at.desc(), Brand.id.desc())
         .all()
     )
-    return {"brands": [summary_view(b) for b in rows]}
+    replies = last_replies(db, ws.id)
+    return {"brands": [summary_view(b, replies.get(b.id)) for b in rows]}
 
 
 @router.post("", status_code=201)

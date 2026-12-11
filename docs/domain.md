@@ -49,4 +49,4 @@
 - `Sensitive area: raw-media-confidentiality` — Yayınlanmamış ham kamera kayıtları, ticari sırlar veya taslak reklam metinleri.
 - `Sensitive area: user-authentication` — JWT token'ları, mobil refresh token'ları ve OAuth2 üçüncü taraf entegrasyonları.
 - `Sensitive area: external-accounts` — Bağlı dış hesapların (Gmail, Meta/Instagram, Google İşletme Profili) erişim token'ları ve bu hesaplar adına yapılan gönderimler.
-- `Sensitive area: contact-data` — Dış markaların iletişim bilgileri ve yazışmaları (kişisel veri; KVKK). 0012'den beri markanın notu; 0015'ten beri markanın iletişim kişileri (ad, e-posta) ve gönderimlerin Kime/CC adresleri.
+- `Sensitive area: contact-data` — Dış markaların iletişim bilgileri ve yazışmaları (kişisel veri; KVKK). 0012'den beri markanın notu; 0015'ten beri markanın iletişim kişileri (ad, e-posta) ve gönderimlerin Kime/CC adresleri; 0016'dan beri gönderilen e-postalara gelen cevapların gönderen adresi ve zamanı (metin okunmaz).

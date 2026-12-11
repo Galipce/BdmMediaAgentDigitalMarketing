@@ -39,6 +39,8 @@ interface DraftViewProps {
   onAcceptStage: () => void;
   /** spec 0014: the "Gmail ile gönderim" section under an approved e-mail draft */
   sendSlot?: React.ReactNode;
+  /** spec 0016: the replies of a sent e-mail and its Görüşülüyor suggestion */
+  replySlot?: React.ReactNode;
   /** spec 0014 R-8: the e-mail was just sent from here; the stage suggestion follows */
   sentNow?: boolean;
 }
@@ -248,6 +250,7 @@ export function DraftView(props: DraftViewProps) {
               <p ref={bodyRef} data-testid="draft-body" style={{ margin: 0, padding: "14px 16px", borderRadius: 10, background: copy?.ok === false && copy.what === "body" ? "#312E81" : ui.bg, border: `1px solid ${ui.border}`, fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{draft.body}</p>
             </div>
             {props.sendSlot}
+            {props.replySlot}
             {approved && canWrite && (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                 <p style={{ margin: 0, fontSize: 13, color: ui.muted }}>Onaylanan metin değiştirilemez.</p>

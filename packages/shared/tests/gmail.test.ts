@@ -5,9 +5,16 @@ import {
   GmailConnectionSchema,
   GmailReasonCodeSchema,
   GmailRemoveResponseSchema,
+  DraftReplySchema,
+  REPLY_CHECK_TIMEOUT_SECONDS,
+  REPLY_WINDOW_DAYS,
+  RepliesCheckResponseSchema,
+  ReplyTrackingSchema,
+  replyStageSuggestion,
   sendBlocker,
 } from "../src/schemas/gmail.ts";
 import { DraftSchema } from "../src/schemas/outreach.ts";
+import { BrandSummarySchema } from "../src/schemas/brands.ts";
 
 const LINKED = {
   status: "linked",
@@ -80,5 +87,65 @@ describe("Spec 0014 Gmail schemas", () => {
     assert.equal(sendBlocker({ ...ok, contactCount: 0 }), "no_contacts");
     assert.equal(sendBlocker({ ...ok, gmail: "not_linked" }), "not_linked");
     assert.equal(sendBlocker({ ...ok, gmail: "broken" }), "broken");
+  });
+});
+
+describe("Spec 0016 replies (ADR 0006)", () => {
+  const REPLY = {
+    tracking: "tracked",
+    count: 2,
+    lastFrom: "pr@lavanta-ornek.com",
+    lastAt: "2026-12-11T10:05:00Z",
+    auto: false,
+    bounced: false,
+    gmailUrl: "https://mail.google.com/mail/?authuser=ornek%40gmail.com#all/18c",
+  } as const;
+
+  test("connection: readGranted and repliesCheckedAt default for a 0014-shaped answer (AC-6)", () => {
+    const c = GmailConnectionSchema.parse(LINKED);
+    assert.equal(c.readGranted, false);
+    assert.equal(c.repliesCheckedAt, null);
+    assert.equal(GmailConnectionSchema.parse({ ...LINKED, readGranted: true, repliesCheckedAt: "t" }).readGranted, true);
+  });
+
+  test("reply shape keeps only count, address, time and two flags; never text or a name (AC-3)", () => {
+    assert.equal(DraftReplySchema.safeParse(REPLY).success, true);
+    assert.equal(DraftReplySchema.safeParse({ ...REPLY, body: "merhaba" }).success, false);
+    assert.equal(DraftReplySchema.safeParse({ ...REPLY, fromName: "Ayşe" }).success, false);
+    assert.equal(DraftReplySchema.safeParse({ ...REPLY, subject: "Re: x" }).success, false);
+    for (const t of ["untracked", "expired", "other_account", "tracked"]) {
+      assert.equal(ReplyTrackingSchema.safeParse(t).success, true);
+    }
+    assert.equal(ReplyTrackingSchema.safeParse("unknown").success, false);
+  });
+
+  test("a draft without reply data reads as null; a 0015 brand row has no reply", () => {
+    const d = DraftSchema.parse({
+      id: "d", brandId: "b", channel: "email", language: "tr", instruction: "", subject: "s", body: "b",
+      status: "approved", version: 1, createdBy: "a", createdAt: "t", updatedAt: "t", approvedBy: "b", approvedAt: "t",
+    });
+    assert.equal(d.reply, null);
+    const b = BrandSummarySchema.parse({ id: "b", name: "n", instagram: "", category: "", stage: "contacted", updatedAt: "t" });
+    assert.equal(b.lastReplyAt, null);
+  });
+
+  test("stage suggestion: a real reply at Aday or İletişime geçildi only (AC-5, G-3)", () => {
+    assert.equal(replyStageSuggestion("candidate", REPLY), true);
+    assert.equal(replyStageSuggestion("contacted", REPLY), true);
+    for (const s of ["negotiating", "agreed", "completed", "declined"] as const) {
+      assert.equal(replyStageSuggestion(s, REPLY), false);
+    }
+    assert.equal(replyStageSuggestion("contacted", { ...REPLY, auto: true }), false);
+    assert.equal(replyStageSuggestion("contacted", { ...REPLY, count: 0, lastFrom: null, lastAt: null }), false);
+    assert.equal(replyStageSuggestion("contacted", null), false);
+  });
+
+  test("check response and new reason codes; window and timeout are fixed", () => {
+    assert.equal(RepliesCheckResponseSchema.safeParse({ repliesCheckedAt: null, throttled: false }).success, true);
+    assert.equal(RepliesCheckResponseSchema.safeParse({ repliesCheckedAt: "t", throttled: true, extra: 1 }).success, false);
+    assert.equal(GmailReasonCodeSchema.safeParse("GMAIL_READ_NOT_GRANTED").success, true);
+    assert.equal(GmailReasonCodeSchema.safeParse("REPLIES_CHECK_FAILED").success, true);
+    assert.equal(REPLY_WINDOW_DAYS, 60);
+    assert.equal(REPLY_CHECK_TIMEOUT_SECONDS, 30);
   });
 });

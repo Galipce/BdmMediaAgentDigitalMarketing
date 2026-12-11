@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SendStateSchema } from "./gmail.ts";
+import { DraftReplySchema, SendStateSchema } from "./gmail.ts";
 
 /** Spec 0013: AI e-mail / Instagram DM drafts for a brand (ADR 0004). Limits are after trimming. */
 export const OUTREACH_LIMITS = {
@@ -91,6 +91,8 @@ export const DraftSchema = z.object({
   sentTo: z.array(z.string()).default([]),
   sentCc: z.array(z.string()).default([]),
   sentManually: z.boolean().default(false),
+  // spec 0016: replies to the sent e-mail; null until sent
+  reply: DraftReplySchema.nullable().default(null),
 });
 export type Draft = z.infer<typeof DraftSchema>;
 

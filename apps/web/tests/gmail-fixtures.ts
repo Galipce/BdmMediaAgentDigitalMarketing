@@ -13,11 +13,14 @@ export function connection(extra: Partial<GmailConnection> = {}): GmailConnectio
     linkedBy: "sahip@ornek.com",
     linkedAt: "2026-12-10T11:05:00Z",
     linkedByActive: true,
+    // spec 0016: header reading granted; no reply check yet
+    readGranted: true,
+    repliesCheckedAt: null,
     ...extra,
   };
 }
 
-export const NOT_LINKED = connection({ status: "not_linked", address: null, linkedBy: null, linkedAt: null, linkedByActive: false });
+export const NOT_LINKED = connection({ status: "not_linked", address: null, linkedBy: null, linkedAt: null, linkedByActive: false, readGranted: false });
 
 /** An in-memory Gmail API; `log` records the calls; each method can be overridden. */
 export function fakeGmail(start: GmailConnection, overrides: Record<string, unknown> = {}) {
@@ -36,6 +39,11 @@ export function fakeGmail(start: GmailConnection, overrides: Record<string, unkn
       log.push("remove");
       current = NOT_LINKED;
       return { ok: true, data: { connection: current, revokeFailed: false } };
+    },
+    // spec 0016: a reply check that reached Gmail
+    checkReplies: async () => {
+      log.push("checkReplies");
+      return { ok: true, data: { repliesCheckedAt: "2026-12-11T11:32:00Z", throttled: false } };
     },
     ...overrides,
   };

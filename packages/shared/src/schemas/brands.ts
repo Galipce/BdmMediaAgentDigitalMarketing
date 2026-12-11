@@ -84,6 +84,8 @@ export const BrandSummarySchema = z.object({
   category: z.string(),
   stage: BrandStageSchema,
   updatedAt: z.string(),
+  /** spec 0016 R-5: the latest reply to this brand's sent e-mails ("Cevap geldi"); null = none */
+  lastReplyAt: z.string().nullable().default(null),
 });
 export type BrandSummary = z.infer<typeof BrandSummarySchema>;
 

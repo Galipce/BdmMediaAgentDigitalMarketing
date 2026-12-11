@@ -24,6 +24,7 @@ import { OutreachPanel } from "../outreach/outreach-panel";
 import type { OutreachApi } from "../../lib/outreach-client";
 import { gmailApi, type GmailApi } from "../../lib/gmail-client";
 import { GmailConnectionView, MailIcon, StatusPill } from "../gmail/gmail-connection";
+import { RepliesBar, ReplyBadge, type RepliesCheckState } from "../outreach/reply-section";
 
 /* Spec 0012: the Markalar tab of a creator workspace — the list with its stage filter and search
    (R-8), the add/edit form and a brand's page. The role comes from the member's workspace record:
@@ -80,6 +81,8 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [denied, setDenied] = useState(false);
+  // spec 0016: the company's reply check (R-4); a viewer never starts one (R-10)
+  const [replies, setReplies] = useState<RepliesCheckState>({ kind: "idle" });
 
   const [detail, setDetail] = useState<BrandDetailResponse | null>(null);
   const [detailState, setDetailState] = useState<"loading" | "ready" | "gone" | "error">("loading");
@@ -108,15 +111,46 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
     void loadList();
   }, [loadList]);
 
-  // spec 0014: the header shows the connection's state to every role (R-10)
+  /** the list again without the loading state: a finished reply check brings new badges */
+  const refreshList = useCallback(async () => {
+    const res = await api.list(wsId);
+    if (res.ok) setList({ status: "ready", brands: res.data.brands });
+  }, [api, wsId]);
+
+  const checkReplies = useCallback(async () => {
+    setReplies({ kind: "checking" });
+    const res = await gmail.checkReplies(wsId);
+    if (res.ok) {
+      setReplies({ kind: "idle" });
+      setGmailConn((c) => (c ? { ...c, repliesCheckedAt: res.data.repliesCheckedAt } : c));
+      if (!res.data.throttled) void refreshList();
+      return;
+    }
+    if (res.code === "GMAIL_READ_NOT_GRANTED") return setReplies({ kind: "no_read" });
+    if (res.code === "GMAIL_BROKEN") return setReplies({ kind: "broken" });
+    if (res.code === "GMAIL_NOT_LINKED" || res.code === "GMAIL_UNAVAILABLE") return setReplies({ kind: "not_linked" });
+    if (isDenied(res)) return deny();
+    setReplies({ kind: "failed", message: res.message });
+  }, [gmail, wsId, refreshList, deny]);
+
+  // spec 0014: the header shows the connection's state to every role (R-10); spec 0016: an editor or
+  // manager opening the panel starts a reply check (C-3), at most one a minute reaches Gmail (G-6)
   useEffect(() => {
     let alive = true;
     void gmail.get(wsId).then((res) => {
-      if (alive) setGmailConn(res.ok ? res.data?.connection ?? null : null);
+      if (!alive) return;
+      const conn = res.ok ? res.data?.connection ?? null : null;
+      setGmailConn(conn);
+      if (!conn || conn.status === "not_linked") setReplies({ kind: "not_linked" });
+      else if (conn.status === "broken") setReplies({ kind: "broken" });
+      else if (!conn.readGranted) setReplies({ kind: "no_read" });
+      else if (canWrite) void checkReplies();
     });
     return () => {
       alive = false;
     };
+    // the check runs once per opening, not on every new callback
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gmail, wsId]);
 
   const openDetail = useCallback(
@@ -344,6 +378,7 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
       </button>
     );
   };
+  const replied = brands.filter((b) => b.lastReplyAt).length;
   const nameButton = (b: BrandSummary) => (
     <button type="button" onClick={() => void openDetail(b.id)} style={{ minHeight: 44, padding: 0, border: 0, background: "transparent", color: ui.text, font: "inherit", textAlign: "left", cursor: "pointer", display: "inline-flex", flexDirection: "column", justifyContent: "center", gap: 2 }}>
       <span style={{ fontSize: 15, fontWeight: 600, textDecoration: "underline", textDecorationColor: "#4B5563", textUnderlineOffset: 3 }}>{b.name}</span>
@@ -404,6 +439,15 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
 
       {list.status === "ready" && brands.length > 0 && (
         <>
+          <RepliesBar
+            state={replies}
+            checkedAt={gmailConn?.repliesCheckedAt ?? null}
+            canCheck={canWrite}
+            manager={canDelete}
+            replied={replied}
+            onCheck={() => void checkReplies()}
+            onOpenGmail={() => setView({ name: "gmail" })}
+          />
           <div role="search" style={{ display: "flex", flexDirection: "column", gap: 14, padding: 16, borderRadius: 14, background: ui.surface, border: `1px solid ${ui.border}` }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label htmlFor="br-search" style={{ fontSize: 14, fontWeight: 600 }}>Marka ara</label>
@@ -443,7 +487,12 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
                   <tbody>
                     {shown.map((b) => (
                       <tr key={b.id} data-testid="brand-row" style={{ borderTop: `1px solid ${ui.border}` }}>
-                        <th scope="row" style={{ padding: "12px 20px", textAlign: "left", fontWeight: 500 }}>{nameButton(b)}</th>
+                        <th scope="row" style={{ padding: "12px 20px", textAlign: "left", fontWeight: 500 }}>
+                          <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                            {nameButton(b)}
+                            {b.lastReplyAt && <ReplyBadge at={b.lastReplyAt} />}
+                          </span>
+                        </th>
                         <td style={{ padding: "12px 16px", color: "#D1D5DB" }}>{b.category || "—"}</td>
                         <td style={{ padding: "12px 16px" }}><StageBadge stage={b.stage} /></td>
                         <td style={{ padding: "12px 20px", color: ui.muted }}><time dateTime={b.updatedAt}>{formatDate(b.updatedAt)}</time></td>
@@ -459,6 +508,7 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
                       {nameButton(b)}
                       <StageBadge stage={b.stage} />
                     </span>
+                    {b.lastReplyAt && <ReplyBadge at={b.lastReplyAt} />}
                     <span style={{ fontSize: 13, color: ui.muted }}>{b.category || "Kategori yok"} · {formatDate(b.updatedAt)}</span>
                   </li>
                 ))}

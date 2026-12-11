@@ -31,7 +31,7 @@ from .config import OAUTH_STATE_MINUTES, get_google_oauth, get_token_key
 from .db import get_db
 from .gmail_client import GmailClient, GmailFailure, get_gmail_client
 from .mail_rules import mail_error
-from .models import GmailConnection, OAuthState, User, Workspace, WorkspaceMember
+from .models import GmailConnection, OAuthState, ReplyCheck, User, Workspace, WorkspaceMember
 from .org_state import is_active_member, is_owner
 from .token_crypto import KEY_ID, TokenCryptoError, decrypt_token, encrypt_token
 
@@ -64,6 +64,12 @@ def linked_by_active(db: Session, conn: GmailConnection) -> bool:
     )
 
 
+def replies_checked_at(db: Session, ws_id: str) -> str | None:
+    """Spec 0016 R-4: the last complete reply check; kept after the connection is removed (G-8)."""
+    check = db.get(ReplyCheck, ws_id)
+    return check.checked_at.isoformat() if check is not None and check.checked_at is not None else None
+
+
 def connection_view(db: Session, ws: Workspace, conn: GmailConnection | None) -> dict[str, Any]:
     if conn is None:
         return {
@@ -73,6 +79,8 @@ def connection_view(db: Session, ws: Workspace, conn: GmailConnection | None) ->
             "linkedBy": None,
             "linkedAt": None,
             "linkedByActive": False,
+            "readGranted": False,
+            "repliesCheckedAt": replies_checked_at(db, ws.id),
         }
     return {
         "status": conn.status,
@@ -81,6 +89,9 @@ def connection_view(db: Session, ws: Workspace, conn: GmailConnection | None) ->
         "linkedBy": conn.linked_by_email,
         "linkedAt": conn.linked_at.isoformat(),
         "linkedByActive": linked_by_active(db, conn),
+        # spec 0016 R-7, G-5: what Google actually granted, from the token answer
+        "readGranted": conn.read_granted,
+        "repliesCheckedAt": replies_checked_at(db, ws.id),
     }
 
 
@@ -216,6 +227,7 @@ def oauth_callback(
             linked_by_user_id=user.id,
             linked_by_email=user.email,
             linked_at=now_utc(),
+            read_granted=grant.read_granted,
         )
     )
     try:

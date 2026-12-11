@@ -2,7 +2,7 @@
  * Spec 0014: the company's Gmail connection (ADR 0005). Never throws on HTTP errors; every call returns
  * a tagged result. No access information ever reaches the browser: the server keeps it.
  */
-import { GmailReturnSchema, type GmailConnection, type GmailReturn } from "@bdm/shared";
+import { GmailReturnSchema, type GmailConnection, type GmailReturn, type RepliesCheckResponse } from "@bdm/shared";
 import { call } from "./outreach-client";
 import { rememberWorkspace } from "./workspaces-client";
 
@@ -14,6 +14,9 @@ export const gmailApi = {
     call<{ authorizationUrl: string }>(`${url(ws)}/connect`, { method: "POST", body: JSON.stringify({}) }),
   remove: (ws: string) =>
     call<{ connection: GmailConnection; revokeFailed: boolean }>(url(ws), { method: "DELETE" }),
+  /** spec 0016 R-4: an editor's or manager's reply check; at most one a minute reaches Gmail */
+  checkReplies: (ws: string) =>
+    call<RepliesCheckResponse>(`${url(ws)}/replies/check`, { method: "POST", body: JSON.stringify({}) }),
 };
 
 export type GmailApi = typeof gmailApi;

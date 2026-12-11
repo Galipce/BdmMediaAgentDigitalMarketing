@@ -1,5 +1,6 @@
 """Spec 0014 AC-1, AC-2: connecting, replacing and removing the company's Gmail account;
-sensitive areas: external-accounts, user-authentication."""
+sensitive areas: external-accounts, user-authentication. Spec 0016 AC-6 supersedes 0014/AC-1's
+"sending only": the connection also asks for header reading (ADR 0006)."""
 
 import base64
 import hashlib
@@ -16,15 +17,22 @@ from tests.org_flow import code, new_client
 from tests.outreach_flow import Setup
 
 
-def test_manager_connects_send_only_scope(api_client: TestClient, db_session: Session, fixed_now):
+def test_manager_connects_send_and_metadata_scope(api_client: TestClient, db_session: Session, fixed_now):
     with fake_gmail() as g:
         s = Setup()
         start = s.manager.post(f"{gmail_url(s.ws['id'])}/connect")
         assert start.status_code == 200, start.text
         query = parse_qs(urlparse(start.json()["authorizationUrl"]).query)
         scopes = query["scope"][0].split()
-        # only sending, plus the account's own address (plan R-2); never a mailbox scope (R-1)
-        assert set(scopes) == {"openid", "email", "https://www.googleapis.com/auth/gmail.send"}
+        # sending and headers only, plus the account's own address (0014 plan R-2); never a scope that
+        # reads a message body (spec 0016 AC-6, ADR 0006). The fake builds the real URL (plan 0016 R-3).
+        assert set(scopes) == {
+            "openid",
+            "email",
+            "https://www.googleapis.com/auth/gmail.send",
+            "https://www.googleapis.com/auth/gmail.metadata",
+        }
+        assert not any(x.endswith(("gmail.readonly", "gmail.modify", "mail.google.com/")) for x in scopes)
         assert query["code_challenge_method"] == ["S256"]
         back = new_client().get(
             "/api/oauth/google/callback", params={"state": state_of(start.json()["authorizationUrl"]), "code": "k"}
@@ -44,6 +52,7 @@ def test_manager_connects_send_only_scope(api_client: TestClient, db_session: Se
         assert conn["linkedBy"] == "ayse@ornek.com"
         assert conn["linkedAt"] == fixed_now.isoformat()
         assert conn["linkedByActive"] is True
+        assert conn["readGranted"] is True
         # the owner connects too (the owner is a manager in every company)
         assert "gmail=connected" in connect(s.owner, s.ws["id"]).text
 
@@ -121,6 +130,7 @@ def test_remove_deletes_token_then_send_not_linked(api_client: TestClient, db_se
             "connection": {
                 "status": "not_linked", "address": None, "senderName": "thedidivibe",
                 "linkedBy": None, "linkedAt": None, "linkedByActive": False,
+                "readGranted": False, "repliesCheckedAt": None,  # spec 0016: the shape grew; exact still
             },
             "revokeFailed": False,
         }
@@ -169,3 +179,18 @@ def test_redirect_must_be_https_or_localhost(api_client: TestClient, db_session:
                 assert get_google_oauth() is not None, good
         finally:
             os.environ["GOOGLE_REDIRECT_URI"] = saved
+
+
+def test_read_not_granted_still_links(api_client: TestClient, db_session: Session, fixed_now):
+    """Spec 0016 G-5, AC-6: header reading unticked on Google's screen — the connection is made, sending
+    works, the reply side says so."""
+    with fake_gmail() as g:
+        g.read_granted = False
+        s = Setup()
+        assert "gmail=connected" in connect(s.manager, s.ws["id"]).text
+        conn = s.viewer.get(gmail_url(s.ws["id"])).json()["connection"]
+        assert conn["status"] == "linked"
+        assert conn["readGranted"] is False
+        assert conn["repliesCheckedAt"] is None
+        row = db_session.get(GmailConnection, s.ws["id"])
+        assert row is not None and row.read_granted is False
