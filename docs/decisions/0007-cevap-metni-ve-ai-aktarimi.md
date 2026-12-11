@@ -1,6 +1,6 @@
 # ADR 0007 — Gelen cevabın metnini okuma ve AI'a aktarma
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
@@ -31,6 +31,12 @@ maskelenir; en fazla 5000 karakter gider. Cevap verenin adresi, kişiler ve not 
 - Bedel: `gmail.readonly` posta kutusunun tamamını okuma yetkisi verir; kod yalnızca panelin kendi
   gönderdiği yazışmaya dokunur ama yetki geniştir. SaaS açılışında Google doğrulaması ve güvenlik
   denetimi şarttır.
+- Anthropic koşulları (BUILD ilk adımı, 2026-12-11, plan 0017 R-3): Ticari Koşullar müşteri
+  içeriğinin (girdi) model eğitiminde kullanılmayacağını söyler
+  (https://www.anthropic.com/legal/commercial-terms); API girdileri standart olarak 30 gün saklanır,
+  uygun yapılandırılmış API anahtarıyla sıfır saklama (ZDR) seçeneği vardır
+  (https://docs.claude.com/en/docs/claude-code/data-usage). Sözleşme metni değişebilir; SaaS
+  açılışında güncel Ticari Koşullar ve DPA yeniden okunur.
 - Mevcut bağlantılar yeniden bağlanana kadar taslak hazırlayamaz; cevap takibi sürer.
 
 ## Alternatives considered

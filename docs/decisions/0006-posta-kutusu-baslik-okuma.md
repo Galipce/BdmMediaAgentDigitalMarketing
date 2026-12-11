@@ -1,6 +1,6 @@
 # ADR 0006 — Posta kutusundan yalnızca başlık okuma (gelen cevaplar)
 
-- Status: Accepted
+- Status: Superseded by ADR-0007
 - Date: 2026-12-11
 
 ## Context
