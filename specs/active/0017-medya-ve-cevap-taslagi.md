@@ -1,6 +1,6 @@
 # Spec 0017 — Medya kütüphanesi ve gelen cevaba AI taslağı
 
-- Status: Draft
+- Status: Approved
 - Mode: lite
 - Plan: `specs/plans/0017-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11)
