@@ -1,6 +1,6 @@
 # Spec 0016 — Gönderilen e-postalara gelen cevapların panelde görünmesi
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0016-plan.md`
 - Self-critique: done — G-1–G-9, önerilerin aynen kabulü (Galip Badem, 2026-12-11)
@@ -121,58 +121,59 @@ kontrol (C-3).
   - Google uygulama doğrulaması ve güvenlik denetimi.
 
 ## Acceptance criteria
-- [ ] AC-1 — Bu işten sonra panelden gönderilen bir e-postanın yazışmasına markadan bir cevap
+- [x] AC-1 — Bu işten sonra panelden gönderilen bir e-postanın yazışmasına markadan bir cevap
   gelince, Editör ya da Yönetici panel açılışında ya da "Cevapları kontrol et" ile kontrol ettiğinde
   marka satırında "Cevap geldi" rozeti, taslağın cevap bölümünde cevap sayısı, son (en geç tarihli)
   cevabın gönderen adresi ve zamanı ve "Gmail'de aç" bağlantısı görünür.
-- [ ] AC-2 — Cevap sayılır: bağlı adres dışındaki her adresten aynı yazışmaya gelen ileti (marka kişisi
+- [x] AC-2 — Cevap sayılır: bağlı adres dışındaki her adresten aynı yazışmaya gelen ileti (marka kişisi
   olmayan adres dahil; kişi listesine eklenmez). Cevap sayılmaz: bağlı hesabın aynı yazışmaya kendi
   yazdığı ileti, başka yazışmadaki ileti, teslim edilemedi bildirimi (taslakta "Teslim edilemedi"
   uyarısı çıkar). Otomatik yanıt cevap sayılır, "Otomatik yanıt" diye işaretlenir. Cevap yoksa "Henüz cevap yok" ve son kontrol zamanı görünür.
-- [ ] AC-3 — Panel cevabın metnini ve eklerini okumaz ve saklamaz; saklanan yalnızca cevap sayısı, son
+- [x] AC-3 — Panel cevabın metnini ve eklerini okumaz ve saklamaz; saklanan yalnızca cevap sayısı, son
   cevabın gönderen adresi ve zamanı ve son kontrol zamanıdır; Gmail'e yapılan istekler yalnızca
   başlık bilgisini ister.
-- [ ] AC-4 — Bu işten önce gönderilmiş ve "Gönderildi olarak işaretle" ile kapatılmış taslakta "Cevap
+- [x] AC-4 — Bu işten önce gönderilmiş ve "Gönderildi olarak işaretle" ile kapatılmış taslakta "Cevap
   izlenmiyor", gönderimden 60 gün sonra "İzleme süresi doldu", başka hesap bağlandıktan sonra eski
   hesabın gönderiminde "Gönderen hesap artık bağlı değil" görünür; kontrol bu taslaklar için Gmail'e
   istek yapmaz ve son durum kalır.
-- [ ] AC-5 — Cevap gelen marka Aday ya da İletişime geçildi aşamasındaysa "Aşamayı Görüşülüyor yap"
+- [x] AC-5 — Cevap gelen marka Aday ya da İletişime geçildi aşamasındaysa "Aşamayı Görüşülüyor yap"
   önerisi çıkar; yalnızca otomatik yanıt öneriyi çıkarmaz; aşama kendiliğinden değişmez; öneri kabul edilince 0012'nin aşama değişikliği ve
   geçmiş kaydı yapılır, bu arada aşama değiştiyse 0012 R-9 geçerlidir. Diğer aşamalarda öneri çıkmaz.
-- [ ] AC-6 — Bağlantı gönderim iznine ek olarak yalnızca başlık okuma iznini ister. Okuma izni olmayan
+- [x] AC-6 — Bağlantı gönderim iznine ek olarak yalnızca başlık okuma iznini ister. Okuma izni olmayan
   (bu işten önce kurulmuş) bağlantıda gönderim çalışır, cevap tarafında "Cevapları görmek için
   Gmail'i yeniden bağlayın" görünür ve kontrol Gmail'e istek yapmaz; yeniden bağlanınca sonraki
   gönderimler izlenir. Google izin ekranında okuma izni kaldırılıp bağlanılırsa bağlantı kurulur,
   gönderim çalışır ve aynı durum görünür.
-- [ ] AC-7 — Gmail bağlı değil ya da bağlantı koptu ise kontrol yapılmaz, son bilinen durum ve son
+- [x] AC-7 — Gmail bağlı değil ya da bağlantı koptu ise kontrol yapılmaz, son bilinen durum ve son
   kontrol zamanı kalır ve ekran sebebi söyler. Gmail hata verirse ya da kontrol 30 saniyeyi geçerse
   "Cevaplar kontrol edilemedi" ve "Tekrar dene" görünür, kayıtlı durum bozulmaz; yanıtta erişim
   bilgisi ya da Google'ın iç ayrıntısı yoktur; her ret sabit sebep kodu ve Türkçe mesajla döner.
   Aynı şirkette bir dakika içinde ikinci kontrol Gmail'e gitmez, son sonucu döner. Bağlantı
   kaldırılınca kayıtlı cevap bilgisi kalır.
-- [ ] AC-8 — Kontrolü Editör ve Yönetici başlatır; İzleyici rozetleri, cevap bölümünü ve son kontrol
+- [x] AC-8 — Kontrolü Editör ve Yönetici başlatır; İzleyici rozetleri, cevap bölümünü ve son kontrol
   zamanını görür, kontrol kontrolü ekranında yoktur ve isteği reddedilir. Yerel işletme türü ve
   görülemeyen şirkette istekler "şirket yok" gibi yanıtlanır.
-- [ ] AC-9 — Bir şirketin bağlantısı başka bir şirketin kontrolünde hiçbir zaman kullanılmaz ve bir
+- [x] AC-9 — Bir şirketin bağlantısı başka bir şirketin kontrolünde hiçbir zaman kullanılmaz ve bir
   şirketin cevap bilgisi başka şirketin hiçbir yanıtında görünmez. Cevap verenin adresi loglarda,
   hata mesajlarında ve AI motoruna giden isteklerde yoktur. Marka silinince cevap bilgisi de silinir.
-- [ ] AC-10 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; akışlar
+- [x] AC-10 — Ekranlar User experience'taki her durumu tasarım bağlantısındaki gibi gösterir; akışlar
   yalnızca klavyeyle tamamlanır, kontrol durumları duyurulur, telefon genişliğinde tek sütun;
   otomatik erişilebilirlik denetimi ihlal göstermez. VERIFY'da gerçek hesapla en az bir gerçek
   cevabın panelde göründüğü insan tarafından gözlemlenir.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (Supersedes 0014/AC-1, plan R-2; plan amendment'ları A-1, A-2) |
+| Fix rounds | 3 (review 1 → fix-1, VERIFY 1 → fix-2, review 3 → fix-3; fix-2 ve fix-3 yalnızca test) |
+| Review findings: real / noise / deferred | 14 / 8 / 2 (review 1–4 + VERIFY 1; B-053, B-043 notu; review 1 I-3a deneyle noise'a düzeltildi) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (henüz canlıda değil) |
+| Builder · Claude subagent tokens (review + verify) | Claude Code (ADR 0003 kural 7 istisnası) · ~228k review (4 tur) + ~129k verify (1 tur) |
