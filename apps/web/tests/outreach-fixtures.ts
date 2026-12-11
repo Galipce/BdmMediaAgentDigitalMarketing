@@ -27,6 +27,7 @@ export function makeDraft(id: string, extra: Partial<Draft> = {}): Draft {
     sentTo: [],
     sentCc: [],
     sentManually: false,
+    reply: null, // spec 0016: not sent, no replies
     ...extra,
   };
 }
