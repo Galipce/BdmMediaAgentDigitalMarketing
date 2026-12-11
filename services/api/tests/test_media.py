@@ -118,7 +118,7 @@ def test_type_from_content_not_name():
 def test_size_and_quota_refused_nothing_kept():
     c = company()
     with fake_store() as store:
-        start = lambda size, ctype: c["editor"].post(  # noqa: E731
+        start = lambda size, ctype: c["editor"].post(
             media_url(c["ws"], "/uploads"), json={"name": "x", "sizeBytes": size, "contentType": ctype}
         )
         assert start(20 * MB, "image/jpeg").status_code == 201
@@ -150,7 +150,7 @@ def test_name_and_tags_rules_search_filter():
     with fake_store() as store:
         a = upload(c["editor"], store, c["ws"], JPEG, name="kahvalti-tabagi.jpg").json()["item"]
         b = upload(c["editor"], store, c["ws"], MP4, name="gozleme.mp4", content_type="video/mp4").json()["item"]
-        edit = lambda body, cl=c["editor"]: cl.patch(media_url(c["ws"], f"/{a['id']}"), json=body)  # noqa: E731
+        edit = lambda body, cl=c["editor"]: cl.patch(media_url(c["ws"], f"/{a['id']}"), json=body)
         r = edit({"name": "n" * 120, "tags": ["menü", "yaz", "IŞIK", "t" * 30, "e", "MENÜ"]})
         assert r.status_code == 200, r.text
         assert r.json()["item"]["tags"] == ["menü", "yaz", "IŞIK", "t" * 30, "e"]  # the same tag once
@@ -174,7 +174,7 @@ def test_name_and_tags_rules_search_filter():
             "En fazla 5 etiket olabilir (şu an 6). Her etiket en fazla 30 karakter."
         )
         assert edit({"name": "Kahvaltı Tabağı.jpg"}).status_code == 200
-        names = lambda **p: [i["name"] for i in _list(c["viewer"], c["ws"], **p)["items"]]  # noqa: E731
+        names = lambda **p: [i["name"] for i in _list(c["viewer"], c["ws"], **p)["items"]]
         assert names(q="tabağı") == ["Kahvaltı Tabağı.jpg"]
         assert names(q="KAHVALTI") == ["Kahvaltı Tabağı.jpg"]  # I / ı fold to one letter
         assert names(q="ışık") == ["Kahvaltı Tabağı.jpg"]  # a tag
