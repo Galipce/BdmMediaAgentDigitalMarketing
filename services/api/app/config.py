@@ -110,3 +110,46 @@ def get_token_key() -> bytes | None:
     except (binascii.Error, ValueError):
         return None
     return key if len(key) == 32 else None
+
+
+# Spec 0017 / ADR 0008: the media store, any S3-compatible object store (Cloudflare R2 in production,
+# MinIO in development). Any value missing → media cannot be uploaded or opened
+# (MEDIA_STORE_UNAVAILABLE); the rest of the panel works. None of these is ever logged or sent to a
+# client; only signed links leave the API.
+MB = 1024 * 1024
+MEDIA_IMAGE_MAX_BYTES = 20 * MB
+MEDIA_VIDEO_MAX_BYTES = 500 * MB
+MEDIA_WORKSPACE_QUOTA_BYTES = 20 * 1024 * MB
+MEDIA_UPLOAD_LINK_SECONDS = 10 * 60
+MEDIA_DOWNLOAD_LINK_SECONDS = 5 * 60
+MEDIA_STALE_UPLOAD_HOURS = 24
+MEDIA_STORE_TIMEOUT_SECONDS = 15.0
+
+
+class MediaS3:
+    def __init__(self, endpoint: str, bucket: str, access_key_id: str, secret_access_key: str, region: str) -> None:
+        self.endpoint = endpoint
+        self.bucket = bucket
+        self.access_key_id = access_key_id
+        self.secret_access_key = secret_access_key
+        self.region = region
+
+    def __repr__(self) -> str:  # never the keys, even in a traceback
+        return "MediaS3(<hidden>)"
+
+
+def get_media_s3() -> MediaS3 | None:
+    values = {
+        name: os.environ.get(f"MEDIA_S3_{name}", "").strip()
+        for name in ("ENDPOINT", "BUCKET", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY")
+    }
+    if not all(values.values()) or not _redirect_ok(values["ENDPOINT"]):
+        return None
+    region = os.environ.get("MEDIA_S3_REGION", "").strip() or "auto"
+    return MediaS3(
+        values["ENDPOINT"].rstrip("/"),
+        values["BUCKET"],
+        values["ACCESS_KEY_ID"],
+        values["SECRET_ACCESS_KEY"],
+        region,
+    )

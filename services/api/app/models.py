@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -282,6 +283,13 @@ class OutreachDraft(Base):
     reply_auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     reply_bounced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     replies_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # spec 0017 R-10 (ADR 0007): a reply draft answers one reply of the sent draft `reply_of_draft_id`;
+    # only the reply's Message-ID header and time are kept, never its text, sender or subject
+    reply_of_draft_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("outreach_drafts.id", ondelete="SET NULL"), nullable=True
+    )
+    reply_to_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reply_to_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutreachDailyUsage(Base):
@@ -319,6 +327,8 @@ class GmailConnection(Base):
     linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # spec 0016 R-7 / ADR 0006: Google granted the header-reading permission too
     read_granted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # spec 0017 R-12 / ADR 0007: Google granted gmail.readonly, so a reply's text may be read
+    text_read_granted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class ReplyCheck(Base):
@@ -346,3 +356,40 @@ class OAuthState(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     code_verifier: Mapped[str] = mapped_column(String(128), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# --- Spec 0017 / ADR 0008: a company's media library ---------------------------------------------------
+
+
+class MediaItem(Base):
+    """One uploaded file of a workspace; goes with the workspace (ON DELETE CASCADE).
+
+    The file itself lives in the media store under `storage_key` (workspace id + UUIDv7, never
+    reused, never overwritten, R-4). `status`: uploading (the size is reserved, not listed, R-6a) →
+    ready (type read from the content, size from the store) · deleting (the record is gone for
+    everyone; the stored file is still being removed, no link is ever made)."""
+
+    __tablename__ = "media_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    mime: Mapped[str] = mapped_column(String(32), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    tags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # the folded name and tags, one per line (docs/conventions.md, Turkish letters); search only
+    search_key: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    uploaded_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
