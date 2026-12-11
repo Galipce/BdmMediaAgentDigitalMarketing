@@ -58,6 +58,7 @@ def test_only_metadata_requested(fixed_now):
     assert req.url.path == "/gmail/v1/users/me/threads/18c1"
     assert req.url.params.get_list("format") == ["metadata"]
     assert req.url.params.get_list("metadataHeaders") == list(REPLY_HEADERS)
+    assert req.url.params.get_list("fields") == ["messages(labelIds,internalDate,payload/headers)"]  # M-2
     assert set(REPLY_HEADERS) == {"From", "Auto-Submitted", "X-Autoreply", "Precedence", "Content-Type"}
     assert len(out) == 1
     assert out[0].headers == {"From": f"{NAME} <{EMAIL}>", "Auto-Submitted": "auto-replied"}

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.clock import advance_clock, set_clock
 from app.models import GmailConnection, OutreachDraft, ReplyCheck
 from tests.gmail_flow import ADDRESS, approved_email, connect, fake_gmail, gmail_url, send
-from tests.outreach_flow import EMAIL, fake_ai
+from tests.outreach_flow import EMAIL, Setup, fake_ai
 from tests.replies_flow import STRANGER, T0, brand_row, check, draft_of, fresh_check, message, ours, sent_draft
 
 
@@ -296,3 +296,43 @@ def test_window_and_limit_choose_newest(api_client: TestClient, db_session: Sess
         finally:
             rr.REPLY_CHECK_MAX_THREADS = saved
         assert g.thread_calls == [newest]
+
+
+def test_permission_gone_turns_read_off(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 L-1: Google says the permission is missing — the connection stops reading and
+    the screen says reconnect; nothing more is read."""
+    with fake_ai(), fake_gmail() as g:
+        s, _, thread = sent_draft(g)
+        g.thread_errors[thread] = "GMAIL_READ_NOT_GRANTED"
+        resp = check(s.editor, s)
+        assert (resp.status_code, resp.json()["error"]["code"]) == (409, "GMAIL_READ_NOT_GRANTED")
+        conn = s.viewer.get(gmail_url(s.ws["id"])).json()["connection"]
+        assert (conn["status"], conn["readGranted"]) == ("linked", False)
+        g.thread_calls.clear()
+        again = fresh_check(s.editor, s)
+        assert again.json()["error"]["code"] == "GMAIL_READ_NOT_GRANTED"
+        assert g.thread_calls == []
+
+
+def test_forced_resend_records_its_thread(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 L-4: an unknown send records no thread; "Yine de gönder" records the thread and
+    account of the send that went, and that thread is what the check reads."""
+    with fake_ai(), fake_gmail() as g:
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        d = approved_email(s)
+        g.send_error = "GMAIL_SEND_UNKNOWN"
+        assert send(s.manager, s, d["id"]).status_code == 504
+        row = db_session.get(OutreachDraft, d["id"])
+        db_session.refresh(row)
+        assert (row.gmail_thread_id, row.sent_from_address) == (None, None)
+        g.send_error = None
+        forced = s.manager.post(f"{s.base}/{d['id']}/send", json={"force": True})
+        assert forced.status_code == 200, forced.text
+        db_session.refresh(row)
+        assert (row.gmail_thread_id, row.sent_from_address) == (g.sent_threads[-1], ADDRESS)
+        assert forced.json()["draft"]["reply"]["tracking"] == "tracked"
+        g.threads[g.sent_threads[-1]] = [ours(), message(EMAIL, T0 + 1_000)]
+        assert check(s.editor, s).status_code == 200
+        assert g.thread_calls == [g.sent_threads[-1]]
+        assert draft_of(s.editor, s, d["id"])["reply"]["count"] == 1

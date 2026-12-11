@@ -226,3 +226,30 @@ describe("Reply section of a sent draft (spec 0016)", () => {
     v.unmount();
   });
 });
+
+describe("Reply section per draft (spec 0016 review round 1 I-3a)", () => {
+  it("'Şimdi değil' on one sent draft does not hide the suggestion on another", async () => {
+    const first = sentDraft(APPROVED_EMAIL, { reply: REPLY });
+    const second = sentDraft({ ...APPROVED_EMAIL, id: "d3" }, { reply: REPLY });
+    const out = fakeOutreach([first, second]);
+    const b = brand("b1", "Lavanta Kozmetik", "contacted");
+    const people = [contact("c1", "is@lavanta.com", true)];
+    const brands = fakeApi([b], {}, { b1: people });
+    const g = fakeGmail(connection());
+    const v = render(
+      React.createElement(OutreachPanel, {
+        workspace: wsOf("editor"), brand: b, contacts: people, onBack: noop, onBrandChanged: noop,
+        onDenied: noop, api: out.api, brands: brands.api, gmail: g.api,
+      }),
+    );
+    const rows = await findAllByTestId(v.container, "draft-row");
+    fireEvent.click(rows[0]);
+    const box = await findByTestId(v.container, "reply-stage-suggestion");
+    fireEvent.click(byText(box, "Şimdi değil")!);
+    assert.equal(v.container.querySelector("[data-testid='reply-stage-suggestion']"), null);
+    fireEvent.click((await findAllByTestId(v.container, "draft-row"))[1]);
+    await tick();
+    await findByTestId(v.container, "reply-stage-suggestion");
+    v.unmount();
+  });
+});

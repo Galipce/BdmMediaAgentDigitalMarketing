@@ -445,6 +445,7 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
                 replySlot={
                   draft.reply ? (
                     <ReplySection
+                      key={draft.id}
                       reply={draft.reply}
                       checkedAt={gmailConn?.repliesCheckedAt ?? null}
                       brandName={brand.name}

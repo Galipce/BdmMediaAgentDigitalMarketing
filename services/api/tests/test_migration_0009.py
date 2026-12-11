@@ -91,7 +91,13 @@ def test_downgrade_removes_only_0009(scratch: Engine):
         }
         tables = {r[0] for r in c.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))}
         kept = c.execute(text("SELECT id, recipients_to FROM outreach_drafts")).one()
-    assert not draft_cols & {"gmail_thread_id", "sent_from_address", "reply_count", "reply_last_from"}
+        constraints = {r[0] for r in c.execute(text("SELECT conname FROM pg_constraint"))}
+    # review round 1 L-4: every column 0009 added is gone, and its check constraint
+    assert not draft_cols & {
+        "gmail_thread_id", "sent_from_address", "reply_count", "reply_last_from", "reply_last_at",
+        "reply_auto", "reply_bounced", "replies_checked_at",
+    }
+    assert "ck_outreach_drafts_reply_count" not in constraints
     assert "read_granted" not in conn_cols
     assert "reply_checks" not in tables
     assert tuple(kept) == ("d-sent", ["pr@lavanta-ornek.com"])

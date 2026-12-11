@@ -29,6 +29,10 @@ THREAD_URL = "https://gmail.googleapis.com/gmail/v1/users/me/threads/"
 SEND_SCOPE = GMAIL_SEND_SCOPE
 # R-3: the only headers asked for; the subject, names in other headers and the body are never requested
 REPLY_HEADERS = ("From", "Auto-Submitted", "X-Autoreply", "Precedence", "Content-Type")
+# review round 1 M-2: a partial answer — no snippet (a piece of the body) ever comes back
+THREAD_FIELDS = "messages(labelIds,internalDate,payload/headers)"
+# review round 1 L-1: Google's reasons for a missing permission; any other 403 is a plain refusal
+PERMISSION_REASONS = {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
 
 
 class GmailFailure(Exception):
@@ -186,9 +190,12 @@ class HttpGmailClient:
         raise GmailFailure("GMAIL_REJECTED")
 
     def thread_headers(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[ThreadMessage]:
-        """ADR 0006: `threads.get` with `format=metadata` and only REPLY_HEADERS. 404 (the thread was
-        deleted) is GMAIL_THREAD_GONE; 403 for a missing permission is GMAIL_READ_NOT_GRANTED."""
-        params = httpx.QueryParams({"format": "metadata", "metadataHeaders": list(REPLY_HEADERS)})
+        """ADR 0006: `threads.get` with `format=metadata`, only REPLY_HEADERS and only THREAD_FIELDS.
+        404 (the thread was deleted) is GMAIL_THREAD_GONE; a 403 that says the permission is missing is
+        GMAIL_READ_NOT_GRANTED, any other 403 GMAIL_REJECTED."""
+        params = httpx.QueryParams(
+            {"format": "metadata", "metadataHeaders": list(REPLY_HEADERS), "fields": THREAD_FIELDS}
+        )
         limit = GMAIL_TIMEOUT_SECONDS if timeout is None else max(0.1, min(timeout, GMAIL_TIMEOUT_SECONDS))
         try:
             with httpx.Client(timeout=limit, transport=self.transport) as client:
@@ -203,7 +210,7 @@ class HttpGmailClient:
             raise GmailFailure("GMAIL_BROKEN")
         if resp.status_code == 429 or (resp.status_code == 403 and _rate_limited(resp)):
             raise GmailFailure("GMAIL_LIMIT")
-        if resp.status_code == 403:
+        if resp.status_code == 403 and _reasons(resp) & PERMISSION_REASONS:
             raise GmailFailure("GMAIL_READ_NOT_GRANTED")
         if resp.status_code != 200:
             raise GmailFailure("GMAIL_REJECTED")
@@ -225,14 +232,21 @@ class HttpGmailClient:
         return resp.status_code == 200
 
 
-def _rate_limited(resp: httpx.Response) -> bool:
+def _reasons(resp: httpx.Response) -> set[str]:
+    """Google's error reasons, from both answer shapes (`errors[].reason`, `details[].reason`)."""
     try:
         data = resp.json()
     except ValueError:
-        return False
-    errors = data.get("error", {}).get("errors", []) if isinstance(data, dict) else []
-    reasons = {e.get("reason") for e in errors if isinstance(e, dict)}
-    return bool(reasons & {"rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"})
+        return set()
+    error = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(error, dict):
+        return set()
+    items = [*(error.get("errors") or []), *(error.get("details") or [])]
+    return {e["reason"] for e in items if isinstance(e, dict) and isinstance(e.get("reason"), str)}
+
+
+def _rate_limited(resp: httpx.Response) -> bool:
+    return bool(_reasons(resp) & {"rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"})
 
 
 def _safe_id(thread_id: str) -> str:
