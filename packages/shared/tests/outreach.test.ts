@@ -58,3 +58,74 @@ describe("Spec 0013 outreach schemas (AC-4)", () => {
     }
   });
 });
+
+// Spec 0017: reply drafts (ADR 0007)
+import { DraftSchema, ReplyDraftInputSchema, ReplyDraftResponseSchema, replyDraftBlocker } from "../src/schemas/outreach.ts";
+import { GmailConnectionSchema } from "../src/schemas/gmail.ts";
+
+describe("Spec 0017 reply draft schemas (AC-7, AC-11, AC-13)", () => {
+  test("input: language tr/en, instruction 500; no channel, no null", () => {
+    const ok = (b: unknown) => ReplyDraftInputSchema.safeParse(b).success;
+    assert.equal(ok({}), true);
+    assert.equal(ok({ language: "en", instruction: "a".repeat(500) }), true);
+    assert.equal(ok({ instruction: "a".repeat(501) }), false);
+    assert.equal(ok({ language: "de" }), false);
+    assert.equal(ok({ channel: "dm" }), false);
+    assert.equal(ok({ language: null }), false);
+  });
+
+  test("a draft carries replyOf (null for a first-contact one); the response says when the text was cut", () => {
+    const base = {
+      id: "d", brandId: "b", channel: "email", language: "tr", instruction: "", subject: "Re: K", body: "M",
+      status: "draft", version: 1, createdBy: "a@o.com", createdAt: "x", updatedAt: "x", approvedBy: null, approvedAt: null,
+    };
+    assert.equal(DraftSchema.parse(base).replyOf, null);
+    const reply = DraftSchema.parse({ ...base, replyOf: { draftId: "s", at: "2026-12-11T10:05:00Z", from: "pr@x.com" } });
+    assert.deepEqual(reply.replyOf, { draftId: "s", at: "2026-12-11T10:05:00Z", from: "pr@x.com" });
+    const resp = { draft: base, quota: { used: 1, limit: 30, remaining: 29, resetsAt: "x" } };
+    assert.equal(ReplyDraftResponseSchema.safeParse(resp).success, false);
+    assert.equal(ReplyDraftResponseSchema.parse({ ...resp, truncated: true }).truncated, true);
+    for (const code of ["REPLY_NOT_FOUND", "REPLY_ONLY_AUTO", "REPLY_EMPTY", "REPLY_READ_FAILED", "GMAIL_READ_NOT_GRANTED"]) {
+      assert.equal(OutreachReasonCodeSchema.safeParse(code).success, true, code);
+    }
+  });
+
+  test("the connection says whether the text may be read; an older answer reads as not granted", () => {
+    const conn = {
+      status: "linked", address: "a@gmail.com", senderName: "x", linkedBy: "a", linkedAt: "x", linkedByActive: true,
+      readGranted: true, repliesCheckedAt: null,
+    };
+    assert.equal(GmailConnectionSchema.parse(conn).textReadGranted, false);
+    assert.equal(GmailConnectionSchema.parse({ ...conn, textReadGranted: true }).textReadGranted, true);
+  });
+
+  test("when the control shows: writers, a sent e-mail with a real reply, a connection that reads text", () => {
+    const reply = { tracking: "tracked", count: 1, lastFrom: "pr@x.com", lastAt: "x", auto: false, bounced: false, gmailUrl: null } as const;
+    const draft = { channel: "email", sendState: "sent", reply } as const;
+    const gmail = { status: "linked", textReadGranted: true } as const;
+    assert.equal(replyDraftBlocker({ draft, canWrite: true, gmail }), null);
+    assert.equal(replyDraftBlocker({ draft, canWrite: false, gmail }), "role");
+    assert.equal(replyDraftBlocker({ draft: { ...draft, reply: { ...reply, count: 0 } }, canWrite: true, gmail }), "no_reply");
+    assert.equal(replyDraftBlocker({ draft: { ...draft, reply: { ...reply, tracking: "untracked" } }, canWrite: true, gmail }), "no_reply");
+    assert.equal(replyDraftBlocker({ draft: { ...draft, reply: { ...reply, auto: true } }, canWrite: true, gmail }), "only_auto");
+    assert.equal(replyDraftBlocker({ draft: { ...draft, sendState: "unknown" }, canWrite: true, gmail }), "no_reply");
+    assert.equal(replyDraftBlocker({ draft, canWrite: true, gmail: { status: "linked", textReadGranted: false } }), "no_read");
+    assert.equal(replyDraftBlocker({ draft, canWrite: true, gmail: { status: "broken", textReadGranted: true } }), "broken");
+    assert.equal(replyDraftBlocker({ draft, canWrite: true, gmail: null }), "not_linked");
+  });
+});
+
+import { defaultChoices } from "../src/schemas/contacts.ts";
+
+describe("Spec 0017 R-11: the replier is the default To when a contact", () => {
+  test("replier among the contacts: To; otherwise the primary as in 0015", () => {
+    const people = [
+      { id: "c1", email: "is@lavanta.com", name: "", primary: true },
+      { id: "c2", email: "PR@Lavanta-Ornek.com", name: "", primary: false },
+    ];
+    assert.deepEqual(defaultChoices(people, " pr@lavanta-ornek.com "), { c1: "none", c2: "to" });
+    assert.deepEqual(defaultChoices(people, "yabanci@ornek.com"), { c1: "to", c2: "none" });
+    assert.deepEqual(defaultChoices(people, null), { c1: "to", c2: "none" });
+    assert.deepEqual(defaultChoices(people), { c1: "to", c2: "none" });
+  });
+});

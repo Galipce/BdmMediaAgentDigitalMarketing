@@ -93,6 +93,17 @@ export const DraftSchema = z.object({
   sentManually: z.boolean().default(false),
   // spec 0016: replies to the sent e-mail; null until sent
   reply: DraftReplySchema.nullable().default(null),
+  // spec 0017 R-10: a reply draft answers the latest reply of a sent draft; never the reply's text
+  replyOf: z
+    .object({
+      draftId: z.string().nullable(),
+      /** when the answered reply arrived */
+      at: z.string().nullable(),
+      /** who wrote the latest reply of the answered e-mail (R-11: the To default when a contact) */
+      from: z.string().nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 export type Draft = z.infer<typeof DraftSchema>;
 
@@ -119,6 +130,45 @@ export type DraftListResponse = z.infer<typeof DraftListResponseSchema>;
 export const DraftResponseSchema = z.object({ draft: DraftSchema, quota: OutreachQuotaSchema.optional() });
 export type DraftResponse = z.infer<typeof DraftResponseSchema>;
 
+/** Spec 0017 R-7, R-9: prepare a reply draft; always an e-mail, Turkish unless chosen (G-5). */
+export const ReplyDraftInputSchema = z
+  .object({
+    language: OutreachLanguageSchema.optional(),
+    instruction: z.string().trim().max(OUTREACH_LIMITS.instructionMax).optional(),
+  })
+  .strict();
+export type ReplyDraftInput = z.infer<typeof ReplyDraftInputSchema>;
+
+/** R-13: `truncated` — the reply was over 5000 characters; the model got the first 5000. */
+export const ReplyDraftResponseSchema = z.object({
+  draft: DraftSchema,
+  quota: OutreachQuotaSchema,
+  truncated: z.boolean(),
+});
+export type ReplyDraftResponse = z.infer<typeof ReplyDraftResponseSchema>;
+
+export const REPLY_TEXT_MAX = 5000;
+
+/** Why "Cevap taslağı hazırla" is not offered on a sent e-mail (AC-7, AC-11, AC-13); null = it is. */
+export function replyDraftBlocker(input: {
+  draft: Pick<Draft, "channel" | "sendState" | "reply">;
+  canWrite: boolean;
+  gmail: { status: "not_linked" | "linked" | "broken"; textReadGranted: boolean } | null;
+}): "role" | "no_reply" | "only_auto" | "not_linked" | "broken" | "no_read" | null {
+  const { draft, gmail } = input;
+  if (!input.canWrite) return "role";
+  const r = draft.reply;
+  if (draft.channel !== "email" || draft.sendState !== "sent" || !r || r.tracking === "untracked" || r.tracking === "other_account") {
+    return "no_reply";
+  }
+  if (r.count === 0) return "no_reply";
+  if (r.auto) return "only_auto";
+  if (!gmail || gmail.status === "not_linked") return "not_linked";
+  if (gmail.status === "broken") return "broken";
+  if (!gmail.textReadGranted) return "no_read";
+  return null;
+}
+
 export const OutreachReasonCodeSchema = z.enum([
   "WORKSPACE_NOT_FOUND",
   "BRAND_NOT_FOUND",
@@ -132,5 +182,14 @@ export const OutreachReasonCodeSchema = z.enum([
   "AI_BAD_OUTPUT",
   "ROLE_FORBIDDEN",
   "VALIDATION_FAILED",
+  // spec 0017 R-13: a reply draft
+  "REPLY_NOT_FOUND",
+  "REPLY_ONLY_AUTO",
+  "REPLY_EMPTY",
+  "REPLY_READ_FAILED",
+  "GMAIL_READ_NOT_GRANTED",
+  "GMAIL_NOT_LINKED",
+  "GMAIL_BROKEN",
+  "GMAIL_UNAVAILABLE",
 ]);
 export type OutreachReasonCode = z.infer<typeof OutreachReasonCodeSchema>;

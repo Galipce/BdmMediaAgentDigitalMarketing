@@ -67,7 +67,8 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     assert.equal(container.querySelectorAll("nav").length, 1);
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
     // plan 0012 T-2: a creator workspace now leads with Markalar (spec 0012 AC-1); no Briefler
-    assert.deepEqual(tabs, ["Markalar", "Story", "Editör"]);
+    // spec 0017 C-7: Medya in every company
+    assert.deepEqual(tabs, ["Markalar", "Medya", "Story", "Editör"]);
     for (const gone of ["Briefler", "Marka Brief Paneli", "brief-001", "Yeni Kampanya Briefi"]) {
       assert.ok(!container.innerHTML.includes(gone), gone);
     }
@@ -276,6 +277,31 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     await findByTestId(container, "story-studio-section");
     assert.ok(!tabs().includes("Markalar"));
     assert.equal(container.querySelector("[data-testid='brands-panel']"), null);
+    unmount();
+  });
+
+  it("Medya tab in every company, local business too (spec 0017 C-7, AC-1)", async () => {
+    me = {
+      user: { id: "u7", email: "ece@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [{ id: "b", name: "Badem Kahvaltı", kind: "local_business", description: "", role: "viewer" }],
+    };
+    answer = (url) =>
+      url === "/api/workspaces/b/media"
+        ? { status: 200, body: { items: [], usage: { usedBytes: 0, limitBytes: 20 * 1024 ** 3 } } }
+        : undefined;
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
+    assert.deepEqual(tabs, ["Medya", "Story", "Editör"]);
+    fireEvent.click([...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Medya")!);
+    await findByTestId(container, "media-empty");
+    assert.ok(calls.includes("/api/workspaces/b/media"));
+    assert.equal(
+      [...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Medya")?.getAttribute("aria-current"),
+      "page",
+    );
+    assert.match(container.textContent!, /Dosyaları bu şirketin Editörleri ve Yöneticileri yükler./);
     unmount();
   });
 });

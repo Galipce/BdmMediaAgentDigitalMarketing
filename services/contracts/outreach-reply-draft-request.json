@@ -1,0 +1,20 @@
+{
+  "channel": "email",
+  "language": "tr",
+  "brand": {
+    "name": "Lavanta Kozmetik",
+    "category": "Kozmetik",
+    "instagram": "lavantakozmetik",
+    "website": "https://lavanta-ornek.com"
+  },
+  "company": {
+    "name": "thedidivibe",
+    "description": "Günlük yaşam ve bakım rutinleri üzerine kısa videolar."
+  },
+  "instruction": "Tarihleri teyit et.",
+  "reply": {
+    "incoming": "Merhaba,\n\nTeşekkürler, ilginizi çekti. Ocak ayında çekim yapabiliriz. Bize [E-POSTA] adresinden ya da [TELEFON] numarasından ulaşabilirsiniz.\n\n[AD]",
+    "sent_subject": "Yaz koleksiyonu için iş birliği",
+    "sent_body": "Merhaba Lavanta Kozmetik ekibi,\n\nthedidivibe ekibi"
+  }
+}

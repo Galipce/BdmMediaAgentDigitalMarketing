@@ -30,6 +30,9 @@ export const GmailConnectionSchema = z
     /** spec 0016 R-7: the connection may also read message headers (ADR 0006); false on a 0014
      * connection or when the permission was unticked on Google's screen (G-5) */
     readGranted: z.boolean().default(false),
+    /** spec 0017 R-12 (ADR 0007): gmail.readonly too, so a reply draft may read the reply's text;
+     * false on a connection made before 0017 until it is reconnected */
+    textReadGranted: z.boolean().default(false),
     /** spec 0016 R-4: the last complete reply check of this company; kept after removal (G-8) */
     repliesCheckedAt: z.string().nullable().default(null),
   })

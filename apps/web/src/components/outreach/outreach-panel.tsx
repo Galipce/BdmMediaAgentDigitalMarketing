@@ -11,7 +11,9 @@ import {
   type DraftGenerateInput,
   type DraftListResponse,
   type GmailConnection,
+  type ReplyDraftInput,
   type Workspace,
+  replyDraftBlocker,
 } from "@bdm/shared";
 import { brandsApi, formatDateTime, type BrandDetailItem, type BrandsApi } from "../../lib/brands-client";
 import { AI_FAILURES, outreachApi, type OutreachApi, type SendRecipients } from "../../lib/outreach-client";
@@ -20,7 +22,7 @@ import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { DraftForm, type DraftFormFailure } from "./draft-form";
 import { DraftView } from "./draft-view";
 import { SendSection, sendTone, sentParts, type SendFailure } from "./send-section";
-import { ReplySection } from "./reply-section";
+import { ReplyDraftStart, ReplySection, type ReplyDraftFailure } from "./reply-section";
 import type { GmailApi } from "../../lib/gmail-client";
 
 /* Spec 0013: "İletişim taslakları" of one brand (design `OutreachView`): the list on the left, the
@@ -83,6 +85,10 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
   const [sendBusy, setSendBusy] = useState<"send" | "mark" | null>(null);
   const [sendFailure, setSendFailure] = useState<SendFailure>(null);
   const [sentNow, setSentNow] = useState(false);
+  // spec 0017: a reply draft in preparation, why it failed, and the one just prepared (with its cut note)
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [replyFailure, setReplyFailure] = useState<ReplyDraftFailure>(null);
+  const [replyReady, setReplyReady] = useState<{ id: string; truncated: boolean } | null>(null);
 
   const fail = useCallback(
     (f: ApiFailure): boolean => {
@@ -133,6 +139,8 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
     setStageConflict(null);
     setSendFailure(null);
     setSentNow(false);
+    setReplyFailure(null);
+    setReplyReady(null);
   };
 
   /** spec 0014: send (or, from the unknown state, send again) the approved e-mail (R-4…R-7a).
@@ -167,6 +175,30 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
     setSendBusy(null);
     setSendFailure({ code: res.code, message: res.message });
     void loadList();
+  };
+
+  /** spec 0017 (ADR 0007): read the latest reply now and draft an answer; nothing is kept of the text */
+  const prepareReply = async (input: ReplyDraftInput) => {
+    if (!draft || replyBusy) return;
+    setReplyBusy(true);
+    setReplyFailure(null);
+    const res = await api.replyDraft(ws, brand.id, draft.id, input);
+    setReplyBusy(false);
+    if (res.ok) {
+      resetDraftFlags();
+      showDraft(res.data.draft);
+      setReplyReady({ id: res.data.draft.id, truncated: res.data.truncated });
+      void loadList();
+      return;
+    }
+    // REPLY_NOT_FOUND answers 404: it is about the reply, not the brand or the role
+    if (res.code.startsWith("REPLY_") || res.code.startsWith("GMAIL_") || res.code === "DAILY_LIMIT_REACHED" || AI_FAILURES.includes(res.code) || res.offline) {
+      if (res.code.startsWith("GMAIL_")) void loadGmail();
+      if (res.code === "DAILY_LIMIT_REACHED") void loadList();
+      setReplyFailure({ code: res.code, message: res.message });
+      return;
+    }
+    if (!fail(res)) setReplyFailure({ code: res.code, message: res.message });
   };
 
   const markSent = async () => {
@@ -423,6 +455,10 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
                 onDelete={remove}
                 onAcceptStage={() => void acceptStage()}
                 sentNow={sentNow}
+                replyReady={replyReady && replyReady.id === draft.id ? { truncated: replyReady.truncated } : null}
+                replierIsContact={Boolean(
+                  draft.replyOf?.from && contacts.some((c) => c.email.trim().toLowerCase() === draft.replyOf?.from?.trim().toLowerCase()),
+                )}
                 sendSlot={
                   gmail ? (
                     <SendSection
@@ -444,16 +480,36 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
                 }
                 replySlot={
                   draft.reply ? (
-                    <ReplySection
-                      key={draft.id}
-                      reply={draft.reply}
-                      checkedAt={gmailConn?.repliesCheckedAt ?? null}
-                      brandName={brand.name}
-                      stage={stage}
-                      canWrite={canWrite}
-                      stageSaving={stageSaving}
-                      onAcceptStage={() => void acceptStage("negotiating")}
-                    />
+                    <>
+                      <ReplySection
+                        key={draft.id}
+                        reply={draft.reply}
+                        checkedAt={gmailConn?.repliesCheckedAt ?? null}
+                        brandName={brand.name}
+                        stage={stage}
+                        canWrite={canWrite}
+                        stageSaving={stageSaving}
+                        onAcceptStage={() => void acceptStage("negotiating")}
+                      />
+                      {gmail && (
+                        <ReplyDraftStart
+                          key={`rd-${draft.id}`}
+                          blocker={replyDraftBlocker({
+                            draft,
+                            canWrite,
+                            gmail: gmailConn ? { status: gmailConn.status, textReadGranted: gmailConn.textReadGranted } : null,
+                          })}
+                          lastFrom={draft.reply.lastFrom}
+                          lastAt={draft.reply.lastAt}
+                          manager={canApprove}
+                          busy={replyBusy}
+                          failure={replyFailure}
+                          remaining={ready.quota.remaining}
+                          onPrepare={(input) => void prepareReply(input)}
+                          onReconnect={onOpenGmail}
+                        />
+                      )}
+                    </>
                   ) : undefined
                 }
               />

@@ -1,7 +1,9 @@
 """Spec 0014 / ADR 0005: the calls from services/api to Google for the company's Gmail account.
 
-Five calls: exchange the consent code, renew a short-lived access token, send one message, read the
-headers of one thread (spec 0016, ADR 0006), withdraw the permission. Every failure becomes a fixed reason code; no token, client secret, Google error
+Six calls: exchange the consent code, renew a short-lived access token, send one message (spec 0017:
+into a thread), read the headers of one thread (spec 0016), read one thread in full for a reply draft
+(spec 0017, ADR 0007), withdraw the permission. A full thread's text is returned to the caller only;
+it is never logged here. Every failure becomes a fixed reason code; no token, client secret, Google error
 body or message text reaches a log, a response or an exception message (R-7, R-9, AC-10).
 
 Only the send call can end with an unknown result: a timeout after the request may have reached
@@ -19,7 +21,15 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .config import GMAIL_METADATA_SCOPE, GMAIL_SCOPES, GMAIL_SEND_SCOPE, GMAIL_TIMEOUT_SECONDS, get_google_oauth
+from .config import (
+    GMAIL_METADATA_SCOPE,
+    GMAIL_READONLY_SCOPE,
+    GMAIL_SCOPES,
+    GMAIL_SEND_SCOPE,
+    GMAIL_TIMEOUT_SECONDS,
+    get_google_oauth,
+)
+from .reply_text import html_to_text
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -31,6 +41,11 @@ SEND_SCOPE = GMAIL_SEND_SCOPE
 REPLY_HEADERS = ("From", "Auto-Submitted", "X-Autoreply", "Precedence", "Content-Type")
 # review round 1 M-2: a partial answer — no snippet (a piece of the body) ever comes back
 THREAD_FIELDS = "messages(labelIds,internalDate,payload/headers)"
+# spec 0017: the full thread for a reply draft; still no snippet
+FULL_FIELDS = "messages(labelIds,internalDate,payload)"
+FULL_HEADERS = (*REPLY_HEADERS, "Message-ID")
+# the most text one message may hand over before cleaning (the model gets at most 5000 characters)
+TEXT_READ_MAX = 30_000  # review round 1 F-1: = reply_text.INPUT_MAX; nothing beyond it is ever looked at
 # review round 1 L-1: Google's reasons for a missing permission; any other 403 is a plain refusal
 PERMISSION_REASONS = {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
 
@@ -47,6 +62,8 @@ class Grant:
     address: str
     # spec 0016 R-7, G-5: Google also granted header reading (the user may untick it)
     read_granted: bool = False
+    # spec 0017 R-12: Google granted gmail.readonly, so a reply's text may be read
+    text_read_granted: bool = False
 
 
 @dataclass
@@ -59,12 +76,21 @@ class ThreadMessage:
     headers: dict[str, str]
 
 
+@dataclass
+class FullMessage(ThreadMessage):
+    """Spec 0017: a message with its plain text (the text/plain part, else the HTML part as text; no
+    attachment is ever read). Held in memory for one request only (ADR 0007)."""
+
+    text: str = ""
+
+
 class GmailClient(Protocol):
     def authorization_url(self, state: str, code_challenge: str) -> str: ...
     def exchange_code(self, code: str, code_verifier: str) -> Grant: ...
     def access_token(self, refresh_token: str) -> str: ...
-    def send(self, access_token: str, raw_message: bytes) -> str | None: ...
+    def send(self, access_token: str, raw_message: bytes, thread_id: str | None = None) -> str | None: ...
     def thread_headers(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[ThreadMessage]: ...
+    def thread_full(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[FullMessage]: ...
     def revoke(self, token: str) -> bool: ...
 
 
@@ -149,7 +175,12 @@ class HttpGmailClient:
         address = _id_token_email(data.get("id_token"), oauth.client_id)
         if not isinstance(refresh, str) or not refresh or SEND_SCOPE not in scopes or address is None:
             raise GmailFailure("GMAIL_REJECTED")
-        return Grant(refresh_token=refresh, address=address, read_granted=GMAIL_METADATA_SCOPE in scopes)
+        return Grant(
+            refresh_token=refresh,
+            address=address,
+            read_granted=GMAIL_METADATA_SCOPE in scopes or GMAIL_READONLY_SCOPE in scopes,
+            text_read_granted=GMAIL_READONLY_SCOPE in scopes,
+        )
 
     def access_token(self, refresh_token: str) -> str:
         oauth = self._oauth()
@@ -166,10 +197,13 @@ class HttpGmailClient:
             raise GmailFailure("GMAIL_REJECTED")
         return token
 
-    def send(self, access_token: str, raw_message: bytes) -> str | None:
+    def send(self, access_token: str, raw_message: bytes, thread_id: str | None = None) -> str | None:
         """Sends; returns the Gmail thread id of the sent message (spec 0016), or None if Google's
-        answer did not carry one (the message is sent either way)."""
+        answer did not carry one (the message is sent either way). Spec 0017: `thread_id` puts a reply
+        into the conversation it answers (with matching In-Reply-To / References and subject)."""
         body = {"raw": base64.urlsafe_b64encode(raw_message).decode("ascii")}
+        if thread_id is not None:
+            body["threadId"] = _safe_id(thread_id)
         try:
             with self._client() as client:
                 resp = client.post(SEND_URL, json=body, headers={"Authorization": f"Bearer {access_token}"})
@@ -196,6 +230,23 @@ class HttpGmailClient:
         params = httpx.QueryParams(
             {"format": "metadata", "metadataHeaders": list(REPLY_HEADERS), "fields": THREAD_FIELDS}
         )
+        messages = self._thread(access_token, thread_id, params, timeout)
+        return [m for m in (_thread_message(x) for x in messages) if m is not None]
+
+    def thread_full(self, access_token: str, thread_id: str, timeout: float | None = None) -> list[FullMessage]:
+        """ADR 0007: `threads.get` with `format=full` (gmail.readonly), only FULL_FIELDS; the same
+        failure codes as thread_headers. Attachments are never fetched."""
+        params = httpx.QueryParams({"format": "full", "fields": FULL_FIELDS})
+        messages = self._thread(access_token, thread_id, params, timeout)
+        out: list[FullMessage] = []
+        for raw in messages:
+            base = _thread_message(raw, FULL_HEADERS)
+            if base is not None:
+                payload = raw.get("payload") if isinstance(raw, dict) else None
+                out.append(FullMessage(base.labels, base.received_ms, base.headers, _message_text(payload)))
+        return out
+
+    def _thread(self, access_token: str, thread_id: str, params: httpx.QueryParams, timeout: float | None) -> list[Any]:
         limit = GMAIL_TIMEOUT_SECONDS if timeout is None else max(0.1, min(timeout, GMAIL_TIMEOUT_SECONDS))
         try:
             with httpx.Client(timeout=limit, transport=self.transport) as client:
@@ -221,7 +272,7 @@ class HttpGmailClient:
         messages = data.get("messages") if isinstance(data, dict) else None
         if not isinstance(messages, list):
             raise GmailFailure("GMAIL_REJECTED")
-        return [m for m in (_thread_message(x) for x in messages) if m is not None]
+        return messages
 
     def revoke(self, token: str) -> bool:
         try:
@@ -268,7 +319,7 @@ def _thread_id(resp: httpx.Response) -> str | None:
         return None
 
 
-def _thread_message(raw: Any) -> ThreadMessage | None:
+def _thread_message(raw: Any, wanted: tuple[str, ...] = REPLY_HEADERS) -> ThreadMessage | None:
     if not isinstance(raw, dict):
         return None
     labels = [x for x in raw.get("labelIds", []) if isinstance(x, str)] if isinstance(raw.get("labelIds"), list) else []
@@ -280,10 +331,45 @@ def _thread_message(raw: Any) -> ThreadMessage | None:
     payload = raw.get("payload")
     for h in payload.get("headers", []) if isinstance(payload, dict) else []:
         if isinstance(h, dict) and isinstance(h.get("name"), str) and isinstance(h.get("value"), str):
-            name = next((n for n in REPLY_HEADERS if n.lower() == h["name"].lower()), None)
+            name = next((n for n in wanted if n.lower() == h["name"].lower()), None)
             if name is not None:
                 headers[name] = h["value"]  # only the asked-for headers are kept, whatever Google sends
     return ThreadMessage(labels=labels, received_ms=received, headers=headers)
+
+
+def _part_data(part: dict[str, Any]) -> str | None:
+    """A part's own text (inline `body.data`); a part that is an attachment is never read."""
+    if part.get("filename") or not isinstance(part.get("body"), dict):
+        return None
+    data = part["body"].get("data")
+    if not isinstance(data, str):
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(data[: TEXT_READ_MAX * 2] + "=" * (-len(data) % 4))
+    except (binascii.Error, ValueError):
+        return None
+    return raw.decode("utf-8", errors="replace")[:TEXT_READ_MAX]
+
+
+def _walk(part: Any, depth: int = 0) -> list[dict[str, Any]]:
+    if not isinstance(part, dict) or depth > 8:
+        return []
+    out = [part]
+    for child in part.get("parts") or []:
+        out.extend(_walk(child, depth + 1))
+    return out
+
+
+def _message_text(payload: Any) -> str:
+    """G-4: the text/plain part; else the text/html part with its tags removed; else nothing."""
+    parts = _walk(payload)
+    for mime, convert in (("text/plain", False), ("text/html", True)):
+        for part in parts:
+            if str(part.get("mimeType", "")).lower() == mime:
+                text = _part_data(part)
+                if text:
+                    return html_to_text(text) if convert else text
+    return ""
 
 
 def get_gmail_client() -> GmailClient:

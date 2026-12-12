@@ -16,6 +16,10 @@ const TEST_BUILD_AI_ENGINE_TOKEN = 'mock_ai_engine_token_do_not_leak';
 // Spec 0014 / ADR 0005: the Google OAuth client secret and the token encryption key live only in services/api.
 const TEST_BUILD_GOOGLE_CLIENT_SECRET = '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_not_leak';
 const TEST_BUILD_EXTERNAL_TOKEN_KEY = 'bW9ja19leHRlcm5hbF90b2tlbl9rZXlfZG9fbm90X2w=';
+// Spec 0017 / ADR 0008: the media store's access information lives only in services/api.
+const TEST_BUILD_MEDIA_S3_SECRET = 'mock_media_s3_secret_do_not_leak';
+const TEST_BUILD_MEDIA_S3_KEY_ID = 'mock_media_s3_key_id_do_not_leak';
+const TEST_BUILD_MEDIA_S3_ENDPOINT = 'https://mock-media-store.invalid';
 
 // Build with unique mock secrets injected into environment (M-7)
 console.log('Building Next.js app with injected mock secret environment variables...');
@@ -29,6 +33,10 @@ execSync('npm run build -w @bdm/web', {
     AI_ENGINE_TOKEN: TEST_BUILD_AI_ENGINE_TOKEN,
     GOOGLE_CLIENT_SECRET: TEST_BUILD_GOOGLE_CLIENT_SECRET,
     EXTERNAL_TOKEN_KEY: TEST_BUILD_EXTERNAL_TOKEN_KEY,
+    MEDIA_S3_SECRET_ACCESS_KEY: TEST_BUILD_MEDIA_S3_SECRET,
+    MEDIA_S3_ACCESS_KEY_ID: TEST_BUILD_MEDIA_S3_KEY_ID,
+    MEDIA_S3_ENDPOINT: TEST_BUILD_MEDIA_S3_ENDPOINT,
+    MEDIA_S3_BUCKET: 'mock-media-bucket-do-not-leak',
     TEST_BUILD_JWT_SECRET,
     TEST_BUILD_DB_URL,
   },
@@ -57,6 +65,11 @@ const FORBIDDEN_PATTERNS = [
   { name: 'GOOGLE_CLIENT_SECRET variable name', regex: /GOOGLE_CLIENT_SECRET/ },
   { name: 'EXTERNAL_TOKEN_KEY variable name', regex: /EXTERNAL_TOKEN_KEY/ },
   { name: 'Google client secret shape', regex: /GOCSPX-[A-Za-z0-9_-]{8,}/ },
+  { name: 'Injected mock MEDIA_S3_SECRET_ACCESS_KEY value', regex: /mock_media_s3_secret_do_not_leak/ },
+  { name: 'Injected mock MEDIA_S3_ACCESS_KEY_ID value', regex: /mock_media_s3_key_id_do_not_leak/ },
+  { name: 'Injected mock MEDIA_S3_ENDPOINT value', regex: /mock-media-store.invalid/ },
+  { name: 'Injected mock MEDIA_S3_BUCKET value', regex: /mock-media-bucket-do-not-leak/ },
+  { name: 'MEDIA_S3_ variable names', regex: /MEDIA_S3_/ },
   { name: 'Postgres connection string credentials', regex: /postgres(?:ql)?:\/\/[^@\s]+:[^@\s]+@/i },
 ];
 

@@ -8,6 +8,7 @@ import { WorkspacesPanel } from "../components/settings/workspaces-panel";
 import { MembersPanel } from "../components/settings/members-panel";
 import { OrgMembersPanel } from "../components/settings/org-members-panel";
 import { BrandsPanel } from "../components/brands/brands-panel";
+import { MediaPanel } from "../components/media/media-panel";
 import { Alert, PanelStyles, secondaryButton } from "../components/ui";
 import { fetchWithSession } from "../lib/session-client";
 import {
@@ -35,7 +36,7 @@ import {
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
-type ActiveTab = "brands" | "story-studio" | "video-editor" | "settings";
+type ActiveTab = "brands" | "media" | "story-studio" | "video-editor" | "settings";
 
 const INITIAL_TIMELINE: TimelineState = {
   trackId: "track-main-01",
@@ -413,7 +414,15 @@ CTA: ${generatedStory.callToAction}`;
   // spec 0010 UX: settings a role does not reach look exactly like "not found" (review M-6)
   const tab: ActiveTab = activeTab === "brands" && !showBrands ? "story-studio" : activeTab;
   const panelTab: PanelTab =
-    tab === "brands" ? "markalar" : tab === "story-studio" ? "story" : tab === "video-editor" ? "editor" : "ayarlar";
+    tab === "brands"
+      ? "markalar"
+      : tab === "media"
+        ? "medya"
+        : tab === "story-studio"
+          ? "story"
+          : tab === "video-editor"
+            ? "editor"
+            : "ayarlar";
 
   // R-7 / G-7: no workspace → the owner creates the first one; a member sees only "no access"
   if (!workspace) {
@@ -447,7 +456,17 @@ CTA: ${generatedStory.callToAction}`;
       <PanelHeader
         activeTab={panelTab}
         onTabChange={(t) =>
-          setActiveTab(t === "markalar" ? "brands" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings")
+          setActiveTab(
+            t === "markalar"
+              ? "brands"
+              : t === "medya"
+                ? "media"
+                : t === "story"
+                  ? "story-studio"
+                  : t === "editor"
+                    ? "video-editor"
+                    : "settings",
+          )
         }
         user={currentUser}
         organization={me.organization?.name}
@@ -556,6 +575,9 @@ CTA: ${generatedStory.callToAction}`;
             gmailReturn={gmailReturn}
           />
         )}
+
+        {/* MEDYA (Spec 0017): every company's media library */}
+        {tab === "media" && <MediaPanel key={workspace.id} workspace={workspace} onDenied={refreshMe} />}
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}
         {tab === "settings" && !canSettings && <NotFound />}

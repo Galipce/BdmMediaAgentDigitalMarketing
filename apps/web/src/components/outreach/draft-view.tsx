@@ -43,6 +43,10 @@ interface DraftViewProps {
   replySlot?: React.ReactNode;
   /** spec 0014 R-8: the e-mail was just sent from here; the stage suggestion follows */
   sentNow?: boolean;
+  /** spec 0017: this reply draft was just prepared; `truncated`: the reply was cut to 5000 characters */
+  replyReady?: { truncated: boolean } | null;
+  /** spec 0017 R-11: whether the replier is one of the brand's contacts (the footnote says so) */
+  replierIsContact?: boolean;
 }
 
 type CopyState = { what: "subject" | "body"; ok: boolean } | null;
@@ -149,6 +153,9 @@ export function DraftView(props: DraftViewProps) {
 
   return (
     <div data-testid="draft-view" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {props.replyReady && (
+        <p role="status" data-testid="reply-ready" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#6EE7B7" }}>Cevap taslağı hazır.</p>
+      )}
       <section aria-labelledby="dd-title" aria-busy={saving} style={{ ...card, display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
@@ -165,11 +172,23 @@ export function DraftView(props: DraftViewProps) {
               <p data-testid="draft-sent-line" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "#BFDBFE" }}>{sentText}</p>
             )}
           </div>
-          <span style={pill(tone)}>
-            <span className="bdm-sr">Durum: </span>
-            {draft.sendState ? tone.label : DRAFT_STATUS_LABELS[draft.status]}
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <span style={pill(tone)}>
+              <span className="bdm-sr">Durum: </span>
+              {draft.sendState ? tone.label : DRAFT_STATUS_LABELS[draft.status]}
+            </span>
+            {draft.replyOf && (
+              <span data-testid="reply-of" style={pill({ bg: "#052E2B", bd: "#0D9488", fg: "#99F6E4" })}>
+                Cevaba yanıt{draft.replyOf.at ? <> · <time dateTime={draft.replyOf.at}>{formatDateTime(draft.replyOf.at)}</time></> : null}
+              </span>
+            )}
           </span>
         </div>
+        {props.replyReady?.truncated && (
+          <div role="note" data-testid="reply-truncated" style={{ padding: "10px 14px", borderRadius: 10, background: ui.infoBg, border: `1px solid ${ui.infoBd}`, color: ui.infoFg, fontSize: 13, lineHeight: 1.5 }}>
+            Cevabın metni uzundu; AI'a ilk 5000 karakteri gitti.
+          </div>
+        )}
 
         <div role="alert" data-testid="draft-alert" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {props.approveConflict && (
@@ -263,6 +282,16 @@ export function DraftView(props: DraftViewProps) {
           {copy?.ok ? (copy.what === "subject" ? "Konu kopyalandı." : "Metin kopyalandı.") : ""}
         </p>
       </section>
+      {draft.replyOf && draft.sendState !== "sent" && (
+        <p data-testid="reply-footnote" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: ui.muted }}>
+          Onaylanınca "Gmail ile gönder" bu yazışmanın içine cevap olarak gider.
+          {draft.replyOf.from
+            ? props.replierIsContact
+              ? ` Alıcı: cevabı yazan ${draft.replyOf.from} (markanın kişisi).`
+              : ` Cevabı yazan ${draft.replyOf.from} markanın kişisi değil; Kime olarak seçmek için önce kişi olarak ekleyin.`
+            : ""}
+        </p>
+      )}
 
       {(showSuggestion || props.stageConflict) && (
         <section aria-labelledby="ds-title" data-testid="stage-suggestion" style={{ padding: "18px 20px", borderRadius: 14, background: ui.infoBg, border: `1px solid ${ui.infoBd}`, display: "flex", flexDirection: "column", gap: 12 }}>

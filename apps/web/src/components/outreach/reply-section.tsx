@@ -187,3 +187,120 @@ export function ReplySection({ reply, checkedAt, brandName, stage, canWrite, sta
     </>
   );
 }
+
+/* Spec 0017 (design `ReplyDraftStart`, ADR 0007): "Cevap taslağı hazırla" under a sent e-mail's
+   replies. The reply's text is read from Gmail only when this is pressed, never shown here and never
+   kept; the server decides every case. */
+
+export type ReplyDraftFailure = { code: string; message: string } | null;
+export type ReplyDraftBlocker = "role" | "no_reply" | "only_auto" | "not_linked" | "broken" | "no_read" | null;
+
+interface ReplyDraftStartProps {
+  blocker: ReplyDraftBlocker;
+  lastFrom: string | null;
+  lastAt: string | null;
+  manager: boolean;
+  busy: boolean;
+  failure: ReplyDraftFailure;
+  /** today's remaining drafts */
+  remaining: number | null;
+  onPrepare: (input: { language: "tr" | "en"; instruction?: string }) => void;
+  onReconnect?: () => void;
+}
+
+const AI_CODES = ["AI_TIMEOUT", "AI_UNAVAILABLE", "AI_REFUSED", "AI_BAD_OUTPUT"];
+
+export function ReplyDraftStart({ blocker, lastFrom, lastAt, manager, busy, failure, remaining, onPrepare, onReconnect }: ReplyDraftStartProps) {
+  const [language, setLanguage] = React.useState<"tr" | "en">("tr");
+  const [instruction, setInstruction] = React.useState("");
+  if (blocker === "role" || blocker === "no_reply" || blocker === "not_linked") return null;
+  const panel: React.CSSProperties = { padding: "16px 20px", borderRadius: 14, background: ui.surface, border: `1px solid ${ui.border}` };
+  if (blocker === "only_auto") {
+    return (
+      <section aria-label="Cevap taslağı" data-testid="reply-draft" style={panel}>
+        <p style={{ margin: 0, fontSize: 14, color: ui.muted }}>Yalnızca otomatik yanıt var; yanıtlanacak bir cevap yok.</p>
+      </section>
+    );
+  }
+  if (blocker === "no_read" || blocker === "broken") {
+    return (
+      <section aria-label="Cevap taslağı" data-testid="reply-draft" style={{ ...panel, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 280px" }}>
+          <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+            {blocker === "no_read" ? "Cevap taslağı için Gmail'i yeniden bağlayın." : "Gmail bağlantısı koptu; cevap taslağı hazırlanamıyor."}
+          </p>
+          <p style={{ margin: 0, fontSize: 13, color: ui.muted }}>
+            {blocker === "no_read"
+              ? "Bağlantı cevabın metnini okuma iznine sahip değil. Cevap takibi çalışmaya devam ediyor."
+              : "Yönetici yeniden bağlamalı."}
+            {!manager && blocker === "no_read" ? " Gmail'i şirketin Yöneticisi bağlar." : ""}
+          </p>
+        </div>
+        {manager && onReconnect && (
+          <button type="button" onClick={onReconnect} style={{ ...primaryButton, minHeight: 44, whiteSpace: "nowrap" }}>Yeniden bağla</button>
+        )}
+      </section>
+    );
+  }
+  if (busy) {
+    return (
+      <section aria-label="Cevap taslağı" data-testid="reply-draft" style={panel}>
+        <p role="status" style={{ margin: 0, fontSize: 15 }}>Cevap taslağı hazırlanıyor… Bu birkaç saniye sürebilir.</p>
+      </section>
+    );
+  }
+  const limit = failure?.code === "DAILY_LIMIT_REACHED" || remaining === 0;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (limit) return;
+    const text = instruction.trim();
+    onPrepare({ language, ...(text ? { instruction: text } : {}) });
+  };
+  return (
+    <section aria-label="Cevap taslağı" data-testid="reply-draft" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <form onSubmit={submit} noValidate style={{ padding: "20px 24px", borderRadius: 14, background: ui.surface, border: "1px solid #0D9488", display: "flex", flexDirection: "column", gap: 12 }}>
+        {lastFrom && (
+          <p style={{ margin: 0, fontSize: 15, overflowWrap: "anywhere" }}>
+            Son cevap: {lastFrom}{lastAt ? <> · <time dateTime={lastAt}>{formatDateTime(lastAt)}</time></> : null}
+          </p>
+        )}
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <label htmlFor="rd-lang" style={{ fontSize: 14, fontWeight: 600 }}>Dil</label>
+            <select id="rd-lang" value={language} onChange={(e) => setLanguage(e.target.value === "en" ? "en" : "tr")} style={{ height: 44, padding: "0 12px", borderRadius: 10, border: `1px solid ${ui.inputBorder}`, background: ui.bg, color: ui.text, font: "inherit", fontSize: 15 }}>
+              <option value="tr">Türkçe</option>
+              <option value="en">İngilizce</option>
+            </select>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 220px", minWidth: 0 }}>
+            <label htmlFor="rd-ins" style={{ fontSize: 14, fontWeight: 600 }}>Ek talimat (isteğe bağlı)</label>
+            <input id="rd-ins" value={instruction} maxLength={500} placeholder="Örn. fiyat teklifini kibarca reddet" onChange={(e) => setInstruction(e.target.value)} style={{ height: 44, boxSizing: "border-box", padding: "0 14px", borderRadius: 10, border: `1px solid ${ui.inputBorder}`, background: ui.bg, color: ui.text, font: "inherit", fontSize: 15 }} />
+          </div>
+        </div>
+        <button type="submit" aria-disabled={limit} style={limit ? { ...busyButton, alignSelf: "flex-start", background: "#1F2937", color: ui.muted } : { ...primaryButton, alignSelf: "flex-start" }}>
+          Cevap taslağı hazırla
+        </button>
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: ui.muted }}>
+          Cevabın metni Gmail'den o anda okunur ve AI'a adı ve e-posta adresi çıkarılarak gider; panelde saklanmaz. Günlük taslak hakkından düşer{remaining !== null ? ` (${remaining} kaldı)` : ""}.
+        </p>
+      </form>
+      {failure && (
+        <div role="alert" data-testid="reply-draft-failure" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", borderRadius: 10, background: ui.errorBg, border: `1px solid ${ui.errorBd}`, color: ui.errorFg, fontSize: 14, lineHeight: 1.5 }}>
+          <span>{replyFailureText(failure)}</span>
+          {(AI_CODES.includes(failure.code) || failure.code === "REPLY_READ_FAILED" || failure.code === "OFFLINE") && (
+            <button type="button" onClick={() => onPrepare({ language, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) })} style={{ ...secondaryButton, minHeight: 44, fontSize: 14 }}>
+              Tekrar dene
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The screen's words for a refusal (design `ReplyDraftStart`); the server's message otherwise. */
+export function replyFailureText(f: { code: string; message: string }): string {
+  if (AI_CODES.includes(f.code)) return "AI şu an yanıt vermedi. Hak düşmedi.";
+  if (f.code === "DAILY_LIMIT_REACHED") return "Bugünkü 30 taslak hakkı doldu. Yarın 00:00'da yenilenir.";
+  return f.message;
+}

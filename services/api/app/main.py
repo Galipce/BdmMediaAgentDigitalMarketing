@@ -12,6 +12,7 @@ from .routes_auth import router as auth_router
 from .routes_brands import router as brands_router
 from .routes_contacts import router as contacts_router
 from .routes_gmail import router as gmail_router
+from .routes_media import router as media_router
 from .routes_replies import router as replies_router
 from .routes_outreach import router as outreach_router
 from .routes_org import router as org_router
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(outreach_router)
     app.include_router(gmail_router)
     app.include_router(replies_router)
+    app.include_router(media_router)
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
