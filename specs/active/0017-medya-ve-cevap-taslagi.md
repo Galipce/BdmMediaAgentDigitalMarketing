@@ -27,7 +27,8 @@ video düzenleme ve kare çıkarma, şirketler arası paylaşım, klasörler, ot
 - R-1 — Her şirketin (creator ve yerel işletme, C-7) bir medya kütüphanesi vardır; içeriği yalnızca o
   şirkette rolü olan üyelere görünür. Görülemeyen şirket "şirket yok" gibi yanıtlanır (0010).
 - R-2 — Editör ve Yönetici dosya yükler; İzleyici görür ve indirir; yalnızca Yönetici siler (onayla,
-  kalıcı; dosya ve kaydı birlikte) (C-6).
+  kalıcı; dosya ve kaydı birlikte) (C-6). Yükleyen yalnızca kendi bitmemiş yüklemesini geri verebilir
+  (review round 1 F-3, onay: Galip Badem, 2026-12-12).
 - R-3 — Kabul edilen dosyalar: görsel JPG, PNG, WebP (en fazla 20 MB) ve video MP4, MOV (en fazla
   500 MB). Tür, uzantıdan değil dosyanın içeriğinden doğrulanır; uyuşmayan ya da desteklenmeyen dosya
   sabit sebep koduyla reddedilir. Şirket başına toplam 20 GB; sınırı aşacak yükleme reddedilir ve
