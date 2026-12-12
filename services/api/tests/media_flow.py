@@ -4,7 +4,7 @@ MinIO, sample file heads, and a company with members in each role, made through 
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -33,6 +33,7 @@ class FakeStore:
         self.lock = threading.Lock()
         self.delete_gate: threading.Event | None = None  # set: a delete waits here (review F-4 race test)
         self.delete_entered = threading.Event()
+        self.before_copy: Callable[[], None] | None = None  # a PUT landing between check and copy (L-1)
 
     def _check(self, op: str, key: str) -> None:
         with self.lock:
@@ -61,6 +62,8 @@ class FakeStore:
 
     def copy(self, source: str, target: str) -> None:
         self._check("copy", source)
+        if self.before_copy is not None:
+            self.before_copy()
         if source not in self.objects:
             raise StoreFailure("NoSuchKey")
         self.objects[target] = self.objects[source]

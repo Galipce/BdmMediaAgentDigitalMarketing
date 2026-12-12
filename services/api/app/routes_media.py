@@ -228,6 +228,29 @@ def _reject(db: Session, store: MediaStore, item: MediaItem, code: str, message:
     raise media_error(code, message)
 
 
+def _inspect(db: Session, store: MediaStore, key: str) -> tuple[int | None, bytes]:
+    """The stored size and first bytes of `key`; a store failure answers a fixed code."""
+    try:
+        size = store.size(key)
+        head = store.read_start(key, SNIFF_BYTES) if size else b""
+    except StoreFailure as exc:
+        logger.warning("media complete failed: %s", exc.kind)
+        db.rollback()
+        raise media_error("MEDIA_STORE_UNAVAILABLE") from None
+    return size, head
+
+
+def _check_file(db: Session, store: MediaStore, item: MediaItem, size: int | None, head: bytes) -> None:
+    """The stored file is the declared size and type (from its content), or nothing is kept."""
+    if size != item.size_bytes:
+        _reject(db, store, item, "MEDIA_UPLOAD_INCOMPLETE")
+    found = sniff(head)
+    if found is None:
+        _reject(db, store, item, "MEDIA_TYPE_UNSUPPORTED")
+    if found != item.mime:
+        _reject(db, store, item, "MEDIA_TYPE_MISMATCH")
+
+
 @router.post("/{media_id}/complete")
 def complete_upload(
     workspace_id: str,
@@ -243,23 +266,11 @@ def complete_upload(
     if item.status == "ready":
         db.rollback()
         return {"item": _payload(item, _preview(s, item))}
-    try:
-        size = s.size(item.storage_key)
-        head = s.read_start(item.storage_key, SNIFF_BYTES) if size else b""
-    except StoreFailure as exc:
-        logger.warning("media complete failed: %s", exc.kind)
-        db.rollback()
-        raise media_error("MEDIA_STORE_UNAVAILABLE") from None
+    size, head = _inspect(db, s, item.storage_key)
     if size is None:
         db.rollback()
         raise media_error("MEDIA_UPLOAD_INCOMPLETE")  # the PUT has not arrived; it may still
-    if size != item.size_bytes:
-        _reject(db, s, item, "MEDIA_UPLOAD_INCOMPLETE")
-    found = sniff(head)
-    if found is None:
-        _reject(db, s, item, "MEDIA_TYPE_UNSUPPORTED")
-    if found != item.mime:
-        _reject(db, s, item, "MEDIA_TYPE_MISMATCH")
+    _check_file(db, s, item, size, head)
     # review F-2: the checked file moves to a key no link may ever write to; a PUT still made with the
     # upload link (it lives 10 minutes) lands under the upload prefix, outside the library and the
     # space, and the bucket's one-day rule removes it
@@ -270,7 +281,12 @@ def complete_upload(
         logger.warning("media complete copy failed: %s", exc.kind)
         db.rollback()
         raise media_error("MEDIA_STORE_UNAVAILABLE") from None
+    # review round 2 L-1: the link may have written other bytes between the check and the copy, so
+    # the copy itself is checked; a refusal removes the copy (tracked, swept on failure), and the
+    # upload object is left to the bucket's one-day rule
     item.storage_key = final_key
+    size, head = _inspect(db, s, final_key)
+    _check_file(db, s, item, size, head)
     item.status = "ready"
     item.ready_at = now_utc()
     db.commit()

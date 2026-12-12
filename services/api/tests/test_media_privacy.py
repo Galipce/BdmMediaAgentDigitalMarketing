@@ -206,3 +206,36 @@ def test_upload_link_never_reaches_a_library_file_review_f2(caplog: pytest.LogCa
         assert len(c["viewer"].get(media_url(ws)).json()["items"]) == 2
     with get_session_factory()() as db:
         assert not any(i.storage_key.startswith("uploads/") for i in db.query(MediaItem).filter(MediaItem.status == "ready"))
+
+
+def test_bytes_swapped_before_the_copy_are_refused_review_r2_l1():
+    """Review round 2 L-1: the upload link still lives while `complete` checks and copies; bytes PUT in
+    between (same size, other type) are caught on the copy itself. Nothing is kept: no record, no
+    library file, no space, and the copy is removed."""
+    c = company()
+    ws = c["ws"]
+    with fake_store() as store:
+        started = _start(c["editor"], ws)
+        url, item_id = started["upload"]["url"], started["item"]["id"]
+        store.put(url, JPEG)
+        store.before_copy = lambda: store.put(url, PNG[: len(JPEG)])  # same size, PNG content
+        r = c["editor"].post(media_url(ws, f"/{item_id}/complete"))
+        assert (r.status_code, code(r)) == (422, "MEDIA_TYPE_MISMATCH"), r.text
+        assert ("size", f"{ws}/{item_id}") in store.calls  # the copy was checked, not the upload key only
+        assert f"{ws}/{item_id}" not in store.objects
+        body = c["viewer"].get(media_url(ws)).json()
+        assert body["items"] == [] and body["usage"]["usedBytes"] == 0
+        assert c["editor"].post(media_url(ws, f"/{item_id}/complete")).status_code == 404
+        # the same swap with the size changed: refused as incomplete, nothing kept
+        late = _start(c["editor"], ws)
+        store.put(late["upload"]["url"], JPEG)
+        store.before_copy = lambda: store.put(late["upload"]["url"], JPEG + b"\x00")
+        r = c["editor"].post(media_url(ws, f"/{late['item']['id']}/complete"))
+        assert (r.status_code, code(r)) == (409, "MEDIA_UPLOAD_INCOMPLETE"), r.text
+        assert f"{ws}/{late['item']['id']}" not in store.objects
+        # an untouched upload still completes (copy checked, ready)
+        store.before_copy = None
+        ok = _start(c["editor"], ws)
+        store.put(ok["upload"]["url"], JPEG)
+        assert c["editor"].post(media_url(ws, f"/{ok['item']['id']}/complete")).status_code == 200
+        assert [i["id"] for i in c["viewer"].get(media_url(ws)).json()["items"]] == [ok["item"]["id"]]
