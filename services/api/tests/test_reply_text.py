@@ -2,9 +2,11 @@
 masking (always), HTML as text, the 5000-character cut. Pure functions; no database."""
 
 import base64
+import time
 
 from app.gmail_client import _message_text
-from app.reply_text import html_to_text, mask, prepare
+from app.gmail_client import TEXT_READ_MAX
+from app.reply_text import INPUT_MAX, html_to_text, mask, prepare
 
 GMAIL_EN = """Hello,
 
@@ -122,3 +124,33 @@ def test_cut_to_5000_and_unstorable_characters():
     assert text == "Merhaba ekip\nsatır"
     assert prepare("\n\n  \n", "") == ("", False)
     assert prepare("> yalnızca alıntı", "") == ("", False)
+
+
+def test_long_hostile_text_is_fast_review_f1():
+    """Review round 1 F-1: the sender chooses the text. 200 000 characters of patterns that made the
+    earlier regexes rescan the rest of the text from every position (minutes) finish in well under a
+    second each; the bound below leaves room for a slow CI machine."""
+    hostile = {
+        "no spaces": "a" * 200_000,
+        "unclosed script": "<script " * 25_000,
+        "unclosed blockquote": "<blockquote " * 17_000,
+        "div openings": "<div " * 40_000,
+        "spaces before no newline": " " * 200_000,
+        "at signs": "a@" * 100_000,
+        "dots after at": "a@b." * 50_000,
+        "lone brackets": "<" * 200_000,
+        "digits": "1 " * 100_000,
+    }
+    for label, text in hostile.items():
+        started = time.perf_counter()
+        out, _ = prepare(text, "Ayşe Yılmaz")
+        html_to_text(text)
+        assert time.perf_counter() - started < 2.0, label
+        assert len(out) <= 5000
+    assert TEXT_READ_MAX == INPUT_MAX == 30_000
+    # what lies beyond the first 30 000 characters is never looked at
+    assert prepare("a " * 15_000 + "ornek@lavanta.com", "")[0].count("[E-POSTA]") == 0
+    assert "[E-POSTA]" in prepare("ornek@lavanta.com " + "a " * 15_000, "")[0]
+    # the HTML steps keep their meaning in one pass
+    assert html_to_text("<p>a</p><script>x</script><p>b</p><script>y</SCRIPT ><p>c</p>").split() == ["a", "b", "c"]
+    assert html_to_text("<p>a</p><blockquote>eski</blockquote><p>b</p><blockquote>açık").split() == ["a", "b", "açık"]

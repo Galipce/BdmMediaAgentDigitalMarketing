@@ -45,7 +45,7 @@ THREAD_FIELDS = "messages(labelIds,internalDate,payload/headers)"
 FULL_FIELDS = "messages(labelIds,internalDate,payload)"
 FULL_HEADERS = (*REPLY_HEADERS, "Message-ID")
 # the most text one message may hand over before cleaning (the model gets at most 5000 characters)
-TEXT_READ_MAX = 200_000
+TEXT_READ_MAX = 30_000  # review round 1 F-1: = reply_text.INPUT_MAX; nothing beyond it is ever looked at
 # review round 1 L-1: Google's reasons for a missing permission; any other 403 is a plain refusal
 PERMISSION_REASONS = {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
 
