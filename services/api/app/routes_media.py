@@ -94,17 +94,19 @@ def _usage(db: Session, workspace_id: str) -> dict[str, int]:
     return {"usedBytes": _used(db, workspace_id), "limitBytes": MEDIA_WORKSPACE_QUOTA_BYTES}
 
 
-def _remove_object(db: Session, store: MediaStore, item: MediaItem) -> None:
-    """The record is already out of sight; the stored file goes now, or stays `deleting` for a retry."""
+def _remove_object(db: Session, store: MediaStore, item_id: str, key: str) -> bool:
+    """The record is already out of sight; the stored file goes now, or stays `deleting` for a retry.
+    Plain statements by id (review F-4): a row another request removed meanwhile is no error."""
     try:
-        store.delete(item.storage_key)
+        store.delete(key)
     except StoreFailure as exc:
         logger.warning("media object delete failed, kept for retry: %s", exc.kind)
-        item.status = "deleting"
+        db.query(MediaItem).filter(MediaItem.id == item_id).update({"status": "deleting"}, synchronize_session=False)
         db.commit()
-        return
-    db.delete(item)
+        return False
+    db.query(MediaItem).filter(MediaItem.id == item_id).delete(synchronize_session=False)
     db.commit()
+    return True
 
 
 def _sweep(db: Session, store: MediaStore | None, workspace_id: str) -> None:
@@ -112,19 +114,20 @@ def _sweep(db: Session, store: MediaStore | None, workspace_id: str) -> None:
     if store is None:
         return
     cutoff = now_utc() - timedelta(hours=MEDIA_STALE_UPLOAD_HOURS)
-    stale = (
-        db.query(MediaItem)
-        .filter(
-            MediaItem.workspace_id == workspace_id,
-            ((MediaItem.status == "uploading") & (MediaItem.created_at < cutoff)) | (MediaItem.status == "deleting"),
-        )
-        .limit(50)
-        .all()
+    due = (MediaItem.workspace_id == workspace_id) & (
+        ((MediaItem.status == "uploading") & (MediaItem.created_at < cutoff)) | (MediaItem.status == "deleting")
     )
-    for item in stale:
-        item.status = "deleting"
-        db.commit()
-        _remove_object(db, store, item)
+    ids = [row.id for row in db.query(MediaItem.id).filter(due).limit(50).all()]
+    for item_id in ids:
+        # review F-4: each row is claimed for itself; one another request is clearing is skipped, and
+        # the lock is held until the row is gone or marked
+        item = db.query(MediaItem).filter(MediaItem.id == item_id, due).with_for_update(skip_locked=True).one_or_none()
+        if item is None:
+            db.rollback()
+            continue
+        key = item.storage_key  # held by the lock; a failed delete marks it `deleting`
+        if not _remove_object(db, store, item_id, key):
+            break  # the store is not answering: the rest waits for a later request, this one answers now
 
 
 def _find(db: Session, ws: Workspace, media_id: str, *, statuses: tuple[str, ...] = ("ready",), lock: bool = False) -> MediaItem:
@@ -217,9 +220,10 @@ def start_upload(
 
 def _reject(db: Session, store: MediaStore, item: MediaItem, code: str, message: str | None = None) -> NoReturn:
     """Nothing is kept (AC-2): the record leaves now, the stored file now or on the next sweep."""
+    item_id, key = item.id, item.storage_key
     item.status = "deleting"
     db.commit()
-    _remove_object(db, store, item)
+    _remove_object(db, store, item_id, key)
     raise media_error(code, message)
 
 
@@ -317,7 +321,8 @@ def delete_media(
     require_manager_role(role)
     s = _store(store)
     item = _find(db, ws, media_id, statuses=("uploading", "ready"), lock=True)
+    item_id, key = item.id, item.storage_key
     item.status = "deleting"  # gone for everyone now; no link is ever made for it again
     db.commit()
-    _remove_object(db, s, item)
+    _remove_object(db, s, item_id, key)
     return Response(status_code=204)

@@ -31,7 +31,8 @@ class FakeStore:
         self.calls: list[tuple[str, str]] = []
         self.fail: dict[str, str] = {}
         self.lock = threading.Lock()
-        self.delete_gate: threading.Event | None = None
+        self.delete_gate: threading.Event | None = None  # set: a delete waits here (review F-4 race test)
+        self.delete_entered = threading.Event()
 
     def _check(self, op: str, key: str) -> None:
         with self.lock:
@@ -60,6 +61,9 @@ class FakeStore:
 
     def delete(self, key: str) -> None:
         self._check("delete", key)
+        if self.delete_gate is not None:
+            self.delete_entered.set()
+            self.delete_gate.wait(10)
         self.objects.pop(key, None)
 
     # what the browser does with a signed PUT
