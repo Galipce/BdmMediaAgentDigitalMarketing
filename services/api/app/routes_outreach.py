@@ -541,6 +541,10 @@ def reply_draft(
     payload = {**payload_base, "reply": {"incoming": incoming, "sent_subject": sent_subject, "sent_body": sent_body}}
     del incoming
     source_now = db.get(OutreachDraft, draft_id)
+    if source_now is None:  # review F-5: deleted while Gmail answered — no unlinked "Re:" draft, no slot
+        db.rollback()
+        logger.info("outreach reply draft outcome=draft_gone")
+        raise draft_not_found()
     draft, ws = _create_draft(
         db, member, workspace_id, ws_id, b_id, ai, payload, "email", language, instruction,
         subject=reply_subject(sent_subject),

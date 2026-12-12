@@ -260,3 +260,27 @@ def test_viewer_refused_other_workspace_never_used(api_client: TestClient, db_se
         assert g.full_calls == [] and len(ai.payloads) == 3  # the setup's drafts only
         assert prepare_reply(s.editor, s, d["id"]).status_code == 201
         assert g.full_calls == [thread]
+
+
+def test_answered_draft_deleted_meanwhile_no_draft_no_slot_review_f5(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 F-5: the answered draft is deleted while Gmail answers — no unlinked "Re:" draft
+    is saved, no slot is taken and the model is never asked."""
+    from app.db import get_session_factory
+
+    with fake_ai() as ai, fake_gmail() as g:
+        s, d, _thread = replied(g)
+        start_drafts, start_used, asked = drafts(db_session), used(s), len(ai.payloads)
+        read = g.thread_full
+
+        def read_then_delete(access_token: str, thread_id: str, timeout: float | None = None) -> list[FullMessage]:
+            messages = read(access_token, thread_id, timeout)
+            with get_session_factory()() as db:  # someone else removes the answered draft meanwhile
+                db.query(OutreachDraft).filter(OutreachDraft.id == d["id"]).delete()
+                db.commit()
+            return messages
+
+        g.thread_full = read_then_delete  # type: ignore[method-assign]
+        resp = prepare_reply(s.editor, s, d["id"])
+        assert (resp.status_code, code(resp)) == (404, "DRAFT_NOT_FOUND"), resp.text
+        assert drafts(db_session) == start_drafts - 1  # only the deleted one is gone; nothing new
+        assert used(s) == start_used and len(ai.payloads) == asked
