@@ -69,3 +69,27 @@ def test_refused_store_delete_hidden_then_retried():
         assert store.objects == {}
     with get_session_factory()() as db:
         assert db.query(MediaItem).count() == 0
+
+
+def test_uploader_gives_back_own_unfinished_upload_review_f3():
+    """Review F-3: an editor removes its own upload that never finished (its space is free at once);
+    never someone else's, and never a file that is ready."""
+    c = company()
+    ws = c["ws"]
+    body = {"name": "buyuk.mov", "sizeBytes": 400 * 1024 * 1024, "contentType": "video/quicktime"}
+    with fake_store() as store:
+        mine = c["editor"].post(media_url(ws, "/uploads"), json=body).json()["item"]["id"]
+        theirs = c["manager"].post(media_url(ws, "/uploads"), json=body).json()["item"]["id"]
+        ready = upload(c["editor"], store, ws, JPEG).json()["item"]["id"]
+        assert c["viewer"].get(media_url(ws)).json()["usage"]["usedBytes"] == 2 * body["sizeBytes"] + len(JPEG)
+        for r in (
+            c["editor"].delete(media_url(ws, f"/{theirs}")),  # another member's upload
+            c["editor"].delete(media_url(ws, f"/{ready}")),  # its own, but finished: a manager's call
+            c["viewer"].delete(media_url(ws, f"/{mine}")),
+        ):
+            assert (r.status_code, code(r)) == (403, "ROLE_FORBIDDEN")
+        assert c["editor"].delete(media_url(ws, f"/{mine}")).status_code == 204
+        assert c["viewer"].get(media_url(ws)).json()["usage"]["usedBytes"] == body["sizeBytes"] + len(JPEG)
+        assert code(c["editor"].post(media_url(ws, f"/{mine}/complete"))) == "MEDIA_NOT_FOUND"
+    with get_session_factory()() as db:
+        assert {i.id for i in db.query(MediaItem).all()} == {theirs, ready}

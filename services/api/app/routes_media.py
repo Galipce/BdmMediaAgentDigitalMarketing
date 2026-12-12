@@ -1,7 +1,7 @@
 """Spec 0017: a company's media library (ADR 0008).
 
 Any role in the workspace reads and downloads; editors and managers upload and edit; only a manager
-deletes (R-2). A workspace with no role answers as a missing one (0010). Files go from the browser
+deletes (R-2); an editor may give back only its own upload that never finished (review F-3). A workspace with no role answers as a missing one (0010). Files go from the browser
 straight to the store with a signed PUT: the upload is first reserved here under the workspace row
 lock, so two uploads at once can never pass the 20 GB (R-6a); `complete` then reads the real size and
 the first bytes from the store, and only a file whose content is the declared type becomes `ready`.
@@ -318,9 +318,13 @@ def delete_media(
     store: MediaStore | None = Depends(get_media_store),
 ):
     ws, role = load_workspace(db, member, workspace_id)
-    require_manager_role(role)
+    if role != "editor":
+        require_manager_role(role)
     s = _store(store)
     item = _find(db, ws, media_id, statuses=("uploading", "ready"), lock=True)
+    if role == "editor" and (item.status != "uploading" or item.uploaded_by_user_id != member.user.id):
+        db.rollback()  # review F-3: an editor gives back only its own unfinished upload
+        require_manager_role(role)
     item_id, key = item.id, item.storage_key
     item.status = "deleting"  # gone for everyone now; no link is ever made for it again
     db.commit()

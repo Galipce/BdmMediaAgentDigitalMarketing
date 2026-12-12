@@ -140,6 +140,8 @@ describe("Media library (spec 0017)", () => {
     await tick(60);
     assert.equal(container.querySelectorAll("li[role='alert']").length, 5);
     assert.ok([...container.querySelectorAll("li [role='status']")].some((s) => s.textContent === "bahce-masalar.webp Yüklendi"));
+    // review F-3: only the upload whose PUT was lost is given back; a rejected one the server already removed
+    assert.deepEqual(log.filter((l) => l.startsWith("remove")), ["remove u101"]);
     unmount();
   });
 

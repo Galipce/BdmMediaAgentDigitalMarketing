@@ -63,7 +63,9 @@ export function MediaUpload({ workspaceId, api, remainingBytes, onUploaded, onBa
       }
     });
     if (put !== "done") {
-      // the reservation is released by the server's clean-up; the next try starts over
+      // review F-3: the uploader gives its half-done upload back at once (the server's 24-hour clean-up
+      // stays the fallback when this does not get through); the next try starts over
+      await api.remove(workspaceId, started.data.item.id);
       left.current += file.size;
       setRemaining(left.current);
       return update(id, { ...base, state: "network", file });
