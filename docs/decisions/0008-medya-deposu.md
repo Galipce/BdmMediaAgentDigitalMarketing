@@ -28,6 +28,13 @@ Depo erişim bilgisi yalnızca `services/api` ortamındadır. İmzalama için ta
 - Bedel: yeni bağımlılık (`boto3`) ve yeni dış servis; geliştirmede MinIO konteyneri.
 - Yarım kalan yüklemeler (kayıt "yükleniyor") istek sırasında 24 saatten eskiyse temizlenir; ayrı bir
   zamanlanmış iş yoktur.
+- Not (spec 0017 review round 1 F-2, 2026-12-12): imzalı PUT 10 dakika geçerli olduğundan, "hazır"
+  olduktan ya da kayıt silindikten sonra da kullanılabilir. Bu yüzden imzalı yükleme yalnızca
+  `uploads/<şirket>/<UUIDv7>` anahtarına yazar; doğrulanan dosya depo içinde `<şirket>/<kayıt UUIDv7>`
+  anahtarına kopyalanır (yazma için hiç imzalanmamış) ve yükleme anahtarı silinir. Sonradan yapılan
+  PUT kütüphanedeki dosyayı değiştiremez; `uploads/` altında kalan nesneleri bucket yaşam döngüsü
+  kuralı 1 gün sonra siler (insan kurar, `.env.example`). Bedel: tamamlamada depo içi kopya (500 MB'a
+  kadar, 120 sn zaman aşımı) ve bir günlük kayıtsız nesne alanı.
 
 ## Alternatives considered
 - **API üzerinden akıtma:** tür ve boyut sınırı akış sırasında kesin uygulanır ama Next proxy ve

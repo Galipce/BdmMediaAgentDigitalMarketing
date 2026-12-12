@@ -1,7 +1,8 @@
 """Spec 0017 / ADR 0008: the media store (an S3-compatible object store).
 
 Only signed links leave the API: an upload is a 10-minute PUT signed for one key, one size and one
-type; a download or a preview is a 5-minute GET. The store's keys and endpoint never reach a log, a
+type; a download or a preview is a 5-minute GET. Review F-2: an upload key lives under `uploads/`
+only until `complete` copies the checked file to its own key, one never signed for writing. The store's keys and endpoint never reach a log, a
 response or an exception message: every failure becomes `StoreFailure` carrying only the error's type
 name, and nothing from boto is chained (`from None`).
 """
@@ -12,7 +13,7 @@ import re
 from typing import Any, Protocol
 from urllib.parse import quote
 
-from .config import MEDIA_STORE_TIMEOUT_SECONDS, MediaS3, get_media_s3
+from .config import MEDIA_STORE_COPY_TIMEOUT_SECONDS, MEDIA_STORE_TIMEOUT_SECONDS, MediaS3, get_media_s3
 
 
 class StoreFailure(Exception):
@@ -28,6 +29,7 @@ class MediaStore(Protocol):
     def presign_get(self, key: str, expires: int, *, filename: str, content_type: str, inline: bool) -> str: ...
     def size(self, key: str) -> int | None: ...
     def read_start(self, key: str, length: int) -> bytes: ...
+    def copy(self, source: str, target: str) -> None: ...
     def delete(self, key: str) -> None: ...
 
 
@@ -47,20 +49,25 @@ class S3MediaStore:
         from botocore.config import Config  # type: ignore[import-untyped]
 
         self.bucket = conf.bucket
-        self.client: Any = boto3.client(
-            "s3",
-            endpoint_url=conf.endpoint,
-            aws_access_key_id=conf.access_key_id,
-            aws_secret_access_key=conf.secret_access_key,
-            region_name=conf.region,
-            config=Config(
-                signature_version="s3v4",
-                s3={"addressing_style": "path"},
-                connect_timeout=MEDIA_STORE_TIMEOUT_SECONDS,
-                read_timeout=MEDIA_STORE_TIMEOUT_SECONDS,
-                retries={"max_attempts": 2},
-            ),
-        )
+
+        def client(read_timeout: float) -> Any:
+            return boto3.client(
+                "s3",
+                endpoint_url=conf.endpoint,
+                aws_access_key_id=conf.access_key_id,
+                aws_secret_access_key=conf.secret_access_key,
+                region_name=conf.region,
+                config=Config(
+                    signature_version="s3v4",
+                    s3={"addressing_style": "path"},
+                    connect_timeout=MEDIA_STORE_TIMEOUT_SECONDS,
+                    read_timeout=read_timeout,
+                    retries={"max_attempts": 2},
+                ),
+            )
+
+        self.client: Any = client(MEDIA_STORE_TIMEOUT_SECONDS)
+        self.copier: Any = client(MEDIA_STORE_COPY_TIMEOUT_SECONDS)
 
     def _call(self, name: str, **kwargs: Any) -> Any:
         try:
@@ -111,6 +118,13 @@ class S3MediaStore:
         resp = self._call("get_object", Key=key, Range=f"bytes=0-{length - 1}")
         try:
             return bytes(resp["Body"].read(length))
+        except Exception as exc:  # noqa: BLE001 — boto messages may name the endpoint; type name only
+            raise StoreFailure(type(exc).__name__) from None
+
+    def copy(self, source: str, target: str) -> None:
+        """Inside the store (no bytes through the API); type and length come with the object."""
+        try:
+            self.copier.copy_object(Bucket=self.bucket, Key=target, CopySource={"Bucket": self.bucket, "Key": source})
         except Exception as exc:  # noqa: BLE001 — boto messages may name the endpoint; type name only
             raise StoreFailure(type(exc).__name__) from None
 

@@ -128,6 +128,12 @@ MEDIA_UPLOAD_LINK_SECONDS = 10 * 60
 MEDIA_DOWNLOAD_LINK_SECONDS = 5 * 60
 MEDIA_STALE_UPLOAD_HOURS = 24
 MEDIA_STORE_TIMEOUT_SECONDS = 15.0
+# review F-2: a finished upload is copied inside the store to a key never signed for writing; a 500 MB
+# copy may take longer than an ordinary call
+MEDIA_STORE_COPY_TIMEOUT_SECONDS = 120.0
+# every signed PUT writes under this prefix; the bucket's lifecycle rule removes anything left there
+# after a day (.env.example), so a late or repeated PUT can neither overwrite a file nor stay for good
+MEDIA_UPLOAD_PREFIX = "uploads/"
 
 
 class MediaS3:

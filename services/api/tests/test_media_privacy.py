@@ -13,7 +13,7 @@ from app.db import get_session_factory
 from app.media_store import S3MediaStore, content_disposition, get_media_store
 from app.config import get_media_s3
 from app.models import MediaItem, generate_uuid7
-from tests.media_flow import JPEG, company, fake_store, media_url, upload
+from tests.media_flow import JPEG, PNG, company, fake_store, media_url, upload
 from tests.org_flow import active_member, code, create_workspace
 from tests.outreach_flow import Setup, fake_ai
 
@@ -153,4 +153,56 @@ def test_media_never_sent_out():
     for secret in ("GIZLI-MEDYA", "GIZLI-ETIKET", key, item["id"], "store.test"):
         assert secret not in sent
     # the store saw only its own calls; nothing of the AI exchange reached it
-    assert {op for op, _ in store.calls} <= {"presign_put", "presign_get", "size", "read_start", "delete"}
+    assert {op for op, _ in store.calls} <= {"presign_put", "presign_get", "size", "read_start", "copy", "delete"}  # copy: F-2
+
+
+def _start(client, ws: str) -> dict:
+    r = client.post(media_url(ws, "/uploads"), json={"name": "a.jpg", "sizeBytes": len(JPEG), "contentType": "image/jpeg"})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_upload_link_never_reaches_a_library_file_review_f2(caplog: pytest.LogCaptureFixture):
+    """Review F-2: the signed PUT (alive 10 minutes) writes only under `uploads/`; `complete` copies the
+    checked file to the company's own key, which no link may write to. A PUT made after `complete`,
+    or after the record is gone, changes no library file and is not in the library or the space."""
+    c = company()
+    ws = c["ws"]
+    with fake_store() as store:
+        started = _start(c["editor"], ws)
+        url, item_id = started["upload"]["url"], started["item"]["id"]
+        upload_key = urlparse(url).path.removeprefix("/put/")
+        assert upload_key.startswith(f"uploads/{ws}/")
+        store.put(url, JPEG)
+        assert c["editor"].post(media_url(ws, f"/{item_id}/complete")).status_code == 200
+        with get_session_factory()() as db:
+            assert db.get(MediaItem, item_id).storage_key == f"{ws}/{item_id}"  # type: ignore[union-attr]
+        assert set(store.objects) == {f"{ws}/{item_id}"}  # the upload key is gone
+        # the same link again, other bytes: the library file stays as it was checked
+        store.put(url, PNG)
+        assert store.objects[f"{ws}/{item_id}"] == JPEG
+        links = c["viewer"].get(media_url(ws, f"/{item_id}/download")).json()
+        assert urlparse(links["downloadUrl"]).path == f"/get/{ws}/{item_id}"
+        used = c["viewer"].get(media_url(ws)).json()["usage"]["usedBytes"]
+        assert used == len(JPEG)
+        # a record given back, then its link used: nothing in the library or the space
+        gone = _start(c["editor"], ws)
+        assert c["editor"].delete(media_url(ws, f"/{gone['item']['id']}")).status_code == 204
+        store.put(gone["upload"]["url"], JPEG)
+        body = c["viewer"].get(media_url(ws)).json()
+        assert [i["id"] for i in body["items"]] == [item_id] and body["usage"]["usedBytes"] == used
+        assert all(k.startswith("uploads/") for k in set(store.objects) - {f"{ws}/{item_id}"})
+        # the copy fails: not ready, a later complete finishes it
+        late = _start(c["editor"], ws)
+        store.put(late["upload"]["url"], JPEG)
+        store.fail["copy"] = "ReadTimeoutError"
+        r = c["editor"].post(media_url(ws, f"/{late['item']['id']}/complete"))
+        assert (r.status_code, code(r)) == (503, "MEDIA_STORE_UNAVAILABLE")
+        assert len(c["viewer"].get(media_url(ws)).json()["items"]) == 1
+        store.fail = {"delete": "ConnectTimeoutError"}  # copied, but the upload key stays: still ready
+        with caplog.at_level(logging.WARNING, logger="bdm.api.media"):
+            assert c["editor"].post(media_url(ws, f"/{late['item']['id']}/complete")).status_code == 200
+        assert "media upload object delete failed: ConnectTimeoutError" in caplog.text
+        assert len(c["viewer"].get(media_url(ws)).json()["items"]) == 2
+    with get_session_factory()() as db:
+        assert not any(i.storage_key.startswith("uploads/") for i in db.query(MediaItem).filter(MediaItem.status == "ready"))

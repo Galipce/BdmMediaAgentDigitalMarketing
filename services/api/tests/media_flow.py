@@ -59,6 +59,12 @@ class FakeStore:
         self._check("read_start", key)
         return self.objects[key][:length]
 
+    def copy(self, source: str, target: str) -> None:
+        self._check("copy", source)
+        if source not in self.objects:
+            raise StoreFailure("NoSuchKey")
+        self.objects[target] = self.objects[source]
+
     def delete(self, key: str) -> None:
         self._check("delete", key)
         if self.delete_gate is not None:

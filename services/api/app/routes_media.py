@@ -25,6 +25,7 @@ from .config import (
     MEDIA_DOWNLOAD_LINK_SECONDS,
     MEDIA_STALE_UPLOAD_HOURS,
     MEDIA_UPLOAD_LINK_SECONDS,
+    MEDIA_UPLOAD_PREFIX,
     MEDIA_WORKSPACE_QUOTA_BYTES,
 )
 from .db import get_db
@@ -197,7 +198,7 @@ def start_upload(
         name=data["name"],
         tags=[],
         search_key=search_key(data["name"], []),
-        storage_key=f"{ws.id}/{generate_uuid7()}",
+        storage_key=f"{MEDIA_UPLOAD_PREFIX}{ws.id}/{generate_uuid7()}",  # signed for writing; F-2
         duration_seconds=data.get("duration"),
         width=data.get("width"),
         height=data.get("height"),
@@ -259,9 +260,24 @@ def complete_upload(
         _reject(db, s, item, "MEDIA_TYPE_UNSUPPORTED")
     if found != item.mime:
         _reject(db, s, item, "MEDIA_TYPE_MISMATCH")
+    # review F-2: the checked file moves to a key no link may ever write to; a PUT still made with the
+    # upload link (it lives 10 minutes) lands under the upload prefix, outside the library and the
+    # space, and the bucket's one-day rule removes it
+    upload_key, final_key = item.storage_key, f"{ws.id}/{item.id}"
+    try:
+        s.copy(upload_key, final_key)
+    except StoreFailure as exc:
+        logger.warning("media complete copy failed: %s", exc.kind)
+        db.rollback()
+        raise media_error("MEDIA_STORE_UNAVAILABLE") from None
+    item.storage_key = final_key
     item.status = "ready"
     item.ready_at = now_utc()
     db.commit()
+    try:
+        s.delete(upload_key)
+    except StoreFailure as exc:  # the bucket's one-day rule for the upload prefix removes it
+        logger.warning("media upload object delete failed: %s", exc.kind)
     return {"item": _payload(item, _preview(s, item))}
 
 
