@@ -262,6 +262,36 @@ def test_viewer_refused_other_workspace_never_used(api_client: TestClient, db_se
         assert g.full_calls == [thread]
 
 
+def test_other_company_connection_never_used_verify_r1_f2(api_client: TestClient, db_session: Session, fixed_now):
+    """VERIFY round 1 F-2 (AC-13): another company has its own connected Gmail (the same address,
+    another token, no text-reading permission, linked first). This company's reply draft reads with
+    this company's token only; with this company's connection gone, the other one is never taken in
+    its place."""
+    from app.models import GmailConnection
+    from tests.gmail_flow import REFRESH_TOKEN, connect
+
+    with fake_ai(), fake_gmail() as g:
+        s = Setup()
+        other_ws = create_workspace(s.owner, "Diğer Creator", "creator")
+        g.refresh_token, g.text_read_granted = "1//rt-BASKA-SIRKET-0017-zyxwvutsrq", False
+        assert "gmail=connected" in connect(s.owner, other_ws["id"]).text
+        g.refresh_token, g.text_read_granted = REFRESH_TOKEN, True
+        s, d, thread = replied(g, s)
+        g.refreshed.clear()
+        resp = prepare_reply(s.editor, s, d["id"])
+        assert resp.status_code == 201, resp.text
+        assert g.refreshed == [REFRESH_TOKEN] and g.full_calls == [thread]
+        # this company's connection removed: not linked — the other company's is not used instead
+        db_session.query(GmailConnection).filter(GmailConnection.workspace_id == s.ws["id"]).delete()
+        db_session.commit()
+        g.refreshed.clear()
+        resp = prepare_reply(s.editor, s, d["id"])
+        assert (resp.status_code, code(resp)) == (409, "GMAIL_NOT_LINKED"), resp.text
+        assert g.refreshed == [] and g.full_calls == [thread]
+        db_session.expire_all()
+        assert db_session.get(GmailConnection, other_ws["id"]) is not None  # still there, untouched
+
+
 def test_answered_draft_deleted_meanwhile_no_draft_no_slot_review_f5(api_client: TestClient, db_session: Session, fixed_now):
     """Review round 1 F-5: the answered draft is deleted while Gmail answers — no unlinked "Re:" draft
     is saved, no slot is taken and the model is never asked."""

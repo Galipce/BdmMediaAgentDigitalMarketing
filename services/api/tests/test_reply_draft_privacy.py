@@ -90,6 +90,34 @@ def test_reply_text_never_stored_or_logged(
             assert row[0] == "<CAF-reply-0017@mail.lavanta-ornek.com>" and row[1] is not None
 
 
+def test_unexpected_read_failure_keeps_text_out_verify_r1_f1(
+    api_client: TestClient, db_session: Session, fixed_now, caplog: pytest.LogCaptureFixture
+):
+    """VERIFY round 1 F-1 (AC-9): the Gmail read fails with an unexpected error whose message carries
+    the reply's text (as a parser or driver error might) — the text is in no answer, log or row; the
+    member gets the fixed REPLY_READ_FAILED, no slot is taken and the model is never asked."""
+    caplog.set_level(logging.DEBUG)
+    with fake_ai() as ai, fake_gmail() as g:
+        s, d, _thread = replied(g)
+        start_used, asked = s.owner.get(s.base).json()["quota"]["used"], len(ai.payloads)
+
+        def boom(access_token: str, thread_id: str, timeout: float | None = None):
+            raise RuntimeError(f"could not parse part: Merhaba, {SECRET} kodlu ürün — Ayşe GIZLIAD <{EMAIL}>")
+
+        g.thread_full = boom  # type: ignore[method-assign]
+        resp = prepare_reply(s.editor, s, d["id"])
+        assert resp.status_code == 502, resp.text
+        assert resp.json()["error"]["code"] == "REPLY_READ_FAILED"
+        for never in (SECRET, "GIZLIAD", "could not parse"):
+            assert never not in resp.text, never
+            assert never not in caplog.text, never
+        assert "RuntimeError" in caplog.text  # logged by type only
+        db_session.expire_all()
+        stored = _everything_stored(db_session)
+        assert SECRET not in stored and "GIZLIAD" not in stored
+        assert s.owner.get(s.base).json()["quota"]["used"] == start_used and len(ai.payloads) == asked
+
+
 def test_gmail_read_only_during_the_request(api_client: TestClient, db_session: Session, fixed_now):
     """R-8: the text is read when a member asks, each time again; viewing drafts never reads it."""
     with fake_ai(), fake_gmail() as g:
