@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MEDIA_KIND_LABELS,
   foldKey,
@@ -54,6 +54,17 @@ export function MediaPanel({ workspace, onDenied, api = mediaApi }: MediaPanelPr
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  // VERIFY r1 UI-2: where the keyboard goes once the list is drawn again — the title after coming back
+  // from a file or the upload screen, the search box after "Filtreleri temizle"
+  const [landing, setLanding] = useState<"title" | "search" | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!landing || view.name !== "list") return;
+    (landing === "title" ? titleRef.current : searchRef.current)?.focus();
+    setLanding(null);
+  }, [landing, view]);
 
   const load = useCallback(
     async (quiet = false) => {
@@ -83,6 +94,7 @@ export function MediaPanel({ workspace, onDenied, api = mediaApi }: MediaPanelPr
   const backToList = (message?: string) => {
     setNotice(message ?? null);
     setView({ name: "list" });
+    setLanding("title");
     void load(true);
   };
 
@@ -124,7 +136,7 @@ export function MediaPanel({ workspace, onDenied, api = mediaApi }: MediaPanelPr
       <style>{`.bdm-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none}
 @media (max-width: 640px){.bdm-media-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bdm-media-head{flex-direction:column;align-items:stretch!important}}`}</style>
       <div className="bdm-media-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <h1 id="media-title" style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>Medya</h1>
+        <h1 id="media-title" ref={titleRef} tabIndex={-1} style={{ margin: 0, fontSize: 28, fontWeight: 700, outline: "none" }}>Medya</h1>
         {canWrite && ready && (
           <button type="button" style={primaryButton} onClick={() => setView({ name: "upload" })}>
             Yükle
@@ -214,6 +226,7 @@ export function MediaPanel({ workspace, onDenied, api = mediaApi }: MediaPanelPr
                   <label htmlFor="media-q" style={{ fontSize: 14, fontWeight: 600 }}>Ara</label>
                   <input
                     id="media-q"
+                    ref={searchRef}
                     type="search"
                     value={query}
                     placeholder="Dosya adı ya da etiket"
@@ -282,6 +295,7 @@ export function MediaPanel({ workspace, onDenied, api = mediaApi }: MediaPanelPr
                     onClick={() => {
                       setQuery("");
                       setFilter("all");
+                      setLanding("search");
                     }}
                   >
                     Filtreleri temizle

@@ -45,6 +45,9 @@ export function MediaDetail({ workspaceId, item, canWrite, canDelete, api, onBac
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
+  // VERIFY r1 UI-2: opening a file moves the keyboard to its name (or, when it is gone, to the way back)
+  const landing = useRef<HTMLElement>(null);
+  useEffect(() => landing.current?.focus(), [gone]);
   const closeDialog = useCallback(() => {
     setConfirming(false);
     setTimeout(() => deleteRef.current?.focus(), 0);
@@ -69,6 +72,7 @@ export function MediaDetail({ workspaceId, item, canWrite, canDelete, api, onBac
 
   const back = (
     <a
+      ref={gone || !item ? (landing as React.RefObject<HTMLAnchorElement>) : undefined}
       href="#medya"
       onClick={(e) => {
         e.preventDefault();
@@ -157,7 +161,7 @@ export function MediaDetail({ workspaceId, item, canWrite, canDelete, api, onBac
       ) : (
         <div aria-hidden="true" style={{ width: "100%", height: 320, borderRadius: 14, background: "#000000" }} />
       )}
-      <h2 id="media-detail-title" style={{ margin: 0, fontSize: 20, fontWeight: 700, overflowWrap: "anywhere" }}>
+      <h2 id="media-detail-title" ref={landing as React.RefObject<HTMLHeadingElement>} tabIndex={-1} style={{ margin: 0, fontSize: 20, fontWeight: 700, overflowWrap: "anywhere", outline: "none" }}>
         {item.name}
       </h2>
       <p data-testid="media-facts" style={{ margin: 0, fontSize: 14, color: ui.muted }}>{facts}</p>

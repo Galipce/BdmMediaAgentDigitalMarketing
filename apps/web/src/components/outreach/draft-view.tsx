@@ -85,6 +85,12 @@ export function DraftView(props: DraftViewProps) {
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  // VERIFY r1 UI-2: a reply draft just prepared opens here; the keyboard lands on "Cevap taslağı hazır."
+  const replyReadyRef = useRef<HTMLParagraphElement>(null);
+  const replyReady = props.replyReady ?? null;
+  useEffect(() => {
+    if (replyReady) replyReadyRef.current?.focus();
+  }, [replyReady]);
   const dialogRef = useRef<HTMLElement>(null);
   const deletingRef = useRef(deleting);
   deletingRef.current = deleting;
@@ -154,7 +160,7 @@ export function DraftView(props: DraftViewProps) {
   return (
     <div data-testid="draft-view" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {props.replyReady && (
-        <p role="status" data-testid="reply-ready" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#6EE7B7" }}>Cevap taslağı hazır.</p>
+        <p role="status" ref={replyReadyRef} tabIndex={-1} data-testid="reply-ready" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#6EE7B7", outline: "none" }}>Cevap taslağı hazır.</p>
       )}
       <section aria-labelledby="dd-title" aria-busy={saving} style={{ ...card, display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>

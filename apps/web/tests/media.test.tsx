@@ -63,6 +63,7 @@ describe("Media library (spec 0017)", () => {
     fireEvent.click(byText(container, "İlk dosyayı yükle")!);
     await tick();
     assert.match(container.textContent!, /Dosya yükle/);
+    assert.equal(document.activeElement?.id, "upload-title"); // VERIFY r1 UI-2: the keyboard follows the screen
     assert.equal(container.querySelector("[data-testid='upload-limits']")?.textContent,
       "JPG, PNG, WebP en fazla 20 MB · MP4, MOV en fazla 500 MB · kalan alan 20,0 GB");
     // the keyboard path: a real button opens the file chooser; the input itself is out of the tab order
@@ -95,6 +96,7 @@ describe("Media library (spec 0017)", () => {
     fireEvent.click(byText(container, "‹ Medyaya dön")!);
     await tick();
     assert.deepEqual(names(container), ["kahvalti-tabagi.jpg"]);
+    assert.equal(document.activeElement?.id, "media-title");
     unmount();
   });
 
@@ -125,7 +127,7 @@ describe("Media library (spec 0017)", () => {
       file("bahce-masalar.webp", "image/webp", 400),
     ]);
     await tick(60);
-    const alerts = [...container.querySelectorAll("li[role='alert']")].map((li) => li.textContent);
+    const alerts = [...container.querySelectorAll("ul > li > [role='alert']")].map((li) => li.textContent);
     assert.deepEqual(alerts, [
       "menu.pdf — yüklenmediBu dosya türü desteklenmiyor. Görsel (JPG, PNG, WebP) ya da video (MP4, MOV) yükleyin.",
       "tanitim-uzun.mov — yüklenmediVideo en fazla 500 MB olabilir (bu dosya 1,2 GB).",
@@ -134,11 +136,13 @@ describe("Media library (spec 0017)", () => {
       "gorsel.png — yüklenmediDosyanın içeriği uzantısıyla uyuşmuyor.",
       "bahce-masalar.webp — yüklenmediBağlantı koptu.Tekrar dene",
     ]);
+    assert.equal(container.querySelectorAll("li[role]").length, 0); // VERIFY r1 UI-1: a list item stays a list item
+    assert.deepEqual(await axeViolations(container), []);
     // the screen's checks sent nothing for the first four
     assert.deepEqual(log.filter((l) => l.startsWith("start")), ["start gorsel.png image/png 500", "start bahce-masalar.webp image/webp 400"]);
     fireEvent.click(container.querySelector("button[aria-label='Tekrar dene: bahce-masalar.webp']")!);
     await tick(60);
-    assert.equal(container.querySelectorAll("li[role='alert']").length, 5);
+    assert.equal(container.querySelectorAll("ul > li > [role='alert']").length, 5);
     assert.ok([...container.querySelectorAll("li [role='status']")].some((s) => s.textContent === "bahce-masalar.webp Yüklendi"));
     // review F-3: only the upload whose PUT was lost is given back; a rejected one the server already removed
     assert.deepEqual(log.filter((l) => l.startsWith("remove")), ["remove u101"]);
@@ -166,8 +170,10 @@ describe("Media library (spec 0017)", () => {
     assert.equal(container.querySelector("[data-testid='media-count']")?.textContent, "0 dosya");
     assert.deepEqual(await axeViolations(container), []);
     fireEvent.click(byText(container, "Filtreleri temizle")!);
+    await tick();
     assert.equal(names(container).length, 4);
     assert.equal(q.value, "");
+    assert.equal(document.activeElement, container.querySelector("#media-q")); // VERIFY r1 UI-2
     unmount();
   });
 
@@ -175,6 +181,7 @@ describe("Media library (spec 0017)", () => {
     const { container, unmount, log } = await mount(wsOf("editor"), [KAHVALTI]);
     fireEvent.click(byText(container, "kahvalti-tabagi.jpg")!);
     await tick();
+    assert.equal(document.activeElement?.id, "media-detail-title"); // VERIFY r1 UI-2
     assert.equal(container.querySelector("[data-testid='media-facts']")?.textContent,
       "JPG · 2,4 MB · 1920×1440 · yükleyen mert@ornek.com · 11 Ara 2026 10:12");
     const img = container.querySelector("img")!;
@@ -273,6 +280,7 @@ describe("Media library (spec 0017)", () => {
     assert.ok(log.includes("remove m1"));
     assert.equal(container.querySelector("p[role='status']")?.textContent, "kahvalti-tabagi.jpg silindi.");
     assert.deepEqual(names(container), ["bahce-masalar.webp"]);
+    assert.equal(document.activeElement?.id, "media-title"); // VERIFY r1 UI-2
     unmount();
   });
 
@@ -298,6 +306,7 @@ describe("Media library (spec 0017)", () => {
     fireEvent.click(byText(gone.container, "kahvalti-tabagi.jpg")!);
     await tick();
     assert.match(gone.container.querySelector("[role='alert']")!.textContent!, /Dosya bulunamadı\./);
+    assert.equal(document.activeElement?.textContent?.trim(), "‹ Medyaya dön"); // VERIFY r1 UI-2
     gone.unmount();
   });
 

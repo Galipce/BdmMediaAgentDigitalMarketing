@@ -81,11 +81,13 @@ describe("Reply draft (spec 0017)", () => {
     await tick();
     assert.equal(section(container)!.querySelector("[role='status']")!.textContent, "Cevap taslağı hazırlanıyor… Bu birkaç saniye sürebilir.");
     assert.equal(byText(container, "Cevap taslağı hazırla"), undefined); // never twice at once
+    assert.equal(document.activeElement, section(container)!.querySelector("[role='status']")); // VERIFY r1 UI-2
     await act(async () => release());
     await tick();
     void out;
     assert.equal(container.querySelector("[data-testid='reply-ready']")?.textContent, "Cevap taslağı hazır.");
     assert.equal(container.querySelector("[data-testid='reply-ready']")?.getAttribute("role"), "status");
+    assert.equal(document.activeElement, container.querySelector("[data-testid='reply-ready']")); // VERIFY r1 UI-2
     const view = container.querySelector("[data-testid='draft-view']")!;
     assert.match(view.querySelector("[data-testid='reply-of']")!.textContent!, /^Cevaba yanıt · 11 Ara 2026 13:05$/);
     assert.equal((view.querySelector("#dd-subject") as HTMLInputElement).value, "Re: Yaz koleksiyonu için iş birliği");
@@ -147,6 +149,7 @@ describe("Reply draft (spec 0017)", () => {
     const alert = () => v.container.querySelector("[data-testid='reply-draft-failure']")!;
     assert.equal(alert().getAttribute("role"), "alert");
     assert.equal(alert().textContent, "Cevap Gmail'de bulunamadı (silinmiş olabilir). Hak düşmedi.");
+    assert.equal(document.activeElement, alert()); // VERIFY r1 UI-2: the keyboard is on the refusal, not the page's top
     assert.deepEqual(v.events, []); // a 404 about the reply is not a lost brand or role
     assert.equal(v.container.querySelector("[data-testid='reply-ready']"), null);
     answer = failure(504, "AI_TIMEOUT", "Taslak hazırlanamadı.");

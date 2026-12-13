@@ -213,6 +213,16 @@ const AI_CODES = ["AI_TIMEOUT", "AI_UNAVAILABLE", "AI_REFUSED", "AI_BAD_OUTPUT"]
 export function ReplyDraftStart({ blocker, lastFrom, lastAt, manager, busy, failure, remaining, onPrepare, onReconnect }: ReplyDraftStartProps) {
   const [language, setLanguage] = React.useState<"tr" | "en">("tr");
   const [instruction, setInstruction] = React.useState("");
+  // VERIFY r1 UI-2: the pressed button goes away while the draft is prepared; the keyboard follows the
+  // screen to "hazırlanıyor" and then to a refusal, instead of falling back to the top of the page
+  const busyRef = React.useRef<HTMLParagraphElement>(null);
+  const failureRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (busy) busyRef.current?.focus();
+  }, [busy]);
+  React.useEffect(() => {
+    if (failure) failureRef.current?.focus();
+  }, [failure]);
   if (blocker === "role" || blocker === "no_reply" || blocker === "not_linked") return null;
   const panel: React.CSSProperties = { padding: "16px 20px", borderRadius: 14, background: ui.surface, border: `1px solid ${ui.border}` };
   if (blocker === "only_auto") {
@@ -245,7 +255,7 @@ export function ReplyDraftStart({ blocker, lastFrom, lastAt, manager, busy, fail
   if (busy) {
     return (
       <section aria-label="Cevap taslağı" data-testid="reply-draft" style={panel}>
-        <p role="status" style={{ margin: 0, fontSize: 15 }}>Cevap taslağı hazırlanıyor… Bu birkaç saniye sürebilir.</p>
+        <p role="status" ref={busyRef} tabIndex={-1} style={{ margin: 0, fontSize: 15, outline: "none" }}>Cevap taslağı hazırlanıyor… Bu birkaç saniye sürebilir.</p>
       </section>
     );
   }
@@ -285,7 +295,7 @@ export function ReplyDraftStart({ blocker, lastFrom, lastAt, manager, busy, fail
         </p>
       </form>
       {failure && (
-        <div role="alert" data-testid="reply-draft-failure" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", borderRadius: 10, background: ui.errorBg, border: `1px solid ${ui.errorBd}`, color: ui.errorFg, fontSize: 14, lineHeight: 1.5 }}>
+        <div role="alert" ref={failureRef} tabIndex={-1} data-testid="reply-draft-failure" style={{ outline: "none", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", borderRadius: 10, background: ui.errorBg, border: `1px solid ${ui.errorBd}`, color: ui.errorFg, fontSize: 14, lineHeight: 1.5 }}>
           <span>{replyFailureText(failure)}</span>
           {(AI_CODES.includes(failure.code) || failure.code === "REPLY_READ_FAILED" || failure.code === "OFFLINE") && (
             <button type="button" onClick={() => onPrepare({ language, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) })} style={{ ...secondaryButton, minHeight: 44, fontSize: 14 }}>

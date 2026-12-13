@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { MEDIA_MESSAGES, formatBytes, mediaUploadProblem, type MediaUploadInput } from "@bdm/shared";
 import type { MediaApi } from "../../lib/media-client";
 import { primaryButton, secondaryButton, ui } from "../ui";
@@ -27,6 +27,9 @@ const ACCEPT = "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.
 
 export function MediaUpload({ workspaceId, api, remainingBytes, onUploaded, onBack }: MediaUploadProps) {
   const input = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // VERIFY r1 UI-2: the keyboard lands on this screen's title, not back at the top of the page
+  useEffect(() => heading.current?.focus(), []);
   const [rows, setRows] = useState<Row[]>([]);
   const [remaining, setRemaining] = useState(remainingBytes);
   const [dragging, setDragging] = useState(false);
@@ -106,7 +109,7 @@ export function MediaUpload({ workspaceId, api, remainingBytes, onUploaded, onBa
       >
         ‹ Medyaya dön
       </a>
-      <h1 id="upload-title" style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Dosya yükle</h1>
+      <h1 id="upload-title" ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: 24, fontWeight: 700, outline: "none" }}>Dosya yükle</h1>
       <section
         aria-label="Dosya seç"
         data-testid="drop-zone"
@@ -217,26 +220,30 @@ function UploadRow({ row, onRetry }: { row: Row; onRetry: (row: Extract<Row, { s
   const title = <span style={{ fontSize: 14, fontWeight: 600, color: ui.errorFg, overflowWrap: "anywhere" }}>{row.name} — yüklenmedi</span>;
   if (row.state === "network") {
     return (
-      <li role="alert" style={{ ...failed, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {title}
-          <span style={{ fontSize: 13, color: ui.errorFg }}>{MEDIA_MESSAGES.network}</span>
-        </span>
-        <button
-          type="button"
-          aria-label={`Tekrar dene: ${row.name}`}
-          style={{ ...secondaryButton, minHeight: 44, fontSize: 14 }}
-          onClick={() => onRetry(row)}
-        >
-          Tekrar dene
-        </button>
+      <li style={{ listStyle: "none" }}>
+        <div role="alert" style={{ ...failed, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {title}
+            <span style={{ fontSize: 13, color: ui.errorFg }}>{MEDIA_MESSAGES.network}</span>
+          </span>
+          <button
+            type="button"
+            aria-label={`Tekrar dene: ${row.name}`}
+            style={{ ...secondaryButton, minHeight: 44, fontSize: 14 }}
+            onClick={() => onRetry(row)}
+          >
+            Tekrar dene
+          </button>
+        </div>
       </li>
     );
   }
   return (
-    <li role="alert" style={{ ...failed, display: "flex", flexDirection: "column", gap: 4 }}>
-      {title}
-      <span style={{ fontSize: 13, color: ui.errorFg }}>{row.message}</span>
+    <li style={{ listStyle: "none" }}>
+      <div role="alert" style={{ ...failed, display: "flex", flexDirection: "column", gap: 4 }}>
+        {title}
+        <span style={{ fontSize: 13, color: ui.errorFg }}>{row.message}</span>
+      </div>
     </li>
   );
 }
