@@ -9,6 +9,7 @@ const React = await import("react");
 const { render, fireEvent, act, configure } = await import("@testing-library/react");
 configure({ asyncUtilTimeout: 5000 });
 const { MediaPanel } = await import("../src/components/media/media-panel.tsx");
+const { MediaDetail } = await import("../src/components/media/media-detail.tsx");
 
 const tick = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const byText = (root: Element, text: string) =>
@@ -308,6 +309,18 @@ describe("Media library (spec 0017)", () => {
     assert.match(gone.container.querySelector("[role='alert']")!.textContent!, /Dosya bulunamadı\./);
     assert.equal(document.activeElement?.textContent?.trim(), "‹ Medyaya dön"); // VERIFY r1 UI-2
     gone.unmount();
+  });
+
+  it("an open file that drops out of the list moves the keyboard to the way back (review r5 F-2)", async () => {
+    const fake = fakeMedia([KAHVALTI]);
+    const props = { workspaceId: "w1", canWrite: true, canDelete: true, api: fake.api, onBack: () => {}, onChanged: () => {}, onDeleted: () => {} };
+    const v = render(React.createElement(MediaDetail, { ...props, item: KAHVALTI }));
+    await tick();
+    assert.equal(document.activeElement?.id, "media-detail-title");
+    v.rerender(React.createElement(MediaDetail, { ...props, item: null }));
+    await tick();
+    assert.equal(document.activeElement?.textContent?.trim(), "‹ Medyaya dön");
+    v.unmount();
   });
 
   it("phone width: the grid becomes two columns, the header stacks (AC-6)", async () => {

@@ -87,10 +87,11 @@ export function DraftView(props: DraftViewProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
   // VERIFY r1 UI-2: a reply draft just prepared opens here; the keyboard lands on "Cevap taslağı hazır."
   const replyReadyRef = useRef<HTMLParagraphElement>(null);
-  const replyReady = props.replyReady ?? null;
+  // review r5 F-1: keyed on "is there a ready note", not on the prop object the panel makes anew each draw
+  const hasReplyReady = Boolean(props.replyReady);
   useEffect(() => {
-    if (replyReady) replyReadyRef.current?.focus();
-  }, [replyReady]);
+    if (hasReplyReady) replyReadyRef.current?.focus();
+  }, [hasReplyReady]);
   const dialogRef = useRef<HTMLElement>(null);
   const deletingRef = useRef(deleting);
   deletingRef.current = deleting;

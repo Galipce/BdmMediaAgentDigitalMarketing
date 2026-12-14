@@ -46,8 +46,10 @@ export function MediaDetail({ workspaceId, item, canWrite, canDelete, api, onBac
   const [deleting, setDeleting] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   // VERIFY r1 UI-2: opening a file moves the keyboard to its name (or, when it is gone, to the way back)
+  // review r5 F-2: also when the file drops out of the list while open (item becomes null, gone stays false)
   const landing = useRef<HTMLElement>(null);
-  useEffect(() => landing.current?.focus(), [gone]);
+  const away = gone || !item;
+  useEffect(() => landing.current?.focus(), [away]);
   const closeDialog = useCallback(() => {
     setConfirming(false);
     setTimeout(() => deleteRef.current?.focus(), 0);
@@ -72,7 +74,7 @@ export function MediaDetail({ workspaceId, item, canWrite, canDelete, api, onBac
 
   const back = (
     <a
-      ref={gone || !item ? (landing as React.RefObject<HTMLAnchorElement>) : undefined}
+      ref={away ? (landing as React.RefObject<HTMLAnchorElement>) : undefined}
       href="#medya"
       onClick={(e) => {
         e.preventDefault();
@@ -84,7 +86,7 @@ export function MediaDetail({ workspaceId, item, canWrite, canDelete, api, onBac
     </a>
   );
 
-  if (gone || !item) {
+  if (away) {
     return (
       <section aria-label="Dosya" style={{ display: "flex", flexDirection: "column", gap: 16, textAlign: "left" }}>
         {back}

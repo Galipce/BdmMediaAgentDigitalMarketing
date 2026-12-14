@@ -97,6 +97,28 @@ describe("Reply draft (spec 0017)", () => {
     unmount();
   });
 
+  it("'Cevap taslağı hazır.' takes the keyboard once; the list arriving later never takes it back (review r5 F-1)", async () => {
+    const lister = fakeOutreach([sentDraft(APPROVED_EMAIL, { reply: REPLY })]).api as unknown as { list: (...a: unknown[]) => Promise<unknown> };
+    let hold = false;
+    let releaseList: () => void = noop;
+    const { container, unmount } = await open("editor", {
+      overrides: {
+        list: (...a: unknown[]) =>
+          hold ? new Promise((r) => { releaseList = () => r(lister.list(...a)); }) : lister.list(...a),
+      },
+    });
+    hold = true;
+    fireEvent.click(byText(container, "Cevap taslağı hazırla")!);
+    await tick();
+    assert.equal(document.activeElement, container.querySelector("[data-testid='reply-ready']"));
+    const subject = container.querySelector("#dd-subject") as HTMLInputElement;
+    subject.focus();
+    await act(async () => releaseList()); // the panel draws again with the new list
+    await tick();
+    assert.equal(document.activeElement, subject);
+    unmount();
+  });
+
   it("the request carries the chosen language and instruction; a long reply's cut is noted (R-13)", async () => {
     const { container, out, unmount } = await open("manager", {
       overrides: {},
