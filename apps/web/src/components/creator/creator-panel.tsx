@@ -152,6 +152,9 @@ export function CreatorPanel({
         setAnalysis({ status: "ready", value: now.data });
         const after = now.data.analysis?.generatedAt ?? null;
         if (after !== null && after !== before) return; // it was made after all
+      } else if (isDenied(now)) {
+        onDenied(); // review 2 L-1: the role or session went away meanwhile
+        return;
       }
       setAnalysisError({ code: res.code, message: res.message, unknown: true });
       return;

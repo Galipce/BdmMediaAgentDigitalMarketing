@@ -101,13 +101,15 @@ def test_past_the_time_limit_nothing_is_saved(api_client: TestClient, db_session
         assert s.viewer.get(analysis_url(s.ws["id"])).json()["running"] is False
 
 
-def test_reads_that_use_up_the_time_are_a_time_out(api_client: TestClient, db_session: Session, fixed_now, monkeypatch: pytest.MonkeyPatch):
+def test_reads_that_use_up_the_time_are_a_time_out(api_client: TestClient, db_session: Session, fixed_now, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture):
     """Review round 1 M-1: Instagram reads get what is left of the 90 s as one budget; when the client
     runs out of it, the answer is ANALYSIS_TIMEOUT (not "Instagram busy") and nothing is saved."""
+    import logging
     import time
 
     from app.instagram_client import InstagramFailure
 
+    caplog.set_level(logging.INFO)
     monkeypatch.setattr(routes_creator, "CREATOR_ANALYSIS_TIMEOUT_SECONDS", routes_creator.SAVE_MARGIN_SECONDS + 0.5)
     with fake_instagram() as ig, fake_creator_ai() as ai:
         s = Setup()
@@ -124,6 +126,8 @@ def test_reads_that_use_up_the_time_are_a_time_out(api_client: TestClient, db_se
         assert r.status_code == 504 and r.json()["error"]["code"] == "ANALYSIS_TIMEOUT"
         assert 0 < budgets[0] <= 0.5
         assert ai.payloads == []
+        assert "creator analysis outcome=ANALYSIS_TIMEOUT" in caplog.text  # review 2 I-1
+        assert "outcome=INSTAGRAM_BUSY" not in caplog.text
         _nothing_saved(db_session)
 
 

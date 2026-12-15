@@ -342,8 +342,9 @@ def test_one_time_budget_for_every_page():
     with pytest.raises(InstagramFailure) as exc:
         ig.recent_posts(LONG, 50, 0.5)
     assert exc.value.code == "INSTAGRAM_BUSY"
-    assert len(seen) == 2  # the third page is never asked for: no time left
-    assert time.monotonic() - began < 1.2
+    # without one budget all 5 pages are read (1.5 s); with it, 2 (or 3 on a slow machine: review 2 I-3)
+    assert len(seen) in (2, 3)
+    assert time.monotonic() - began < 1.45
     # the same budget runs through the four demographic reads
     def demographics(req: httpx.Request) -> httpx.Response:
         time.sleep(0.3)
@@ -354,7 +355,7 @@ def test_one_time_budget_for_every_page():
     ig, seen = client(demographics)
     with pytest.raises(InstagramFailure):
         ig.audience(LONG, "1789", 0.5)
-    assert len(seen) == 2
+    assert len(seen) in (2, 3)  # never all 4
 
 
 def test_http_library_never_logs_the_token_or_secret(caplog: pytest.LogCaptureFixture):

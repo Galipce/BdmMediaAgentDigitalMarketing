@@ -179,6 +179,19 @@ describe("Creator analysis screen (spec 0018)", () => {
     assert.ok(lost.f.log.filter((c) => c === "an.get").length >= 2); // read again after the loss
     assert.ok(button(alert, "Tekrar dene"));
     lost.unmount();
+    // review 2 L-1: the re-read says the role is gone: the page reads the member again
+    let reads = 0;
+    const gone = await screen("editor", READY, {
+      analysis: {
+        get: async () => (++reads === 1 ? { ok: true, data: READY } : gone.f.failure(403, "WORKSPACE_FORBIDDEN", "Bu şirkete erişiminiz yok.")),
+        start: async () => ({ ...gone.f.failure(0, "OFFLINE", "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin."), offline: true }),
+      },
+    });
+    fireEvent.click(button(gone.container, "Analizi yenile")!);
+    await tick();
+    assert.equal(gone.denied(), 1);
+    assert.doesNotMatch(gone.container.querySelector("[data-testid='analysis-alert']")!.textContent!, /Sunucuya ulaşılamıyor/);
+    gone.unmount();
   });
 
   it("no posts: the fixed message, no retry; a broken connection reloads the card", async () => {

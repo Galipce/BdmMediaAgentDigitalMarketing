@@ -186,11 +186,11 @@ def start_analysis(
                 ig.audience(token, profile.user_id, deadline.left()) if profile.followers >= AUDIENCE_MIN_FOLLOWERS else None
             )
         except InstagramFailure as failure:
-            outcome = failure.code
-            if failure.code == "INSTAGRAM_BROKEN":
-                mark_broken(db, ws_id, linked_at)
             if failure.code == "INSTAGRAM_BUSY":
                 deadline.left()  # the reads used up the 90 s: a time-out, not a busy Instagram (review M-1)
+            outcome = failure.code  # after the time check, so the log names a time-out as one (review 2 I-1)
+            if failure.code == "INSTAGRAM_BROKEN":
+                mark_broken(db, ws_id, linked_at)
             raise _ig(failure) from None
         computed = compute(posts)
         audience = audience_shares(audience_raw)
