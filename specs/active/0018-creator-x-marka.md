@@ -11,8 +11,14 @@
   üretilir ve kaydedilir. CLARIFY kararları C-0–C-7: Galip Badem, 2026-12-15 (önerilerin aynen kabulü —
   "devam et"); C-4 veri aktarımı kararı insanın, hukuki görüş alınmadı. Yol haritası sırası değişir: bu
   iş ADR 0002'deki "AI içerik stüdyosu"nun önüne geçer (PLAN'da ADR ile kayda geçer).
-- Design: https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1797334611-ec56`, 2026-12-15, 0015–0017
+- Design: https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1797336528-5619`, 2026-12-15, 0015–0017
   görsel diliyle; "Spec 0018 — Creator x Marka" bölümü (C-7, G-1)
+- Revision 1 (2026-12-15, Galip Badem, "onaylıyorum"; plan R-1, BUILD adım 3): Meta'nın medya referansı
+  gönderi açıklamasını (`caption`) ve Reels ayrımını (`media_product_type`) "yalnızca Facebook Login"
+  olarak işaretliyor; Instagram Login'de gelip gelmedikleri belgeden doğrulanamadı. Instagram Login'de
+  kalınır (seçenek A): alanlar istenir, Instagram vermezse analiz onlarsız üretilir (R-7a). Açıklamalar
+  gerçekte gelmezse Facebook Login'e geçiş ayrı bir spec revizyonudur. Tasarım sürümü `1797336528-5619`
+  (`CxmAnalysisStates`e "açıklamalar okunamadı" notu).
 
 ## Intent
 thedidivibe ekibi markalara yazarken creator hesabının gücünü (nişi, kitlesi, en iyi çalışan formatları)
@@ -57,6 +63,11 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   ve üzerindeyse kitle dağılımı (yaş, cinsiyet, ülke, şehir — yalnızca toplu yüzdeler) da okunur; değilse
   analiz kitle bölümü olmadan üretilir ve ekran bunu söyler. Takipçi kullanıcı adları, yorum metinleri,
   mesajlar ve medya dosyaları hiçbir zaman okunmaz (C-3).
+- R-7a — Instagram bir alanı vermezse (Revision 1) analiz o alan olmadan üretilir ve hata sayılmaz:
+  hiçbir gönderide açıklama gelmezse AI biyografi, türler, tarihler ve sayılarla yazar ve analiz kartında
+  "Gönderi açıklamaları Instagram'dan okunamadı; analiz biyografi, türler ve sayılarla sınırlı." notu
+  görünür; Reels ayrımı gelmezse reels "Video" türünde sayılır; kitle dağılımı gelmezse R-7'deki "kitle
+  verisi yok" notu görünür.
 - R-8 — AI'a giden: biyografi, gönderi açıklamaları, gönderi türü ve tarihleri, sayılar ve kitle
   yüzdeleri. Gitmeyen: erişim bilgisi, gönderi bağlantıları ve kimlikleri, medya dosyaları, başka
   hiçbir kişinin adı ya da kullanıcı adı (açıklamalarda geçen `@` adları maskelenir), şirketin ya da
@@ -86,10 +97,11 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
     dönüş hatası (kişisel hesap, izin eksik, vazgeçildi) · bağlı · koptu ("yeniden bağlayın") · kaldırma
     onayı · erişim yakında sona eriyor uyarısı (10 günden az)
   - analiz: henüz yok (Editör/Yönetici: "Analizi başlat"; İzleyici: açıklama) · hazırlanıyor (duyurulur)
-    · hazır (tarih, üreten, dönem) · kitle verisi yok notu (100 takipçi altı) · az gönderi notu (1–4) · günlük hak doldu (kalan
+    · hazır (tarih, üreten, dönem) · kitle verisi yok notu (100 takipçi altı ya da Instagram vermedi) · az gönderi notu (1–4) ·
+    açıklamalar okunamadı notu (R-7a) · günlük hak doldu (kalan
     hak görünür) · başka analiz sürüyor · hata (eski analiz yerinde kalır)
   - telefon genişliği: tek sütun
-- **Design reference:** https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1797334611-ec56`,
+- **Design reference:** https://claude.ai/artifact/WATA7rfPwNpUjstDsxwPSV — sürüm `1797336528-5619`,
   2026-12-15; artboard'lar: `CxmConnect`, `CxmConnected`, `CxmAnalysis`, `CxmAnalysisStates`,
   `CxmDisconnect`, `CxmPhone`. Ekran metinleri tasarımdaki gibidir; analizdeki sayılar ve metinler örnek
   veridir. Bu sürümden sonraki tasarım değişikliği bir spec değişikliğidir (R-08).
@@ -141,7 +153,9 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   hata (G-6).
 - [ ] AC-5 — Instagram'dan yalnızca R-7'deki alanlar okunur (en son 50 gönderi, 30 günlük istatistik);
   100 takipçi altında kitle bölümü olmadan analiz üretilir ve not görünür; yorum metinleri, takipçi
-  adları, mesajlar ve medya dosyaları istenmez.
+  adları, mesajlar ve medya dosyaları istenmez. Instagram açıklamaları, Reels ayrımını ya da kitle
+  dağılımını vermezse analiz yine üretilir: açıklama yoksa "açıklamalar okunamadı" notu görünür ve AI'a
+  açıklama gitmez, Reels ayrımı yoksa reels "Video" sayılır, kitle yoksa kitle notu görünür (R-7a).
 - [ ] AC-6 — AI'a giden istek yalnızca R-8'deki alanları taşır; erişim bilgisi, gönderi bağlantıları ve
   kimlikleri, medya, açıklamalardaki `@` adları (maskelenmiş) ve şirket/marka verisi taşımaz; her
   açıklama en fazla 500 karakterdir (G-7).

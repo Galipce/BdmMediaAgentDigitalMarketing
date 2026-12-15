@@ -123,6 +123,8 @@ export const CreatorAnalysisSchema = z
       .strict(),
     /** R-9, G-6: 1–4 posts */
     fewPosts: z.boolean(),
+    /** R-7a (Revision 1): Instagram gave no caption for any post; the model wrote without them */
+    captionsMissing: z.boolean(),
     text: AnalysisTextSchema,
     audience: AudienceSchema.nullable(),
     topPosts: z.array(TopPostSchema).min(1).max(CREATOR_TOP_POSTS),

@@ -36,6 +36,7 @@ const ANALYSIS = {
     ],
   },
   fewPosts: false,
+  captionsMissing: false,
   text: {
     niche: "Ev yapımı kahvaltı ve hafta sonu keşifleri.",
     topics: ["Kahvaltı tarifleri", "Mekân önerileri"],
@@ -118,6 +119,12 @@ describe("Spec 0018 creator analysis schemas", () => {
       text: { ...ANALYSIS.text, audience: null },
     });
     assert.equal(parsed.success, true);
+  });
+
+  test("captions missing is its own flag (R-7a)", () => {
+    assert.equal(CreatorAnalysisSchema.safeParse({ ...ANALYSIS, captionsMissing: true }).success, true);
+    const { captionsMissing: _omit, ...without } = ANALYSIS;
+    assert.equal(CreatorAnalysisSchema.safeParse(without).success, false);
   });
 
   test("bounds: at most 5 top posts, ranks 1–5, a format needs a post", () => {
