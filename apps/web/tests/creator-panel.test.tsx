@@ -1,0 +1,180 @@
+import { axeViolations } from "./dom-setup.ts";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { wsOf } from "./brands-fixtures.ts";
+import { EMPTY_ANALYSIS, analysisOf, fakeCreator, igConnection } from "./creator-fixtures.ts";
+import type { CreatorAnalysisResponse } from "@bdm/shared";
+
+const React = await import("react");
+const { render, fireEvent, act, findByTestId, configure } = await import("@testing-library/react");
+configure({ asyncUtilTimeout: 5000 });
+const { CreatorPanel } = await import("../src/components/creator/creator-panel.tsx");
+
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const noop = () => {};
+const button = (root: Element, text: string) => [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+const NOW = () => new Date("2026-12-15T12:00:00Z");
+const READY: CreatorAnalysisResponse = { analysis: analysisOf(), remainingToday: 2, running: false };
+
+async function screen(role: "manager" | "editor" | "viewer", analysis: CreatorAnalysisResponse = EMPTY_ANALYSIS, overrides: Record<string, unknown> = {}, connection = igConnection()) {
+  const f = fakeCreator(connection, analysis, overrides);
+  let denied = 0;
+  const v = render(
+    React.createElement(CreatorPanel, { workspace: wsOf(role), onDenied: () => denied++, igApi: f.igApi, analysisApi: f.analysisApi, navigate: noop, now: NOW }),
+  );
+  await findByTestId(v.container, "creator-analysis");
+  await tick();
+  return { ...v, f, denied: () => denied };
+}
+
+describe("Creator analysis screen (spec 0018)", () => {
+  it("no analysis yet: an editor starts it; a viewer only reads (AC-4, AC-9)", async () => {
+    const { container, unmount } = await screen("editor");
+    assert.match(container.textContent!, /Henüz creator analizi yok/);
+    assert.match(container.textContent!, /Ham veriler panelde saklanmaz\./);
+    assert.match(container.textContent!, /Bugün kalan: 3 \/ 3 analiz/);
+    assert.ok(button(container, "Analizi başlat"));
+    assert.deepEqual(await axeViolations(container), []);
+    unmount();
+    const viewer = await screen("viewer");
+    assert.match(viewer.container.textContent!, /Analizi bu şirketin Editörleri ve Yöneticileri başlatır\./);
+    assert.equal(button(viewer.container, "Analizi başlat"), undefined);
+    viewer.unmount();
+  });
+
+  it("starting: the preparing state is announced, then the analysis replaces it (AC-4, AC-10)", async () => {
+    let release: () => void = noop;
+    const held = new Promise<void>((r) => (release = r));
+    const { container, f, unmount } = await screen("editor", EMPTY_ANALYSIS, {
+      analysis: {
+        start: async () => {
+          f.log.push("an.start");
+          await held;
+          return { ok: true, data: READY };
+        },
+      },
+    });
+    const live = container.querySelector("[data-testid='analysis-live']")!;
+    assert.equal(live.getAttribute("role"), "status");
+    fireEvent.click(button(container, "Analizi başlat")!);
+    await tick();
+    assert.match(live.textContent!, /Analiz hazırlanıyor\..*en fazla 90 saniye sürer\./);
+    // a second click does nothing while it runs
+    fireEvent.click(button(container, "Analizi başlat") ?? container);
+    await act(async () => {
+      release();
+      await held;
+    });
+    await tick();
+    assert.equal(f.log.filter((c) => c === "an.start").length, 1);
+    assert.equal(live.textContent, "");
+    assert.match(container.textContent!, /Creator analizi/);
+    unmount();
+  });
+
+  it("the analysis: who, when, period, the panel's numbers, sections and top posts (AC-4)", async () => {
+    const { container, unmount } = await screen("manager", READY);
+    const text = container.textContent!;
+    assert.match(text, /ayse@ornek\.com · 15 Ara 2026/);
+    assert.match(text, /Son 50 gönderi \(12 Eyl – 14 Ara 2026\) · istatistikler son 30 gün/);
+    assert.match(text, /Bugün kalan: 2 \/ 3/);
+    assert.ok(button(container, "Analizi yenile"));
+    const tiles = [...container.querySelectorAll("[aria-label='Özet sayılar'] li")].map((l) => l.textContent!.replace(/ /g, " "));
+    assert.deepEqual(tiles, ["Takipçi18,4 B", "Analiz edilen gönderi50", "30 günlük erişim212 B", "Ort. etkileşim / gönderi1.240"]);
+    for (const heading of ["Niş ve ana konular", "Ton ve dil", "Güçlü formatlar", "Kitle özeti", "En iyi 2 gönderi", "İş birliğine uygun marka kategorileri"]) {
+      assert.ok([...container.querySelectorAll("h3")].some((h) => h.textContent === heading), heading);
+    }
+    const rows = [...container.querySelectorAll("tbody tr")].map((r) => r.textContent);
+    assert.deepEqual(rows, ["Reels221.870", "Karusel161.010", "Görsel12520"]);
+    const links = [...container.querySelectorAll("ol a")] as HTMLAnchorElement[];
+    assert.equal(links[0].href, "https://www.instagram.com/reel/A1/");
+    assert.equal(links[0].rel, "noopener noreferrer");
+    assert.match(text, /1 · Reels · 3 Kas 2026 · 4\.210 etkileşim/);
+    assert.match(text, /Yaş25-34 %46/);
+    assert.deepEqual(await axeViolations(container), []);
+    unmount();
+  });
+
+  it("notes: no audience, few posts, captions not read (AC-5, G-6, R-7a)", async () => {
+    const plain = await screen("viewer", READY);
+    assert.equal(plain.container.querySelectorAll("[role='note']").length, 0);
+    plain.unmount();
+    const a = analysisOf({ audience: null, fewPosts: true, captionsMissing: true, text: { ...analysisOf().text, audience: null }, stats: { ...analysisOf().stats, postsAnalyzed: 3 } });
+    const { container, unmount } = await screen("viewer", { analysis: a, remainingToday: 3, running: false });
+    const notes = [...container.querySelectorAll("[role='note']")].map((n) => n.textContent);
+    assert.equal(notes.length, 3);
+    assert.match(notes[0]!, /Gönderi açıklamaları Instagram'dan okunamadı; analiz biyografi, türler ve sayılarla sınırlı\./);
+    assert.match(notes[1]!, /Az gönderi, analiz sınırlı\. Hesapta 3 gönderi bulundu/);
+    assert.match(notes[2]!, /Kitle bölümü yok\./);
+    assert.ok(![...container.querySelectorAll("h3")].some((h) => h.textContent === "Kitle özeti"));
+    unmount();
+  });
+
+  it("daily limit: the note, the button off; a viewer sees no limit note (AC-8)", async () => {
+    const used: CreatorAnalysisResponse = { ...READY, remainingToday: 0 };
+    const { container, unmount } = await screen("editor", used);
+    assert.match(container.querySelector("[data-testid='analysis-live']")!.textContent!, /Bugünkü 3 analiz hakkı doldu\. Haklar gece 00:00'da \(Türkiye saati\) yenilenir\./);
+    assert.equal((button(container, "Analizi yenile") as HTMLButtonElement).disabled, true);
+    unmount();
+    const viewer = await screen("viewer", used);
+    assert.doesNotMatch(viewer.container.textContent!, /hakkı doldu/);
+    viewer.unmount();
+  });
+
+  it("another analysis running: said, and the button is off (AC-8)", async () => {
+    const { container, unmount } = await screen("editor", { ...READY, running: true });
+    assert.match(container.querySelector("[data-testid='analysis-live']")!.textContent!, /Bu şirkette bir analiz zaten hazırlanıyor\./);
+    assert.equal((button(container, "Analizi yenile") as HTMLButtonElement).disabled, true);
+    unmount();
+  });
+
+  it("a failure keeps the previous analysis and says so; retry where it helps (AC-8, R-11)", async () => {
+    let calls = 0;
+    const { container, f, unmount } = await screen("editor", READY, {
+      analysis: {
+        start: async () => {
+          calls++;
+          return f.failure(504, "AI_TIMEOUT", "AI zamanında yanıt vermedi.");
+        },
+      },
+    });
+    fireEvent.click(button(container, "Analizi yenile")!);
+    await tick();
+    const alert = container.querySelector("[data-testid='analysis-alert']")!;
+    assert.match(alert.textContent!, /Analiz hazırlanamadı\. AI zamanında yanıt vermedi\. Önceki analiz \(15 Ara 2026\) yerinde; hak düşmedi\./);
+    assert.match(container.textContent!, /Niş ve ana konular/);
+    fireEvent.click(button(alert, "Tekrar dene")!);
+    await tick();
+    assert.equal(calls, 2);
+    unmount();
+  });
+
+  it("no posts: the fixed message, no retry; a broken connection reloads the card", async () => {
+    const { container, f, unmount } = await screen("editor", EMPTY_ANALYSIS, {
+      analysis: { start: async () => f.failure(422, "INSTAGRAM_NO_POSTS", "Hesapta hiç gönderi yok. Analiz için en az bir gönderi gerekir.") },
+    });
+    fireEvent.click(button(container, "Analizi başlat")!);
+    await tick();
+    const alert = container.querySelector("[data-testid='analysis-alert']")!;
+    assert.match(alert.textContent!, /Hesapta hiç gönderi yok\./);
+    assert.equal(button(alert, "Tekrar dene"), undefined);
+    unmount();
+    const broken = await screen("editor", EMPTY_ANALYSIS, {
+      analysis: { start: async () => broken.f.failure(409, "INSTAGRAM_BROKEN", "Instagram bağlantısı koptu. Yeniden bağlayın.") },
+    });
+    fireEvent.click(button(broken.container, "Analizi başlat")!);
+    await tick();
+    assert.equal(broken.f.log.filter((c) => c === "ig.get").length, 2);
+    broken.unmount();
+  });
+
+  it("a role taken away meanwhile: the panel asks the page to read the member again", async () => {
+    const v = await screen("editor", EMPTY_ANALYSIS, {
+      analysis: { start: async () => v.f.failure(403, "ROLE_FORBIDDEN", "Bu işlem için yetkiniz yok.") },
+    });
+    fireEvent.click(button(v.container, "Analizi başlat")!);
+    await tick();
+    assert.equal(v.denied(), 1);
+    v.unmount();
+  });
+});

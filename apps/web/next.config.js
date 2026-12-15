@@ -19,6 +19,8 @@ const nextConfig = {
       { source: "/api/workspaces/:path*", destination: `${apiUrl}/api/workspaces/:path*` },
       // spec 0014: Google's return after the Gmail consent (ADR 0005)
       { source: "/api/oauth/google/callback", destination: `${apiUrl}/api/oauth/google/callback` },
+      // spec 0018: Instagram's return after the consent (ADR 0009)
+      { source: "/api/oauth/instagram/callback", destination: `${apiUrl}/api/oauth/instagram/callback` },
     ];
   },
 };

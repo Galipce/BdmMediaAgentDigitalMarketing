@@ -1,0 +1,34 @@
+/* Spec 0018 G-2 / ADR 0009: the "data deletion instructions" page Meta's app settings link to. Static
+   text only; it reads no data and is open without signing in (middleware). */
+
+export const metadata = { title: "Instagram verilerinin silinmesi — BDM Panel" };
+
+export default function DataDeletionPage() {
+  return (
+    <main style={{ minHeight: "100vh", background: "#0B0F19", color: "#F3F4F6", fontFamily: "Inter, -apple-system, 'Segoe UI', Roboto, sans-serif", padding: "48px 16px", boxSizing: "border-box" }}>
+      <article style={{ maxWidth: 680, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16, fontSize: 16, lineHeight: 1.6 }}>
+        <h1 style={{ margin: 0, fontSize: 28 }}>Instagram verilerinin silinmesi</h1>
+        <p style={{ margin: 0, color: "#D1D5DB" }}>
+          BDM Panel, bir şirketin bağladığı Instagram hesabından yalnızca profil bilgisini, son gönderileri ve hesap
+          istatistiklerini creator analizi için okur. Okunan gönderi açıklamaları ve istatistikler saklanmaz; panelde
+          yalnızca son analiz (AI&apos;ın yazdığı metin, panelin hesapladığı özet sayılar ve en iyi 5 gönderinin bağlantısı) ile
+          şifrelenmiş erişim bilgisi tutulur.
+        </p>
+        <h2 style={{ margin: "8px 0 0", fontSize: 20 }}>Verileriniz nasıl silinir?</h2>
+        <ol style={{ margin: 0, paddingLeft: 22, color: "#D1D5DB" }}>
+          <li>Panelde ilgili şirketin <strong>Creator x Marka</strong> sekmesini açın.</li>
+          <li>Şirketin Yöneticisi <strong>Bağlantıyı kaldır</strong> düğmesine basıp onaylar.</li>
+          <li>Instagram erişim bilgisi ve creator analizi o anda kalıcı olarak silinir; çöp kutusu yoktur.</li>
+        </ol>
+        <p style={{ margin: 0, color: "#D1D5DB" }}>
+          Uygulamanın Instagram hesabınıza erişimini Instagram&apos;ın kendi ayarlarından da kaldırabilirsiniz (Ayarlar →
+          Uygulamalar ve web siteleri). Bu durumda panel bağlantıyı bir sonraki kullanımda &quot;bağlantı koptu&quot; olarak
+          gösterir; kalan analizi silmek için Yönetici bağlantıyı panelden kaldırır.
+        </p>
+        <p style={{ margin: 0, color: "#9CA3AF", fontSize: 14 }}>
+          Bir silme talebi için şirketinizin panel Yöneticisiyle iletişime geçin.
+        </p>
+      </article>
+    </main>
+  );
+}

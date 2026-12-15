@@ -67,7 +67,8 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     assert.equal(container.querySelectorAll("nav").length, 1);
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
     // plan 0012 T-2: a creator workspace now leads with Markalar (spec 0012 AC-1); no Briefler
-    assert.deepEqual(tabs, ["Markalar", "Story", "Editör"]);
+    // spec 0018: Creator x Marka follows Markalar
+    assert.deepEqual(tabs, ["Markalar", "Creator x Marka", "Story", "Editör"]);
     for (const gone of ["Briefler", "Marka Brief Paneli", "brief-001", "Yeni Kampanya Briefi"]) {
       assert.ok(!container.innerHTML.includes(gone), gone);
     }
@@ -276,6 +277,38 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     await findByTestId(container, "story-studio-section");
     assert.ok(!tabs().includes("Markalar"));
     assert.equal(container.querySelector("[data-testid='brands-panel']"), null);
+    unmount();
+  });
+it("Creator x Marka: creator only; Instagram's return opens it on that workspace (spec 0018 AC-1, R-1)", async () => {
+    me = {
+      user: { id: "u7", email: "ayse@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [
+        { id: "b", name: "Badem Kahvaltı", kind: "local_business", description: "", role: "manager" },
+        ws("a", "thedidivibe", "manager"),
+      ],
+    };
+    answer = (url) => {
+      if (url === "/api/workspaces/a/instagram") {
+        return { status: 200, body: { connection: { status: "linked", username: "thedidivibe", linkedBy: "ayse@ornek.com", linkedAt: "2026-12-15T11:20:00Z", linkedByActive: true, accessExpiresAt: "2099-02-13T11:20:00Z" } } };
+      }
+      if (url === "/api/workspaces/a/creator/analysis") return { status: 200, body: { analysis: null, remainingToday: 3, running: false } };
+      return undefined;
+    };
+    window.history.replaceState(null, "", "/?instagram=connected&workspace=a");
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "creator-panel");
+    await findByText(container, "Instagram bağlandı.");
+    assert.equal(window.location.search, "");
+    const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
+    assert.deepEqual(tabs.slice(0, 2), ["Markalar", "Creator x Marka"]);
+    // the local business has no Creator x Marka tab and falls back to Story
+    const select = container.querySelector("header select") as HTMLSelectElement | null;
+    if (select) fireEvent.change(select, { target: { value: "b" } });
+    else fireEvent.click(await findByText(container, "Badem Kahvaltı"));
+    await findByTestId(container, "story-studio-section");
+    assert.ok(![...container.querySelectorAll("nav button")].some((b) => b.textContent?.trim() === "Creator x Marka"));
+    assert.equal(container.querySelector("[data-testid='creator-panel']"), null);
     unmount();
   });
 });
