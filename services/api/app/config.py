@@ -97,6 +97,36 @@ def get_google_oauth() -> GoogleOAuth | None:
     return GoogleOAuth(client_id, client_secret, redirect_uri)
 
 
+# Spec 0018 / ADR 0009: the creator's Instagram connection (Instagram API with Instagram Login). Any
+# value missing or malformed → a connection cannot be made or used (INSTAGRAM_UNAVAILABLE); the rest of
+# the panel works. None of these is ever logged or sent to a client.
+INSTAGRAM_TIMEOUT_SECONDS = 20.0
+INSTAGRAM_GRAPH_VERSION = "v27.0"
+INSTAGRAM_SCOPES = ("instagram_business_basic", "instagram_business_manage_insights")
+# ADR 0009 madde 2: the long-lived token is renewed before use once it is a day old
+INSTAGRAM_REFRESH_AFTER_HOURS = 24
+CREATOR_ANALYSIS_DAILY_LIMIT = 3
+CREATOR_ANALYSIS_TIMEOUT_SECONDS = 90.0
+# a run row older than this is a crashed run, not a running one (plan step 6)
+CREATOR_ANALYSIS_STALE_SECONDS = 120
+
+
+class InstagramOAuth:
+    def __init__(self, app_id: str, app_secret: str, redirect_uri: str) -> None:
+        self.app_id = app_id
+        self.app_secret = app_secret
+        self.redirect_uri = redirect_uri
+
+
+def get_instagram_oauth() -> InstagramOAuth | None:
+    app_id = os.environ.get("INSTAGRAM_APP_ID", "").strip()
+    app_secret = os.environ.get("INSTAGRAM_APP_SECRET", "").strip()
+    redirect_uri = os.environ.get("INSTAGRAM_REDIRECT_URI", "").strip()
+    if not app_id or not app_secret or not _redirect_ok(redirect_uri):
+        return None
+    return InstagramOAuth(app_id, app_secret, redirect_uri)
+
+
 def get_token_key() -> bytes | None:
     """EXTERNAL_TOKEN_KEY: 32 random bytes, base64 (ADR 0005). Anything else counts as not set."""
     import base64
