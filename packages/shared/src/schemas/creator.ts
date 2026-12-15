@@ -180,3 +180,105 @@ export const CREATOR_REASON_MESSAGES: Record<CreatorReasonCode, string> = {
   AI_REFUSED: "AI bu analizi hazırlamadı.",
   AI_BAD_OUTPUT: "AI geçerli bir analiz döndürmedi.",
 };
+
+/* ------------------------------------------------------------------------------------------------
+ * Spec 0019 — the collaboration proposal (iş birliği önerisi) of one brand, built from the creator
+ * analysis and the brand's fields. Turkish only (G-4); no price, budget or fee (R-5).
+ * ---------------------------------------------------------------------------------------------- */
+
+export const PROPOSAL_DAILY_LIMIT = 10; // R-8 (Türkiye günü)
+export const PROPOSAL_TIMEOUT_SECONDS = 60; // R-8, G-3
+export const PROPOSAL_ANALYSIS_OLD_DAYS = 30; // R-6, C-3
+export const PROPOSAL_IDEAS = 3; // R-5
+export const PROPOSAL_METRICS_MIN = 2; // R-5
+export const PROPOSAL_METRICS_MAX = 4; // R-5
+export const PROPOSAL_LIMITS = { fitMax: 800, ideaTitleMax: 80, ideaDetailMax: 300, formatMax: 200, metricMax: 60 } as const;
+
+export const ProposalIdeaSchema = z
+  .object({
+    title: z.string().min(1).max(PROPOSAL_LIMITS.ideaTitleMax),
+    detail: z.string().min(1).max(PROPOSAL_LIMITS.ideaDetailMax),
+  })
+  .strict();
+export type ProposalIdea = z.infer<typeof ProposalIdeaSchema>;
+
+/** The four sections (R-5); there is no price field, by design. */
+export const BrandProposalSchema = z
+  .object({
+    generatedAt: z.string(),
+    /** a record of who prepared it */
+    generatedBy: z.string().nullable(),
+    /** the analysis it was built from (R-6) */
+    analysisGeneratedAt: z.string(),
+    /** the analysis was refreshed with the same account since; the proposal still stands (G-2) */
+    basedOnPreviousAnalysis: z.boolean(),
+    /** why the creator fits; carries at least one number from the analysis */
+    fit: z.string().min(1).max(PROPOSAL_LIMITS.fitMax),
+    ideas: z.array(ProposalIdeaSchema).length(PROPOSAL_IDEAS),
+    /** content type and count in the period, e.g. "4 haftada 3 Reels/video + 1 carousel" */
+    format: z.string().min(1).max(PROPOSAL_LIMITS.formatMax),
+    metrics: z.array(z.string().min(1).max(PROPOSAL_LIMITS.metricMax)).min(PROPOSAL_METRICS_MIN).max(PROPOSAL_METRICS_MAX),
+  })
+  .strict();
+export type BrandProposal = z.infer<typeof BrandProposalSchema>;
+
+export const BrandProposalResponseSchema = z
+  .object({
+    proposal: BrandProposalSchema.nullable(),
+    /** the company's current analysis; null = none, a proposal cannot be prepared (R-4) */
+    analysisGeneratedAt: z.string().nullable(),
+    /** the current analysis is older than 30 days: a warning, not a block (R-6) */
+    analysisOld: z.boolean(),
+    /** proposals left today in this company (R-8) */
+    remainingToday: z.number().int().min(0).max(PROPOSAL_DAILY_LIMIT),
+    /** a proposal for this brand is being prepared */
+    running: z.boolean(),
+  })
+  .strict();
+export type BrandProposalResponse = z.infer<typeof BrandProposalResponseSchema>;
+
+/** A row of the "Markalar ve öneriler" list on the Creator x Marka tab. */
+export const CreatorBrandRowSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    proposalAt: z.string().nullable(),
+    basedOnPreviousAnalysis: z.boolean(),
+  })
+  .strict();
+export type CreatorBrandRow = z.infer<typeof CreatorBrandRowSchema>;
+export const CreatorBrandsResponseSchema = z.object({ brands: z.array(CreatorBrandRowSchema) }).strict();
+export type CreatorBrandsResponse = z.infer<typeof CreatorBrandsResponseSchema>;
+
+export const ProposalReasonCodeSchema = z.enum([
+  "WORKSPACE_NOT_FOUND",
+  "BRAND_NOT_FOUND",
+  "ROLE_FORBIDDEN",
+  "ANALYSIS_MISSING",
+  "PROPOSAL_LIMIT",
+  "PROPOSAL_RUNNING",
+  "PROPOSAL_DISCARDED",
+  "AI_TIMEOUT",
+  "AI_UNAVAILABLE",
+  "AI_REFUSED",
+  "AI_BAD_OUTPUT",
+]);
+export type ProposalReasonCode = z.infer<typeof ProposalReasonCodeSchema>;
+
+const PROPOSAL_FAILED = "Öneri hazırlanamadı. Günlük hakkınızdan düşülmedi. Birazdan tekrar deneyin.";
+
+/** R-10: one fixed Turkish message per reason; the AI's raw output is never shown. Every failure of
+ * the model (timeout, outage, refusal, bad output) reads the same (design `ProposalStates` 9). */
+export const PROPOSAL_REASON_MESSAGES: Record<ProposalReasonCode, string> = {
+  WORKSPACE_NOT_FOUND: "Şirket bulunamadı.",
+  BRAND_NOT_FOUND: "Marka bulunamadı.",
+  ROLE_FORBIDDEN: "Bu işlem için yetkiniz yok.",
+  ANALYSIS_MISSING: "Önce creator analizini başlatın. Öneri, creator analizindeki sayılara dayanır.",
+  PROPOSAL_LIMIT: "Bugünkü 10 öneri hakkı doldu. Yarın (Türkiye saatiyle 00:00'dan sonra) yeniden hazırlayabilirsiniz.",
+  PROPOSAL_RUNNING: "Bu marka için öneri hazırlanıyor. Bitince sayfayı yenileyin.",
+  PROPOSAL_DISCARDED: "Öneri hazırlanırken marka ya da Instagram bağlantısı değişti; sonuç kaydedilmedi. Günlük hakkınızdan düşülmedi.",
+  AI_TIMEOUT: PROPOSAL_FAILED,
+  AI_UNAVAILABLE: PROPOSAL_FAILED,
+  AI_REFUSED: PROPOSAL_FAILED,
+  AI_BAD_OUTPUT: PROPOSAL_FAILED,
+};

@@ -1,7 +1,14 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BrandProposalResponseSchema,
+  BrandProposalSchema,
   CREATOR_REASON_MESSAGES,
+  CreatorBrandsResponseSchema,
+  PROPOSAL_DAILY_LIMIT,
+  PROPOSAL_REASON_MESSAGES,
+  PROPOSAL_TIMEOUT_SECONDS,
+  ProposalReasonCodeSchema,
   CreatorAnalysisResponseSchema,
   CreatorAnalysisSchema,
   CreatorReasonCodeSchema,
@@ -153,5 +160,69 @@ describe("Spec 0018 creator analysis schemas", () => {
       messages.add(m);
     }
     assert.equal(messages.size, CreatorReasonCodeSchema.options.length);
+  });
+});
+
+const PROPOSAL = {
+  generatedAt: "2026-12-16T11:05:00Z",
+  generatedBy: "ayse@ornek.com",
+  analysisGeneratedAt: "2026-12-14T09:00:00Z",
+  basedOnPreviousAnalysis: false,
+  fit: "Kitlenin %46'sı 25–34 yaşta; markanın hedef kitlesiyle örtüşüyor.",
+  ideas: [
+    { title: "3 adımlık sabah rutini", detail: "Serumu gerçek bir sabah akışında göster." },
+    { title: "İçindekiler okuma", detail: "Etiketi birlikte oku." },
+    { title: "4 hafta sonra", detail: "Aynı ışıkta önce/sonra." },
+  ],
+  format: "4 haftada 3 Reels/video + 1 carousel",
+  metrics: ["Gönderi başına etkileşim", "Kaydetme sayısı", "Profil ziyareti"],
+};
+
+describe("Spec 0019 collaboration proposal schemas", () => {
+  test("four sections: exactly 3 ideas, 2–4 metrics (AC-2)", () => {
+    const ok = (p: unknown) => BrandProposalSchema.safeParse(p).success;
+    assert.equal(ok(PROPOSAL), true);
+    assert.equal(ok({ ...PROPOSAL, ideas: PROPOSAL.ideas.slice(0, 2) }), false);
+    assert.equal(ok({ ...PROPOSAL, ideas: [...PROPOSAL.ideas, PROPOSAL.ideas[0]] }), false);
+    assert.equal(ok({ ...PROPOSAL, metrics: PROPOSAL.metrics.slice(0, 2) }), true);
+    assert.equal(ok({ ...PROPOSAL, metrics: PROPOSAL.metrics.slice(0, 1) }), false);
+    assert.equal(ok({ ...PROPOSAL, metrics: [...PROPOSAL.metrics, "Erişim"] }), true);
+    assert.equal(ok({ ...PROPOSAL, metrics: [...PROPOSAL.metrics, "Erişim", "Yorum"] }), false);
+    assert.equal(ok({ ...PROPOSAL, fit: "" }), false);
+  });
+
+  test("there is no price, budget or fee field (R-5)", () => {
+    for (const field of ["price", "budget", "fee"]) {
+      assert.equal(BrandProposalSchema.safeParse({ ...PROPOSAL, [field]: "5000 TL" }).success, false, field);
+    }
+  });
+
+  test("response: remaining 0–10, the analysis date and the old-analysis flag (AC-3, AC-5)", () => {
+    const base = { proposal: null, analysisGeneratedAt: null, analysisOld: false, remainingToday: 10, running: false };
+    assert.equal(BrandProposalResponseSchema.safeParse(base).success, true);
+    assert.equal(BrandProposalResponseSchema.safeParse({ ...base, remainingToday: 11 }).success, false);
+    assert.equal(BrandProposalResponseSchema.safeParse({ ...base, remainingToday: -1 }).success, false);
+    assert.equal(PROPOSAL_DAILY_LIMIT, 10);
+    assert.equal(PROPOSAL_TIMEOUT_SECONDS, 60);
+    const full = { ...base, proposal: PROPOSAL, analysisGeneratedAt: "2026-12-14T09:00:00Z", analysisOld: true };
+    assert.equal(BrandProposalResponseSchema.safeParse(full).success, true);
+  });
+
+  test("the tab's brand list rows (AC-11)", () => {
+    const row = { id: "b1", name: "Lumen", proposalAt: null, basedOnPreviousAnalysis: false };
+    assert.equal(CreatorBrandsResponseSchema.safeParse({ brands: [row] }).success, true);
+    assert.equal(CreatorBrandsResponseSchema.safeParse({ brands: [{ ...row, note: "x" }] }).success, false);
+  });
+
+  test("fixed messages; every model failure reads the same and says no slot was used (R-10)", () => {
+    for (const code of ProposalReasonCodeSchema.options) {
+      assert.ok(PROPOSAL_REASON_MESSAGES[code].length > 0, code);
+    }
+    const failures = ["AI_TIMEOUT", "AI_UNAVAILABLE", "AI_REFUSED", "AI_BAD_OUTPUT"] as const;
+    const texts = new Set(failures.map((c) => PROPOSAL_REASON_MESSAGES[c]));
+    assert.equal(texts.size, 1);
+    assert.match([...texts][0], /Günlük hakkınızdan düşülmedi/);
+    assert.equal(PROPOSAL_REASON_MESSAGES.ANALYSIS_MISSING.startsWith("Önce creator analizini başlatın"), true);
+    assert.equal(PROPOSAL_REASON_MESSAGES.PROPOSAL_RUNNING.startsWith("Bu marka için öneri hazırlanıyor"), true);
   });
 });

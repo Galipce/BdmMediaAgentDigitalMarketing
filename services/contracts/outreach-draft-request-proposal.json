@@ -1,0 +1,23 @@
+{
+  "channel": "email",
+  "language": "tr",
+  "brand": {
+    "name": "Lavanta Kozmetik",
+    "category": "Kozmetik",
+    "instagram": "lavantakozmetik",
+    "website": "https://lavanta-ornek.com"
+  },
+  "company": {
+    "name": "thedidivibe",
+    "description": "Günlük yaşam ve bakım rutinleri üzerine kısa videolar."
+  },
+  "instruction": "Yaz koleksiyonu için reels öner.",
+  "proposal": {
+    "fit": "Kitlenin %46'sı 25–34 yaşta ve %71'i kadın; markanın hedef kitlesiyle örtüşüyor.",
+    "ideas": [
+      { "title": "3 adımlık sabah rutini", "detail": "Serumu gerçek bir sabah akışında, 30 saniyede göster." },
+      { "title": "İçindekiler okuma", "detail": "Etiketi birlikte oku; vegan ne demek." },
+      { "title": "4 hafta sonra", "detail": "Aynı ışıkta önce/sonra, abartısız." }
+    ]
+  }
+}

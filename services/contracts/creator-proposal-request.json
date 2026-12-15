@@ -1,0 +1,47 @@
+{
+  "language": "tr",
+  "brand": {
+    "name": "Lumen Kozmetik",
+    "category": "Kozmetik",
+    "instagram": "lumenkozmetik",
+    "website": "https://lumen-ornek.com",
+    "product": "Vegan ve hayvan deneyi yapılmamış cilt bakım ürünleri; serum ve nemlendirici.",
+    "audience": "25–35 yaş, şehirde yaşayan, sade rutin arayan kadınlar.",
+    "tone": "Sade, dürüst, bilimsel ama sıcak; abartılı vaat yok."
+  },
+  "company": {
+    "name": "thedidivibe",
+    "description": "Günlük yaşam ve bakım rutinleri üzerine kısa videolar."
+  },
+  "analysis": {
+    "period": { "start": "2026-09-12", "end": "2026-12-14" },
+    "stats": {
+      "followers": 18400,
+      "postsAnalyzed": 50,
+      "reach30d": 212000,
+      "avgEngagement": 1240,
+      "formats": [
+        { "type": "reels", "posts": 22, "avgEngagement": 1870 },
+        { "type": "carousel", "posts": 16, "avgEngagement": 1010 },
+        { "type": "image", "posts": 12, "avgEngagement": 520 }
+      ]
+    },
+    "fewPosts": false,
+    "text": {
+      "niche": "Sade bakım rutinleri ve günlük yaşam.",
+      "topics": ["Cilt bakımı", "Sabah rutini"],
+      "tone": "Samimi ve kısa cümleli.",
+      "audience": "25–34 yaş arası, büyük şehirlerde.",
+      "categories": ["Kozmetik", "Kişisel bakım"]
+    },
+    "audience": {
+      "age": [{ "label": "25-34", "percent": 46 }],
+      "gender": [{ "label": "Kadın", "percent": 71 }],
+      "country": [{ "label": "TR", "percent": 88 }],
+      "city": [{ "label": "İstanbul", "percent": 41 }]
+    },
+    "topPosts": [
+      { "rank": 1, "type": "reels", "engagement": 4210, "why": "İlk saniyede sonucu gösteren açılış." }
+    ]
+  }
+}
