@@ -1,6 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // spec 0018 A-5: the rewrite proxy gives up after 30 s by default; the creator analysis may take
+    // up to 90 s, so the browser would lose an answer the API still delivers (and counts)
+    proxyTimeout: 100_000,
+  },
   async rewrites() {
     const apiUrl = process.env.API_URL || "http://127.0.0.1:8000";
     return [

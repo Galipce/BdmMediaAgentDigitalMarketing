@@ -14,7 +14,9 @@ const WHOLE = new Intl.NumberFormat("tr-TR");
 const DAY = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", year: "numeric" });
 const DAY_SHORT = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short" });
 
-export type AnalysisError = { code: string; message: string };
+/** `unknown`: the answer was lost on the way (A-5); the server may have finished, so nothing is said
+    about the previous analysis or the day's rights */
+export type AnalysisError = { code: string; message: string; unknown?: boolean };
 
 interface AnalysisViewProps {
   analysis: CreatorAnalysis | null;
@@ -117,7 +119,7 @@ export function AnalysisView({ analysis, remaining, running, writer, starting, e
           <div style={alertBox(...ERROR_TONE)}>
             <span>
               <strong>Analiz hazırlanamadı.</strong> {error.message}
-              {analysis ? ` Önceki analiz (${DAY.format(new Date(analysis.generatedAt))}) yerinde; hak düşmedi.` : " Hak düşmedi."}
+              {error.unknown ? null : analysis ? ` Önceki analiz (${DAY.format(new Date(analysis.generatedAt))}) yerinde; hak düşmedi.` : " Hak düşmedi."}
             </span>
             {writer && RETRYABLE.has(error.code) && !limitReached && (
               <button type="button" onClick={onStart} disabled={busy} style={{ ...secondaryButton, flex: "none" }}>Tekrar dene</button>

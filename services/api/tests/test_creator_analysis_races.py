@@ -99,3 +99,60 @@ def test_past_the_time_limit_nothing_is_saved(api_client: TestClient, db_session
         assert ai.timeouts[0] <= 1.0
         _nothing_saved(db_session)
         assert s.viewer.get(analysis_url(s.ws["id"])).json()["running"] is False
+
+
+def test_reads_that_use_up_the_time_are_a_time_out(api_client: TestClient, db_session: Session, fixed_now, monkeypatch: pytest.MonkeyPatch):
+    """Review round 1 M-1: Instagram reads get what is left of the 90 s as one budget; when the client
+    runs out of it, the answer is ANALYSIS_TIMEOUT (not "Instagram busy") and nothing is saved."""
+    import time
+
+    from app.instagram_client import InstagramFailure
+
+    monkeypatch.setattr(routes_creator, "CREATOR_ANALYSIS_TIMEOUT_SECONDS", routes_creator.SAVE_MARGIN_SECONDS + 0.5)
+    with fake_instagram() as ig, fake_creator_ai() as ai:
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        budgets: list[float] = []
+
+        def slow_posts(token: str, limit: int, timeout: float | None = None):
+            budgets.append(timeout or 0.0)
+            time.sleep(0.6)  # the client's own budget ran out on a slow page
+            raise InstagramFailure("INSTAGRAM_BUSY")
+
+        ig.recent_posts = slow_posts  # type: ignore[method-assign]
+        r = s.editor.post(analysis_url(s.ws["id"]))
+        assert r.status_code == 504 and r.json()["error"]["code"] == "ANALYSIS_TIMEOUT"
+        assert 0 < budgets[0] <= 0.5
+        assert ai.payloads == []
+        _nothing_saved(db_session)
+
+
+def test_busy_instagram_within_the_time_stays_busy(api_client: TestClient, db_session: Session, fixed_now):
+    with fake_instagram() as ig, fake_creator_ai():
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        ig.posts_error = "INSTAGRAM_BUSY"
+        r = s.editor.post(analysis_url(s.ws["id"]))
+        assert r.json()["error"]["code"] == "INSTAGRAM_BUSY"
+        _nothing_saved(db_session)
+
+
+def test_an_old_run_never_releases_the_run_that_took_over(api_client: TestClient, db_session: Session, fixed_now):
+    """Review round 1 M-1: a run past the stale limit was taken over; when the old one ends it removes
+    only its own row, so the new one still holds the company."""
+    from app.clock import advance_clock
+
+    s = Setup()
+    ws_id = s.ws["id"]
+    old = routes_creator.claim_run(db_session, ws_id)
+    advance_clock(routes_creator.CREATOR_ANALYSIS_STALE_SECONDS + 1)
+    new = routes_creator.claim_run(db_session, ws_id)
+    assert new > old
+    routes_creator.release_run(db_session, ws_id, old)
+    db_session.expire_all()
+    run = db_session.get(CreatorAnalysisRun, ws_id)
+    assert run is not None and run.started_at == new
+    assert s.viewer.get(analysis_url(ws_id)).json()["running"] is True
+    routes_creator.release_run(db_session, ws_id, new)
+    db_session.expire_all()
+    assert db_session.get(CreatorAnalysisRun, ws_id) is None

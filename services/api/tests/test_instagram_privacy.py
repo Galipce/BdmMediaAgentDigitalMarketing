@@ -94,3 +94,32 @@ def test_raw_instagram_data_never_stored_or_logged(api_client: TestClient, db_se
         assert set(a["topPosts"][0]) == {"rank", "type", "postedAt", "engagement", "permalink", "why"}
         assert "creator analysis outcome=ok" in caplog.text
         assert "creator analysis outcome=AI_BAD_OUTPUT" in caplog.text
+
+
+def test_unexpected_failure_answers_a_fixed_code_and_logs_no_data(api_client: TestClient, db_session: Session, fixed_now, caplog):
+    """Review round 1 L-3: an error nobody planned for (here carrying a caption in its message) ends as a
+    fixed 500 INTERNAL_ERROR; the log names only the error type, the run is released and no right is used."""
+    from app.models import CreatorAnalysis, CreatorAnalysisDailyUsage, CreatorAnalysisRun
+    from tests.instagram_flow import SECRET_CAPTION, analysis_url, fake_creator_ai
+
+    caplog.set_level(logging.DEBUG)
+    with fake_instagram() as ig, fake_creator_ai() as ai:
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+
+        def broken(payload, timeout):
+            raise RuntimeError(f"{SECRET_CAPTION} beklenmeyen")
+
+        ai.analyze = broken  # type: ignore[method-assign]
+        r = s.editor.post(analysis_url(s.ws["id"]))
+        assert r.status_code == 500 and r.json()["error"]["code"] == "INTERNAL_ERROR"
+        assert SECRET_CAPTION not in r.text and SECRET_CAPTION not in caplog.text
+        assert "Traceback" not in caplog.text
+        assert "creator analysis failed unexpectedly: RuntimeError" in caplog.text
+        db_session.expire_all()
+        assert db_session.query(CreatorAnalysisRun).count() == 0
+        assert db_session.query(CreatorAnalysis).count() == 0
+        assert sum(u.used for u in db_session.query(CreatorAnalysisDailyUsage).all()) == 0
+        after = s.viewer.get(analysis_url(s.ws["id"])).json()
+        assert after["running"] is False and after["remainingToday"] == 3
+        assert ig.tokens_used  # Instagram was read before the failure

@@ -149,6 +149,38 @@ describe("Creator analysis screen (spec 0018)", () => {
     unmount();
   });
 
+  it("the answer is lost on the way: the panel reads what the server holds (A-5, review H-1)", async () => {
+    const newer: CreatorAnalysisResponse = { analysis: analysisOf({ generatedAt: "2026-12-15T11:58:00Z" }), remainingToday: 1, running: false };
+    let state: CreatorAnalysisResponse = READY;
+    // the server finished and counted it; the browser only saw the connection drop
+    const made = await screen("editor", READY, {
+      analysis: {
+        get: async () => ({ ok: true, data: state }),
+        start: async () => {
+          state = newer;
+          return { ...made.f.failure(0, "OFFLINE", "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin."), offline: true };
+        },
+      },
+    });
+    fireEvent.click(button(made.container, "Analizi yenile")!);
+    await tick();
+    assert.equal(made.container.querySelector("[data-testid='analysis-alert']")!.textContent, "");
+    assert.match(made.container.textContent!, /Bugün kalan: 1 \/ 3/);
+    made.unmount();
+    // nothing new on the server: the error, but no claim about the previous analysis or the rights
+    const lost = await screen("editor", READY, {
+      analysis: { start: async () => ({ ...lost.f.failure(0, "OFFLINE", "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin."), offline: true }) },
+    });
+    fireEvent.click(button(lost.container, "Analizi yenile")!);
+    await tick();
+    const alert = lost.container.querySelector("[data-testid='analysis-alert']")!;
+    assert.match(alert.textContent!, /Analiz hazırlanamadı\. Sunucuya ulaşılamıyor\./);
+    assert.doesNotMatch(alert.textContent!, /hak düşmedi|Hak düşmedi|yerinde/);
+    assert.ok(lost.f.log.filter((c) => c === "an.get").length >= 2); // read again after the loss
+    assert.ok(button(alert, "Tekrar dene"));
+    lost.unmount();
+  });
+
   it("no posts: the fixed message, no retry; a broken connection reloads the card", async () => {
     const { container, f, unmount } = await screen("editor", EMPTY_ANALYSIS, {
       analysis: { start: async () => f.failure(422, "INSTAGRAM_NO_POSTS", "Hesapta hiç gönderi yok. Analiz için en az bir gönderi gerekir.") },

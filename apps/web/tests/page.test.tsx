@@ -302,6 +302,12 @@ it("Creator x Marka: creator only; Instagram's return opens it on that workspace
     assert.equal(window.location.search, "");
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
     assert.deepEqual(tabs.slice(0, 2), ["Markalar", "Creator x Marka"]);
+    // review L-2: said once; leaving the tab and coming back does not say it again
+    const tab = (name: string) => [...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === name)!;
+    fireEvent.click(tab("Story"));
+    fireEvent.click(tab("Creator x Marka"));
+    await findByTestId(container, "creator-analysis");
+    assert.doesNotMatch(container.textContent!, /Instagram bağlandı\./);
     // the local business has no Creator x Marka tab and falls back to Story
     const select = container.querySelector("header select") as HTMLSelectElement | null;
     if (select) fireEvent.change(select, { target: { value: "b" } });

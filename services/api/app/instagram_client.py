@@ -16,6 +16,7 @@ a post without them is still a post. Follower demographics that Instagram does n
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
@@ -141,6 +142,21 @@ def _parse_time(value: Any) -> datetime | None:
             return None
 
 
+def _budget(timeout: float | None) -> float | None:
+    """A read's `timeout` is its whole budget (review round 1 M-1): every request in it, pages and the
+    field fallback included, shares one end time instead of each getting the full amount."""
+    return None if timeout is None else time.monotonic() + timeout
+
+
+def _left(end: float | None) -> float | None:
+    if end is None:
+        return None
+    left = end - time.monotonic()
+    if left <= 0:
+        raise InstagramFailure("INSTAGRAM_BUSY")  # the caller's 90 s turns this into ANALYSIS_TIMEOUT
+    return left
+
+
 class HttpInstagramClient:
     def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
         self.transport = transport
@@ -159,8 +175,8 @@ class HttpInstagramClient:
         except httpx.HTTPError:
             raise InstagramFailure("INSTAGRAM_BUSY") from None
 
-    def _get(self, url: str, params: dict[str, str], timeout: float | None = None) -> dict[str, Any]:
-        resp = self._send("GET", url, timeout, params=params)
+    def _get(self, url: str, params: dict[str, str], end: float | None = None) -> dict[str, Any]:
+        resp = self._send("GET", url, _left(end), params=params)
         if resp.status_code != 200:
             raise InstagramFailure(_graph_error(resp)[1])
         try:
@@ -240,7 +256,7 @@ class HttpInstagramClient:
         return new, expires
 
     def profile(self, token: str, timeout: float | None = None) -> IgProfile:
-        data = self._get(f"{API}/me", {"fields": PROFILE_FIELDS, "access_token": token}, timeout)
+        data = self._get(f"{API}/me", {"fields": PROFILE_FIELDS, "access_token": token}, _budget(timeout))
         if isinstance(data.get("data"), list) and data["data"] and isinstance(data["data"][0], dict):
             data = data["data"][0]
         user_id = data.get("user_id") or data.get("id")
@@ -258,24 +274,25 @@ class HttpInstagramClient:
         )
 
     def recent_posts(self, token: str, limit: int, timeout: float | None = None) -> list[IgPost]:
+        end = _budget(timeout)
         try:
-            return self._posts(token, limit, POST_FIELDS_FULL, timeout)
+            return self._posts(token, limit, POST_FIELDS_FULL, end)
         except InstagramFailure as failure:
             if failure.code != "INSTAGRAM_REJECTED":
                 raise
         # R-7a: the field list itself was refused (caption / media_product_type); read without them
         try:
-            return self._posts(token, limit, POST_FIELDS_BASE, timeout)
+            return self._posts(token, limit, POST_FIELDS_BASE, end)
         except InstagramFailure as failure:
             raise InstagramFailure("INSTAGRAM_BUSY" if failure.code == "INSTAGRAM_REJECTED" else failure.code) from None
 
-    def _posts(self, token: str, limit: int, fields: str, timeout: float | None) -> list[IgPost]:
+    def _posts(self, token: str, limit: int, fields: str, end: float | None) -> list[IgPost]:
         posts: list[IgPost] = []
         params = {"fields": fields, "limit": str(limit), "access_token": token}
         url: str | None = f"{API}/me/media"
         pages = 0
         while url is not None and len(posts) < limit and pages < 5:
-            data = self._get(url, params, timeout)
+            data = self._get(url, params, end)
             pages += 1
             for item in data.get("data") or []:
                 post = self._post(item)
@@ -319,7 +336,7 @@ class HttpInstagramClient:
                     "until": str(int(until.timestamp())),
                     "access_token": token,
                 },
-                timeout,
+                _budget(timeout),
             )
         except InstagramFailure as failure:
             if failure.code == "INSTAGRAM_REJECTED":
@@ -334,6 +351,7 @@ class HttpInstagramClient:
 
     def audience(self, token: str, user_id: str, timeout: float | None = None) -> Audience | None:
         result: Audience = {}
+        end = _budget(timeout)
         for breakdown in DEMOGRAPHIC_BREAKDOWNS:
             try:
                 data = self._get(
@@ -346,7 +364,7 @@ class HttpInstagramClient:
                         "metric_type": "total_value",
                         "access_token": token,
                     },
-                    timeout,
+                    end,
                 )
             except InstagramFailure as failure:
                 if failure.code == "INSTAGRAM_REJECTED":

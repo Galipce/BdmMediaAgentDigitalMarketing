@@ -159,6 +159,8 @@ export default function HomePage() {
       setActiveTab("creator");
     }
   }, []);
+  // review L-2: the panel said it; another visit or another workspace does not say it again
+  const instagramReturnShown = React.useCallback(() => setInstagramReturn(null), []);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -570,7 +572,7 @@ CTA: ${generatedStory.callToAction}`;
 
         {/* CREATOR X MARKA (Spec 0018): Instagram connection and the creator analysis */}
         {tab === "creator" && (
-          <CreatorPanel key={workspace.id} workspace={workspace} returned={instagramReturn} onDenied={refreshMe} />
+          <CreatorPanel key={workspace.id} workspace={workspace} returned={instagramReturn} onReturnShown={instagramReturnShown} onDenied={refreshMe} />
         )}
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}

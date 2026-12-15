@@ -84,4 +84,12 @@ describe("Creator x Marka client (spec 0018)", () => {
       assert.equal(res.headers.get("location"), "http://localhost:3000/giris", closed);
     }
   });
+
+  it("the API proxy waits longer than the 90-second analysis (A-5, review H-1)", async () => {
+    const { default: config } = await import("../next.config.js");
+    // Next's rewrite proxy gives up after 30 s unless told otherwise
+    assert.ok((config.experimental?.proxyTimeout ?? 30_000) > 90_000);
+    const rules = await config.rewrites!();
+    assert.ok(Array.isArray(rules) && rules.some((r) => r.source === "/api/workspaces/:path*"));
+  });
 });

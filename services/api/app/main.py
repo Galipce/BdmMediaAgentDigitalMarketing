@@ -21,6 +21,10 @@ from .routes_workspaces import router as workspaces_router
 from .schemas import HealthResponse
 
 logger = logging.getLogger("bdm.api")
+# spec 0018 review L-1: httpx logs every request URL at INFO, and Instagram's token and app secret travel
+# in the query; whatever level the root logger is given, these two never log below WARNING
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 
 @asynccontextmanager

@@ -24,6 +24,8 @@ interface CreatorPanelProps {
   workspace: Workspace;
   /** what the Instagram callback said when the panel was opened by it (AC-1) */
   returned?: InstagramReturn | null;
+  /** the panel has taken `returned`; it is said once, not again on the next visit (review L-2) */
+  onReturnShown?: () => void;
   onDenied: () => void;
   igApi?: InstagramApi;
   analysisApi?: CreatorApi;
@@ -36,6 +38,7 @@ type Load<T> = { status: "loading" } | { status: "error"; message: string } | { 
 export function CreatorPanel({
   workspace,
   returned = null,
+  onReturnShown,
   onDenied,
   igApi = instagramApi,
   analysisApi = creatorApi,
@@ -60,6 +63,9 @@ export function CreatorPanel({
   const startingRef = useRef(false);
   const removingRef = useRef(false);
   const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (returned) onReturnShown?.();
+  }, [returned, onReturnShown]);
   // after the new screen is drawn: the opener if it is still there, else the page title
   useEffect(() => {
     if (refocus > 0) (removeRef.current ?? titleRef.current)?.focus();
@@ -127,6 +133,7 @@ export function CreatorPanel({
     startingRef.current = true;
     setStarting(true);
     setAnalysisError(null);
+    const before = analysis.status === "ready" ? (analysis.value.analysis?.generatedAt ?? null) : null;
     const res = await analysisApi.start(ws);
     startingRef.current = false;
     setStarting(false);
@@ -136,6 +143,17 @@ export function CreatorPanel({
     }
     if (isDenied(res)) {
       onDenied();
+      return;
+    }
+    if (res.code === "OFFLINE" || res.code === "BAD_RESPONSE") {
+      // A-5: the answer was lost, not necessarily the analysis; what the server holds now decides
+      const now = await analysisApi.get(ws);
+      if (now.ok) {
+        setAnalysis({ status: "ready", value: now.data });
+        const after = now.data.analysis?.generatedAt ?? null;
+        if (after !== null && after !== before) return; // it was made after all
+      }
+      setAnalysisError({ code: res.code, message: res.message, unknown: true });
       return;
     }
     setAnalysisError({ code: res.code, message: res.message });

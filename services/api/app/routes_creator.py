@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -81,8 +81,9 @@ def get_analysis(workspace_id: str, member: Member = Depends(current_member), db
     return response(db, ws)
 
 
-def claim_run(db: Session, ws_id: str) -> None:
-    """R-6: one running analysis per company; a run row older than the stale limit is a crashed one."""
+def claim_run(db: Session, ws_id: str) -> datetime:
+    """R-6: one running analysis per company; a run row older than the stale limit is a crashed one.
+    Returns this run's start, which names the row as ours."""
     db.execute(
         text(
             "INSERT INTO creator_analysis_runs (workspace_id, started_at) VALUES (:w, :t) "
@@ -94,12 +95,21 @@ def claim_run(db: Session, ws_id: str) -> None:
     if now_utc() - run.started_at < timedelta(seconds=CREATOR_ANALYSIS_STALE_SECONDS):
         db.rollback()
         raise creator_error("ANALYSIS_RUNNING")
-    run.started_at = now_utc()
+    started = now_utc()
+    run.started_at = started
     db.commit()
+    return started
 
 
-def release_run(db: Session, ws_id: str) -> None:
-    db.query(CreatorAnalysisRun).filter(CreatorAnalysisRun.workspace_id == ws_id).delete(synchronize_session=False)
+def _ours(db: Session, ws_id: str, started: datetime):
+    """This run's row only: a run that took over a stale one is never released by the old one (review M-1)."""
+    return db.query(CreatorAnalysisRun).filter(
+        CreatorAnalysisRun.workspace_id == ws_id, CreatorAnalysisRun.started_at == started
+    )
+
+
+def release_run(db: Session, ws_id: str, started: datetime) -> None:
+    _ours(db, ws_id, started).delete(synchronize_session=False)
     db.commit()
 
 
@@ -155,7 +165,7 @@ def start_analysis(
         raise creator_error("ANALYSIS_LIMIT")
     if db.get(InstagramConnection, ws_id) is None:
         raise creator_error("INSTAGRAM_NOT_LINKED")
-    claim_run(db, ws_id)  # committed: no lock is held during the Instagram and AI calls
+    started = claim_run(db, ws_id)  # committed: no lock is held during the Instagram and AI calls
     deadline = _Deadline(CREATOR_ANALYSIS_TIMEOUT_SECONDS - SAVE_MARGIN_SECONDS)
     outcome = "error"
     linked_at: Any = None
@@ -179,6 +189,8 @@ def start_analysis(
             outcome = failure.code
             if failure.code == "INSTAGRAM_BROKEN":
                 mark_broken(db, ws_id, linked_at)
+            if failure.code == "INSTAGRAM_BUSY":
+                deadline.left()  # the reads used up the 90 s: a time-out, not a busy Instagram (review M-1)
             raise _ig(failure) from None
         computed = compute(posts)
         audience = audience_shares(audience_raw)
@@ -241,7 +253,7 @@ def start_analysis(
                 generated_at=now_utc(),
             )
         )
-        db.query(CreatorAnalysisRun).filter(CreatorAnalysisRun.workspace_id == ws_id).delete(synchronize_session=False)
+        _ours(db, ws_id, started).delete(synchronize_session=False)
         try:
             db.commit()
         except IntegrityError:
@@ -250,7 +262,7 @@ def start_analysis(
     except Exception as exc:
         try:
             db.rollback()
-            release_run(db, ws_id)
+            release_run(db, ws_id, started)
         except Exception as cleanup:  # noqa: BLE001 — logged by type only
             logger.error("creator analysis run not released: %s", type(cleanup).__name__)
         if isinstance(exc, APIError):

@@ -326,3 +326,51 @@ def test_no_secret_in_any_request_but_the_token_calls():
     assert all(APP_SECRET not in str(r.url) and APP_SECRET not in r.content.decode() for r in seen2)
     assert os.environ["INSTAGRAM_APP_SECRET"] == APP_SECRET
     assert json.dumps([str(r.url) for r in seen]).count(APP_SECRET) == 1  # the long-lived exchange
+
+
+def test_one_time_budget_for_every_page():
+    """Review round 1 M-1: a read's timeout is its whole budget; slow pages do not each get it again."""
+    import time
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        time.sleep(0.3)
+        n = int(q(req).get("after", "0"))
+        return httpx.Response(200, json={"data": [_media(n * 5 + i) for i in range(5)], "paging": {"cursors": {"after": str(n + 1)}}})
+
+    ig, seen = client(handle)
+    began = time.monotonic()
+    with pytest.raises(InstagramFailure) as exc:
+        ig.recent_posts(LONG, 50, 0.5)
+    assert exc.value.code == "INSTAGRAM_BUSY"
+    assert len(seen) == 2  # the third page is never asked for: no time left
+    assert time.monotonic() - began < 1.2
+    # the same budget runs through the four demographic reads
+    def demographics(req: httpx.Request) -> httpx.Response:
+        time.sleep(0.3)
+        result = {"dimension_values": ["x"], "value": 1}
+        bd = {"dimension_keys": [q(req)["breakdown"]], "results": [result]}
+        return httpx.Response(200, json={"data": [{"name": "follower_demographics", "total_value": {"breakdowns": [bd]}}]})
+
+    ig, seen = client(demographics)
+    with pytest.raises(InstagramFailure):
+        ig.audience(LONG, "1789", 0.5)
+    assert len(seen) == 2
+
+
+def test_http_library_never_logs_the_token_or_secret(caplog: pytest.LogCaptureFixture):
+    """Review round 1 L-1: httpx writes the request URL at INFO; the token and the app secret are in the
+    query, so the API keeps httpx and httpcore at WARNING whatever the root level is."""
+    import logging
+
+    import app.main  # noqa: F401 — the levels are set where the API starts
+
+    caplog.set_level(logging.DEBUG)
+    answer = {"data": [{"access_token": SHORT, "user_id": "1", "permissions": "instagram_business_basic,instagram_business_manage_insights"}]}
+    ig, seen = client(_exchange_handler(answer))
+    ig.exchange_code("k")
+    ig2, seen2 = client(lambda r: httpx.Response(200, json={"user_id": "1", "username": "u"}))
+    ig2.profile(LONG)
+    assert seen and seen2
+    assert LONG in str(seen2[0].url)  # the token really is in the URL that would be logged
+    for secret in (SHORT, LONG, APP_SECRET):
+        assert secret not in caplog.text, secret
