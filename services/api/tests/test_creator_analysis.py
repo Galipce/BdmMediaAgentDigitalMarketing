@@ -99,14 +99,16 @@ def test_few_posts_and_no_posts(api_client: TestClient, db_session: Session, fix
         ig.posts = make_posts(3)
         a = _run(s).json()["analysis"]
         assert a["fewPosts"] is True and a["stats"]["postsAnalyzed"] == 3 and len(a["topPosts"]) == 3
-        ig.posts = make_posts(5)
-        assert _run(s).json()["analysis"]["fewPosts"] is False
+        ig.posts = make_posts(4)  # the edge: 1-4 posts are "few"
+        assert _run(s).json()["analysis"]["fewPosts"] is True
         ig.posts = []
         calls = len(ai.payloads)
         r = _run(s)
         assert r.status_code == 422 and r.json()["error"]["code"] == "INSTAGRAM_NO_POSTS"
         assert len(ai.payloads) == calls  # the model is not asked
-        assert s.viewer.get(analysis_url(s.ws["id"])).json()["analysis"]["stats"]["postsAnalyzed"] == 5
+        assert s.viewer.get(analysis_url(s.ws["id"])).json()["analysis"]["stats"]["postsAnalyzed"] == 4
+        ig.posts = make_posts(5)  # the failure cost nothing: the third run of the day still goes
+        assert _run(s).json()["analysis"]["fewPosts"] is False
 
 
 def test_audience_only_from_100_followers_and_as_percentages(api_client: TestClient, db_session: Session, fixed_now):
@@ -122,6 +124,9 @@ def test_audience_only_from_100_followers_and_as_percentages(api_client: TestCli
         ]
         assert [g["label"] for g in a["audience"]["gender"]] == ["Kadın", "Erkek", "Belirtilmemiş"]
         assert len(a["audience"]["country"]) == 3 and a["text"]["audience"] is not None
+        ig.followers = 100  # the edge: 100 and above have an audience
+        a = _run(s).json()["analysis"]
+        assert a["audience"] is not None and a["text"]["audience"] is not None
         ig.followers = 99
         a = _run(s).json()["analysis"]
         assert a["audience"] is None and a["text"]["audience"] is None
