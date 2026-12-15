@@ -61,3 +61,47 @@ class HttpAIClient:
 def get_ai_client() -> AIClient:
     """FastAPI dependency; tests override it with a fake, so no test calls ai-engine."""
     return HttpAIClient()
+
+
+# --- Spec 0018 / ADR 0009: the creator analysis --------------------------------------------------
+
+
+class CreatorAIClient(Protocol):
+    def analyze(self, payload: dict[str, Any], timeout: float) -> dict[str, Any]: ...
+
+
+class HttpCreatorAIClient:
+    """`creator_rules.model_input` is the only payload; the answer is checked by `creator_rules.model_text`.
+    No payload or answer text reaches a log or an exception message."""
+
+    def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
+        self.transport = transport
+
+    def analyze(self, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        url, token = get_ai_engine_url(), get_ai_engine_token()
+        if url is None or token is None:
+            raise AIFailure("AI_UNAVAILABLE")
+        try:
+            with httpx.Client(timeout=max(1.0, timeout), transport=self.transport) as client:
+                resp = client.post(
+                    f"{url}/internal/v1/creator/analysis", json=payload, headers={"X-Internal-Token": token}
+                )
+        except httpx.TimeoutException:
+            raise AIFailure("AI_TIMEOUT") from None
+        except httpx.HTTPError:
+            raise AIFailure("AI_UNAVAILABLE") from None
+        try:
+            data = resp.json()
+        except ValueError:
+            raise AIFailure("AI_UNAVAILABLE") from None
+        if resp.status_code != 200:
+            code = data.get("error", {}).get("code") if isinstance(data, dict) else None
+            raise AIFailure(code if code in AI_CODES else "AI_UNAVAILABLE")
+        if not isinstance(data, dict):
+            raise AIFailure("AI_BAD_OUTPUT")
+        return data
+
+
+def get_creator_ai_client() -> CreatorAIClient:
+    """FastAPI dependency; tests override it with a fake, so no test calls ai-engine."""
+    return HttpCreatorAIClient()

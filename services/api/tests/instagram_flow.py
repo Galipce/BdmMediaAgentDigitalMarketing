@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from app.ai_client import AIFailure, get_creator_ai_client
 from app.instagram_client import (
     Audience,
     HttpInstagramClient,
@@ -174,3 +175,59 @@ def connect(client: Any, workspace_id: str, *, code: str = "kod-123", **params: 
 
     query = {"state": state_of(start.json()["authorizationUrl"]), "code": code, **params}
     return new_client().get("/api/oauth/instagram/callback", params=query)
+
+
+# --- the creator analysis: a fake ai-engine (plan step 6) ------------------------------------------
+
+
+
+class FakeCreatorAI:
+    """Records every payload; answers a valid analysis for the payload's ranks, or `answer` when set,
+    or raises `error`; can hold a call until released, or sleep."""
+
+    def __init__(self) -> None:
+        self.payloads: list[dict[str, Any]] = []
+        self.timeouts: list[float] = []
+        self.answer: dict[str, Any] | None = None
+        self.error: str | None = None
+        self.gate: threading.Event | None = None
+        self.entered = threading.Event()
+        self.sleep = 0.0
+
+    def analyze(self, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        import time
+
+        self.payloads.append(payload)
+        self.timeouts.append(timeout)
+        self.entered.set()
+        if self.gate is not None:
+            self.gate.wait(10)
+        if self.sleep:
+            time.sleep(self.sleep)
+        if self.error:
+            raise AIFailure(self.error)
+        if self.answer is not None:
+            return dict(self.answer)
+        ranks = sorted(p["rank"] for p in payload["posts"] if p["rank"] is not None)
+        return {
+            "niche": "Ev yapımı kahvaltı ve hafta sonu keşifleri.",
+            "topics": ["Kahvaltı tarifleri", "Mekân önerileri"],
+            "tone": "Samimi ve kısa cümleli.",
+            "audience": "Genç yetişkin, büyük şehirlerde." if payload["audience"] is not None else None,
+            "categories": ["Kahvaltılık ürünler", "Kahve", "Mutfak gereçleri"],
+            "topPosts": [{"rank": r, "why": f"Sıra {r}: güçlü açılış."} for r in ranks],
+        }
+
+
+@contextmanager
+def fake_creator_ai() -> Iterator[FakeCreatorAI]:
+    fake = FakeCreatorAI()
+    app.dependency_overrides[get_creator_ai_client] = lambda: fake
+    try:
+        yield fake
+    finally:
+        app.dependency_overrides.pop(get_creator_ai_client, None)
+
+
+def analysis_url(workspace_id: str) -> str:
+    return f"/api/workspaces/{workspace_id}/creator/analysis"

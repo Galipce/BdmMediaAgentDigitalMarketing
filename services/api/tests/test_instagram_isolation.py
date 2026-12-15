@@ -66,3 +66,30 @@ def test_token_copied_to_another_company_does_not_decrypt(api_client: TestClient
         assert copied is not None and copied.status == "broken"
         # the real company's connection is untouched
         assert db_session.get(InstagramConnection, s.ws["id"]).status == "linked"
+
+
+def test_analysis_roles_and_companies(api_client: TestClient, db_session: Session, fixed_now):
+    """AC-9: the viewer reads but cannot start; another company and a local business see nothing."""
+    from tests.instagram_flow import analysis_url, fake_creator_ai
+
+    with fake_instagram(), fake_creator_ai() as ai:
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        r = s.viewer.post(analysis_url(s.ws["id"]))
+        assert r.status_code == 403 and r.json()["error"]["code"] == "ROLE_FORBIDDEN"
+        assert ai.payloads == []
+        assert s.editor.post(analysis_url(s.ws["id"])).status_code == 200
+        assert s.viewer.get(analysis_url(s.ws["id"])).json()["analysis"] is not None
+        other_ws = create_workspace(s.owner, "Başka Creator")
+        outsider, _ = active_member(s.owner, "disari2@ornek.com", [(other_ws["id"], "manager")])
+        for method in ("get", "post"):
+            r = getattr(outsider, method)(analysis_url(s.ws["id"]))
+            assert r.status_code == 404 and r.json()["error"]["code"] == "WORKSPACE_NOT_FOUND"
+        # the outsider's own company has no analysis and cannot use the other's connection
+        assert outsider.get(analysis_url(other_ws["id"])).json()["analysis"] is None
+        r = outsider.post(analysis_url(other_ws["id"]))
+        assert r.status_code == 409 and r.json()["error"]["code"] == "INSTAGRAM_NOT_LINKED"
+        local = create_workspace(s.owner, "Badem Kahvaltı", kind="local_business")
+        for method in ("get", "post"):
+            assert getattr(s.owner, method)(analysis_url(local["id"])).status_code == 404
+        assert len(ai.payloads) == 1

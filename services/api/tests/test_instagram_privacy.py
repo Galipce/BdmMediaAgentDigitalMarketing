@@ -58,3 +58,39 @@ def test_failed_connect_logs_no_meta_text(api_client: TestClient, db_session: Se
         assert "Gizli Meta" not in caplog.text and "Gizli Meta" not in back.text
         for secret in SECRETS:
             assert secret not in caplog.text
+
+
+def test_raw_instagram_data_never_stored_or_logged(api_client: TestClient, db_session: Session, fixed_now, caplog):
+    """AC-7 / R-10: after an analysis — and after a failed one — no caption, biography or raw statistic
+    is in the database, a log, or an error message; only the analysis is stored."""
+    from tests.instagram_flow import BIO, SECRET_CAPTION, analysis_url, fake_creator_ai
+
+    caplog.set_level(logging.DEBUG)
+    with fake_instagram(), fake_creator_ai() as ai:
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        ok = s.editor.post(analysis_url(s.ws["id"]))
+        assert ok.status_code == 200
+        ai.answer = {"niche": "eksik"}  # AI_BAD_OUTPUT after Instagram was read
+        bad = s.editor.post(analysis_url(s.ws["id"]))
+        assert bad.json()["error"]["code"] == "AI_BAD_OUTPUT"
+        ai.answer = None
+        ai.error = "AI_TIMEOUT"
+        timeout = s.editor.post(analysis_url(s.ws["id"]))
+        stored = _all_text(db_session)
+        # (audience labels such as a city are aggregate percentages, kept on purpose — R-10)
+        for raw in (SECRET_CAPTION, BIO, "menemen tarifi", "@arkadas.hesabi"):
+            assert raw not in stored, raw
+            assert raw not in caplog.text, raw
+            assert raw not in bad.text and raw not in timeout.text
+        for secret in SECRETS:
+            assert secret not in caplog.text and secret not in ok.text
+        # the analysis itself is stored and shown; the response carries only R-10's fields
+        a = ok.json()["analysis"]
+        assert set(a) == {
+            "periodStart", "periodEnd", "stats", "fewPosts", "captionsMissing", "text", "audience",
+            "topPosts", "generatedAt", "generatedBy",
+        }
+        assert set(a["topPosts"][0]) == {"rank", "type", "postedAt", "engagement", "permalink", "why"}
+        assert "creator analysis outcome=ok" in caplog.text
+        assert "creator analysis outcome=AI_BAD_OUTPUT" in caplog.text
