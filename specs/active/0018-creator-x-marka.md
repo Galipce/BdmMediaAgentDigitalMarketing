@@ -1,6 +1,6 @@
 # Spec 0018 — Creator x Marka: Instagram bağlantısı ve creator analizi
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0018-plan.md`
 - Self-critique: done — G-1–G-8, önerilerin aynen kabulü (Galip Badem, 2026-12-15, "onaylıyorum")
@@ -120,7 +120,7 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   - Gönderi yayınlama, yorum, DM, Facebook sayfası, Google İşletme (yol haritasındaki sonraki maddeler).
   - Görsel ya da video içeriğinin AI ile analizi; analizin geçmiş sürümleri; otomatik yenileme.
   - Yerel işletme türündeki şirketler için Instagram analizi.
-  - Meta'nın veri silme geri çağırması (callback) ucu — panel yayına çıkınca (G-2; backlog'a yazılır).
+  - Meta'nın veri silme geri çağırması (callback) ucu — panel yayına çıkınca (G-2; B-059).
 
 ## Acceptance criteria
 - [ ] AC-1 — Yönetici creator şirketinde profesyonel bir Instagram hesabını bağlar; bağlantı kullanıcı

@@ -16,6 +16,7 @@
   - İletişim TLS 1.3 ile şifrelenir.
   - Parola saklama: `Argon2id` veya `bcrypt`.
   - Dış hesap erişim bilgisi (ADR 0005, spec 0014): uzun ömürlü refresh token yalnızca `services/api`'de AES-256-GCM ile, şirket kimliği ek doğrulanmış veri olarak bağlı şifrelenir (başka şirketin satırına kopyalanan değer çözülmez); anahtar `EXTERNAL_TOKEN_KEY` veritabanından ayrı, yalnızca api ortamında. Token, `client_secret`, Google hata gövdesi, gönderilen metin ve alıcı hiçbir log, yanıt ya da hata mesajına girmez; yalnızca sonuç kodu loglanır. Web paketinde bulunmazlar (`secret-scan-web`).
+  - Instagram (ADR 0009, spec 0018): yenileme token'ı yoktur; saklanan tek değer 60 günlük uzun ömürlü erişim token'ıdır, aynı şifrelemeyle (sağlayıcı `instagram` + şirket kimliği AAD) ve bitiş zamanıyla. Kullanımdan önce 24 saatten eskiyse yenilenir. Token, `INSTAGRAM_APP_SECRET`, Meta hata gövdesi, profil, gönderi açıklamaları ve istatistikler hiçbir log, yanıt ya da hata mesajına girmez ve veritabanına yazılmaz; yalnızca son analiz (AI metni, panelin sayıları, en iyi 5 gönderinin bağlantısı) saklanır.
 - **A03 — Injection (Komut ve SQL Enjeksiyonu Koruması):**
   - **SQL Injection:** Tüm veritabanı sorguları parametreli ORM (SQLAlchemy / Prisma) üzerinden yürütülür; ham SQL kullanımı yasaktır.
   - **OS Command Injection (FFmpeg Koruması):** Video işleme süreçlerinde `shell=True` kesinlikle yasaktır. Tüm FFmpeg ve harici araç çağrıları doğrulanmış argüman listeleri (`subprocess.run(["ffmpeg", "-i", validated_path, ...], shell=False)`) ile çalıştırılır.
@@ -31,6 +32,7 @@
   - Kısa ömürlü JWT erişim token'ları (Access Token: 15 dk, Refresh Token: 7 gün, rotasyonlu).
   - Web tarafında token'lar `HttpOnly`, `Secure`, `SameSite=Strict` çerezlerde saklanır.
   - Üçüncü taraf OAuth (0014): yetkilendirme kodu + PKCE (S256); `state` rastgele, tek kullanımlık, 10 dakikalık, veritabanında yalnızca SHA-256 özeti; istenen izin `gmail.send` + `gmail.metadata` (yalnızca başlık okuma; 0016, ADR 0006 — Google bu izinle gövdeyi ve aramayı reddeder) + `openid email` (adres için). Verilen izin token yanıtının `scope` alanından okunur; kullanıcı okumayı kaldırırsa bağlantı yalnızca gönderimle kurulur. Dönüşte rol yeniden okunur; dönüş sayfası `no-store`, `no-referrer`, `default-src 'none'`.
+  - Instagram Login (0018): PKCE belgelenmediği için akış `state` + uygulama sırrıyla çalışır; `state` kaydı Gmail'inkiyle aynı kurallardadır ve bir sağlayıcı alanı taşır, başka sağlayıcının dönüşünde kullanılamaz. İstenen izin yalnızca `instagram_business_basic` + `instagram_business_manage_insights`; verilen izinler token yanıtından okunur, eksikse hiçbir şey saklanmaz. Kişisel (profesyonel olmayan) hesap reddedilir. Web middleware'i yalnızca `/api/oauth/instagram/callback` yolunu ve statik `/veri-silme` sayfasını girişsiz geçirir.
 - **A10 — Server-Side Request Forgery (SSRF):**
   - Dış bağlantılardan video veya görsel indirilirken özel IP bloklarına (127.0.0.1, 10.x, 192.168.x, 169.254.x) giden istekler engellenir; allowlist kontrolü uygulanır.
 
@@ -50,6 +52,7 @@
 - **LLM06 — Sensitive Information Disclosure:**
   - Sistem promptlarında başka kullanıcılara, markalara veya sistem altyapısına ait gizli veriler bulunamaz.
   - Veri asgarileştirme (ADR 0004): modele yalnızca markanın adı, kategorisi, Instagram adı, web sitesi, şirketin adı ve açıklaması, kanal, dil ve ek talimat gider; markanın iletişim kişileri (ad, e-posta) ve notu, üye e-postaları gitmez (0015 PB-4). Taslak metni, ek talimat ve model cevabı loglanmaz; yalnızca token sayıları ve sonuç loglanır. Model anahtarı ve iç ai-engine anahtarı web paketinde bulunmaz (`secret-scan-web`).
+  - Creator analizi (0018, ADR 0009): modele yalnızca biyografi, açıklamaların ilk 500 karakteri (`@` adları maskelenmiş), gönderi türü ve tarihi, sayılar ve kitle yüzdeleri gider; kullanıcı adı, gönderi kimliği ve bağlantısı, medya, token ve şirket/marka verisi gitmez. Girdi `creator_rules.model_input` dışında kurulmaz; ai-engine fazla alanı reddeder (`extra="forbid"`).
 
 ## 5. Bağımlılık Güvenliği (Dependencies & CVEs)
 - Yeni bağımlılık ekleme politikası: Yalnızca aktif sürdürülen ve güvenilir lisansa sahip paketler eklenir.

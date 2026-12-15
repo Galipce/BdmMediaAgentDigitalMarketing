@@ -33,6 +33,9 @@ izoledir; paylaşım (örn. şablonlar) yalnızca açık yetkiyle olur. Dışar�
 (e-posta, DM, paylaşım, yorum cevabı) **insan onayından geçmeden gönderilmez**. Instagram DM'de
 sistem markaya özel mesajı hazırlar; gönderimi kullanıcı elle yapar.
 
+Not (2026-12-15): Bu sıranın yerini ADR 0010 aldı (Creator x Marka önce; uçtan uca sosyal medya
+yönetimi). Aşağıdaki liste kayıt olarak kalır.
+
 Yol haritası (öncelik: önce thedidivibe, sonra Badem Kahvaltı; her biri kendi spec'iyle):
 1. 0010 — Şirketler ve yetkiler
 2. 0011 — thedidivibe iş birliği hattı: aday markalar, anlaşma durumu, AI ile markaya özel
