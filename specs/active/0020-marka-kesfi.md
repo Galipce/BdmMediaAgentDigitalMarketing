@@ -1,6 +1,6 @@
 # Spec 0020 — Creator x Marka: kategoriye göre marka keşfi
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0020-plan.md`
 - Self-critique: done — G-1–G-9 önerilerin aynen kabulü; spec onayı: Galip Badem, 2026-12-17 ("onaylıyorum")

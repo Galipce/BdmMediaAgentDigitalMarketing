@@ -1,6 +1,6 @@
 # ADR 0012 — Marka keşfi: model sağlayıcısının web araması
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context
