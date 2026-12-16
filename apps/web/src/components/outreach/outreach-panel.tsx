@@ -391,6 +391,7 @@ export function OutreachPanel({ workspace, brand, contacts = NO_CONTACTS, onBack
                 failure={formFailure}
                 limitReached={ready.quota.remaining === 0}
                 companyDescriptionEmpty={ready.companyDescriptionEmpty}
+                proposalAt={ready.proposalAt}
                 onOpenSettings={canApprove ? onOpenSettings : undefined}
                 onSubmit={generate}
                 onCancel={() => setView({ name: "pick" })}

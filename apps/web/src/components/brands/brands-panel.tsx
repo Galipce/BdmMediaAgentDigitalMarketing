@@ -17,6 +17,8 @@ import { fieldErrors, isDenied, type ApiFailure } from "../../lib/workspaces-cli
 import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { BrandContacts } from "./brand-contacts";
 import { BrandDetail } from "./brand-detail";
+import { ProposalCard } from "../creator/proposal-card";
+import { proposalApi, type ProposalApi } from "../../lib/creator-client";
 import { contactsApi, type ContactsApi } from "../../lib/contacts-client";
 import { BrandForm, valuesOf, type BrandFieldErrors, type BrandFormFailure } from "./brand-form";
 import { StageBadge } from "./stage-badge";
@@ -54,6 +56,12 @@ interface BrandsPanelProps {
   gmail?: GmailApi;
   /** the page was opened by Google's return: the connection screen opens with its result */
   gmailReturn?: GmailReturn | null;
+  /** spec 0019: the brand's collaboration proposal */
+  proposals?: ProposalApi;
+  /** spec 0019: open this brand's page first (from the Creator x Marka tab's list) */
+  initialBrandId?: string | null;
+  /** spec 0019: "Creator x Marka sekmesine git" (no analysis yet) */
+  onOpenCreator?: () => void;
 }
 
 function formFailure(f: ApiFailure): BrandFormFailure {
@@ -70,7 +78,7 @@ function formFailure(f: ApiFailure): BrandFormFailure {
   return { message: f.message };
 }
 
-export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, contacts = contactsApi, outreach, gmail = gmailApi, gmailReturn = null }: BrandsPanelProps) {
+export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, contacts = contactsApi, outreach, gmail = gmailApi, gmailReturn = null, proposals = proposalApi, initialBrandId = null, onOpenCreator }: BrandsPanelProps) {
   const wsId = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canDelete = workspace.role === "manager";
@@ -174,6 +182,13 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
     },
     [api, wsId, deny],
   );
+
+  // spec 0019: opened from the Creator x Marka tab's brand list: that brand's page first
+  useEffect(() => {
+    if (initialBrandId && !gmailReturn) void openDetail(initialBrandId);
+    // once per opening
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const backToList = () => {
     setView({ name: "list" });
@@ -349,6 +364,17 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
             api={contacts}
             onChange={(next) => setDetail((d) => (d ? { ...d, contacts: next } : d))}
             onGone={() => setDetailState("gone")}
+          />
+        }
+        proposalSlot={
+          <ProposalCard
+            key={detail.brand.id}
+            workspaceId={wsId}
+            brandId={detail.brand.id}
+            writer={canWrite}
+            api={proposals}
+            onDenied={deny}
+            onOpenCreator={onOpenCreator}
           />
         }
       />

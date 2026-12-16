@@ -135,6 +135,7 @@ export default function HomePage() {
 
   const chooseWorkspace = (id: string) => {
     setWorkspaceId(id);
+    setOpenBrand(null); // spec 0019: a brand of the previous company is not opened in the new one
     rememberWorkspace(id);
   };
 
@@ -161,6 +162,8 @@ export default function HomePage() {
   }, []);
   // review L-2: the panel said it; another visit or another workspace does not say it again
   const instagramReturnShown = React.useCallback(() => setInstagramReturn(null), []);
+  // spec 0019: a brand opened from the Creator x Marka tab's list opens on the Markalar tab
+  const [openBrand, setOpenBrand] = useState<string | null>(null);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -459,9 +462,10 @@ CTA: ${generatedStory.callToAction}`;
       <PanelStyles />
       <PanelHeader
         activeTab={panelTab}
-        onTabChange={(t) =>
-          setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings")
-        }
+        onTabChange={(t) => {
+          setOpenBrand(null); // a tab chosen in the header opens on its own start screen
+          setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings");
+        }}
         user={currentUser}
         organization={me.organization?.name}
         workspaces={me.workspaces}
@@ -564,6 +568,8 @@ CTA: ${generatedStory.callToAction}`;
           <BrandsPanel
             key={workspace.id}
             workspace={workspace}
+            initialBrandId={openBrand}
+            onOpenCreator={() => setActiveTab("creator")}
             onDenied={refreshMe}
             onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
             gmailReturn={gmailReturn}
@@ -572,7 +578,21 @@ CTA: ${generatedStory.callToAction}`;
 
         {/* CREATOR X MARKA (Spec 0018): Instagram connection and the creator analysis */}
         {tab === "creator" && (
-          <CreatorPanel key={workspace.id} workspace={workspace} returned={instagramReturn} onReturnShown={instagramReturnShown} onDenied={refreshMe} />
+          <CreatorPanel
+            key={workspace.id}
+            workspace={workspace}
+            returned={instagramReturn}
+            onReturnShown={instagramReturnShown}
+            onDenied={refreshMe}
+            onOpenBrand={(id) => {
+              setOpenBrand(id);
+              setActiveTab("brands");
+            }}
+            onAddBrand={() => {
+              setOpenBrand(null);
+              setActiveTab("brands");
+            }}
+          />
         )}
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}

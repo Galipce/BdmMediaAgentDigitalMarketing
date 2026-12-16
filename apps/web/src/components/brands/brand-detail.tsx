@@ -29,6 +29,8 @@ interface BrandDetailProps {
   onDelete: () => void;
   /** spec 0015: the "İletişim kişileri" section */
   contactsSlot?: React.ReactNode;
+  /** spec 0019: the "İş birliği önerisi" section, under "Bilgiler" (design `Main`) */
+  proposalSlot?: React.ReactNode;
 }
 
 const link = { color: "#C7D2FE", textUnderlineOffset: 3 } as const;
@@ -188,6 +190,8 @@ export function BrandDetail(props: BrandDetailProps) {
           </section>
         </div>
       </div>
+
+      {props.proposalSlot}
 
       {confirming && (
         <div

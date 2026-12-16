@@ -67,6 +67,9 @@ function selectContents(el: HTMLElement | null) {
   sel?.addRange(range);
 }
 
+/** spec 0019 R-12: the proposal a draft was based on, as the design shows it ("16 Ara 14:05") */
+const PROPOSAL_TIME = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
 export function DraftView(props: DraftViewProps) {
   const { draft, canWrite, canApprove, saving, deleting } = props;
   const approved = draft.status === "approved";
@@ -165,9 +168,16 @@ export function DraftView(props: DraftViewProps) {
               <p data-testid="draft-sent-line" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "#BFDBFE" }}>{sentText}</p>
             )}
           </div>
-          <span style={pill(tone)}>
-            <span className="bdm-sr">Durum: </span>
-            {draft.sendState ? tone.label : DRAFT_STATUS_LABELS[draft.status]}
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <span style={pill(tone)}>
+              <span className="bdm-sr">Durum: </span>
+              {draft.sendState ? tone.label : DRAFT_STATUS_LABELS[draft.status]}
+            </span>
+            {draft.basedOnProposalAt && (
+              <span data-testid="draft-proposal-tag" style={{ padding: "3px 10px", borderRadius: 999, border: "1px solid #4F46E5", color: "#C7D2FE", fontSize: 13, fontWeight: 600 }}>
+                Öneriye dayalı · <time dateTime={draft.basedOnProposalAt}>{PROPOSAL_TIME.format(new Date(draft.basedOnProposalAt))}</time>
+              </span>
+            )}
           </span>
         </div>
 

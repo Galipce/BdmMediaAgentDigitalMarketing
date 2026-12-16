@@ -163,3 +163,17 @@ describe("Draft view (spec 0013)", () => {
     r.unmount();
   });
 });
+
+describe("Draft view — the proposal it was based on (spec 0019 R-12, AC-8)", () => {
+  it("a proposal-based draft names the proposal's time; others carry no tag", async () => {
+    const based = view({ draft: makeDraft("d1", { basedOnProposalAt: "2026-12-16T11:05:00Z" }) });
+    const tag = based.container.querySelector("[data-testid='draft-proposal-tag']")!;
+    assert.match(tag.textContent!, /^Öneriye dayalı · 16 Ara \d{2}:\d{2}$/);
+    assert.equal(tag.querySelector("time")?.getAttribute("dateTime"), "2026-12-16T11:05:00Z");
+    assert.deepEqual(await axeViolations(based.container), []);
+    based.unmount();
+    const plain = view();
+    assert.equal(plain.container.querySelector("[data-testid='draft-proposal-tag']"), null);
+    plain.unmount();
+  });
+});

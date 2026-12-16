@@ -1,7 +1,7 @@
 // Spec 0018 web tests: an Instagram connection, a creator analysis and in-memory APIs. Not a test file.
-import type { CreatorAnalysis, CreatorAnalysisResponse, InstagramConnection } from "@bdm/shared";
+import type { BrandProposal, BrandProposalResponse, CreatorAnalysis, CreatorAnalysisResponse, CreatorBrandRow, InstagramConnection } from "@bdm/shared";
 import { failure } from "./brands-fixtures.ts";
-import type { CreatorApi, InstagramApi } from "../src/lib/creator-client.ts";
+import type { CreatorApi, InstagramApi, ProposalApi } from "../src/lib/creator-client.ts";
 
 export function igConnection(extra: Partial<InstagramConnection> = {}): InstagramConnection {
   return {
@@ -60,7 +60,12 @@ export function analysisOf(extra: Partial<CreatorAnalysis> = {}): CreatorAnalysi
 export const EMPTY_ANALYSIS: CreatorAnalysisResponse = { analysis: null, remainingToday: 3, running: false };
 
 /** In-memory Instagram and analysis APIs; `log` records the calls; each method can be overridden. */
-export function fakeCreator(start: InstagramConnection, analysis: CreatorAnalysisResponse = EMPTY_ANALYSIS, overrides: Record<string, unknown> = {}) {
+export function fakeCreator(
+  start: InstagramConnection,
+  analysis: CreatorAnalysisResponse = EMPTY_ANALYSIS,
+  overrides: Record<string, unknown> = {},
+  brands: CreatorBrandRow[] = [],
+) {
   let current = start;
   let state = analysis;
   const log: string[] = [];
@@ -91,7 +96,55 @@ export function fakeCreator(start: InstagramConnection, analysis: CreatorAnalysi
       state = { analysis: analysisOf(), remainingToday: Math.max(0, state.remainingToday - 1), running: false };
       return { ok: true, data: state };
     },
+    // spec 0019: the tab's brand list
+    brands: async () => {
+      log.push("an.brands");
+      return { ok: true, data: { brands } };
+    },
     ...(overrides.analysis as object),
   };
   return { igApi: igApi as unknown as InstagramApi, analysisApi: analysisApi as unknown as CreatorApi, log, failure };
+}
+
+// --- spec 0019: a brand's collaboration proposal ----------------------------------------------------
+
+export function proposalOf(extra: Partial<BrandProposal> = {}): BrandProposal {
+  return {
+    generatedAt: "2026-12-16T11:05:00Z",
+    generatedBy: "ayse@ornek.com",
+    analysisGeneratedAt: "2026-12-14T09:00:00Z",
+    basedOnPreviousAnalysis: false,
+    fit: "Kitlenin %46'sı 25–34 yaşta ve %71'i kadın; Lumen'in hedef kitlesiyle örtüşüyor.",
+    ideas: [
+      { title: "3 adımlık sabah rutini", detail: "serumu gerçek bir sabah akışında, 30 saniyede göster." },
+      { title: "İçindekiler okuma", detail: "etiketi birlikte oku; \"vegan\" ve \"hayvan deneyi yok\" ne demek." },
+      { title: "4 hafta sonra", detail: "aynı ışıkta önce/sonra, abartısız." },
+    ],
+    format: "4 haftada 3 Reels/video + 1 carousel",
+    metrics: ["Gönderi başına etkileşim", "Kaydetme sayısı", "Profil ziyareti"],
+    ...extra,
+  };
+}
+
+export function proposalState(extra: Partial<BrandProposalResponse> = {}): BrandProposalResponse {
+  return { proposal: null, analysisGeneratedAt: "2026-12-14T09:00:00Z", analysisOld: false, remainingToday: 10, running: false, ...extra };
+}
+
+/** An in-memory proposal API: `prepare` answers `next` (a new proposal by default) or a failure. */
+export function fakeProposal(start: BrandProposalResponse, overrides: Record<string, unknown> = {}) {
+  let state = start;
+  const log: string[] = [];
+  const api = {
+    get: async () => {
+      log.push("get");
+      return { ok: true, data: state };
+    },
+    prepare: async () => {
+      log.push("prepare");
+      state = { ...state, proposal: proposalOf(), remainingToday: Math.max(0, state.remainingToday - 1), running: false };
+      return { ok: true, data: state };
+    },
+    ...overrides,
+  };
+  return { api: api as unknown as ProposalApi, log, set: (s: BrandProposalResponse) => (state = s) };
 }
