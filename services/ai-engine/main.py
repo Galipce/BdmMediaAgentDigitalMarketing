@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import creator
+import discovery
 import outreach
 import proposal
 
@@ -791,6 +792,29 @@ def creator_proposal(
 ) -> JSONResponse:
     try:
         result = proposal.generate_proposal(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0020: brand discovery for a category (internal; services/api is the only caller) ---------
+
+
+def discovery_client_factory() -> Callable[[], discovery.DiscoveryClient]:
+    """Same pattern as the proposal: tests override it, so no test reaches the network."""
+    return discovery.default_client
+
+
+@app.post("/internal/v1/creator/discovery", dependencies=[Depends(require_internal_token)])
+def creator_discovery(
+    req: discovery.DiscoveryRequest,
+    client_factory: Annotated[Callable[[], discovery.DiscoveryClient], Depends(discovery_client_factory)],
+) -> JSONResponse:
+    try:
+        result = discovery.discover(req, client_factory())
     except outreach.DraftFailure as failure:
         return JSONResponse(
             status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
