@@ -29,7 +29,7 @@ export const InstagramConnectionSchema = z
     linkedBy: z.string().nullable(),
     linkedAt: z.string().nullable(),
     linkedByActive: z.boolean(),
-    /** when the stored access ends unless it is renewed by use (G-3); null when not linked */
+    /** when the stored access ends; it is never renewed (G-3, ADR 0011); null when not linked or never ending (R-4a) */
     accessExpiresAt: z.string().nullable(),
   })
   .strict();

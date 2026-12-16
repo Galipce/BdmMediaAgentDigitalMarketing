@@ -151,6 +151,12 @@ def test_more_than_one_account_is_its_own_refusal():
     with pytest.raises(InstagramFailure) as e:
         ig.exchange_code("k")
     assert e.value.code == "INSTAGRAM_MANY_ACCOUNTS"
+    # NIT-6: counted before they are checked; one malformed row does not let the other through
+    one_bad = {"data": [{"id": ACCOUNT, "username": "thedidivibe"}, {"id": "17841400000000999"}]}
+    ig, _ = client(_exchange_handler(accounts=one_bad))
+    with pytest.raises(InstagramFailure) as e:
+        ig.exchange_code("k")
+    assert e.value.code == "INSTAGRAM_MANY_ACCOUNTS"
 
 
 @pytest.mark.parametrize(
@@ -161,6 +167,8 @@ def test_more_than_one_account_is_its_own_refusal():
         {"debug": {"data": {**GOOD_DEBUG["data"], "app_id": "999"}}},  # a token of another app
         {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": "yarin"}}},
         {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": -1}}},
+        {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": 10**13}}},  # no clock holds it (MINOR-2)
+        {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": True}}},
         {"accounts": {"data": []}},  # no account at all
         {"accounts": {"data": [{"id": ACCOUNT}]}},  # no username
     ],

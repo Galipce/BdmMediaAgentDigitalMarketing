@@ -71,7 +71,7 @@ export function fakeCreator(start: InstagramConnection, analysis: CreatorAnalysi
     },
     connect: async () => {
       log.push("ig.connect");
-      return { ok: true, data: { authorizationUrl: "https://www.instagram.com/oauth/authorize?state=s1" } };
+      return { ok: true, data: { authorizationUrl: "https://www.facebook.com/dialog/oauth?client_id=1&config_id=2&state=s1" } };
     },
     remove: async () => {
       log.push("ig.remove");

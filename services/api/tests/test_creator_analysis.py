@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.instagram_client import IgPost
 from app.models import CreatorAnalysis
-from tests.instagram_flow import analysis_url, connect, fake_creator_ai, fake_instagram, make_posts
+from tests.instagram_flow import ACCOUNT_ID, LONG_TOKEN, analysis_url, connect, fake_creator_ai, fake_instagram, make_posts
 from tests.outreach_flow import Setup
 
 
@@ -22,6 +22,7 @@ def test_editor_starts_and_every_role_reads(api_client: TestClient, db_session: 
         connect(s.manager, s.ws["id"])
         empty = s.viewer.get(analysis_url(s.ws["id"])).json()
         assert empty == {"analysis": None, "remainingToday": 3, "running": False}
+        reads, tokens = len(ig.users_read), len(ig.tokens_used)
         r = _run(s)
         assert r.status_code == 200, r.text
         body = r.json()
@@ -36,6 +37,10 @@ def test_editor_starts_and_every_role_reads(api_client: TestClient, db_session: 
         assert set(a["text"]) == {"niche", "topics", "tone", "audience", "categories"}
         assert a["fewPosts"] is False and a["captionsMissing"] is False
         assert ig.posts_limits == [50]
+        # Revision 2 (review MINOR-3): profile, posts, reach and audience all read the stored account,
+        # with the stored token
+        assert ig.users_read[reads:] == [ACCOUNT_ID] * 4
+        assert ig.tokens_used[tokens:] == [LONG_TOKEN] * 4
         for c in (s.owner, s.manager, s.viewer):
             assert c.get(analysis_url(s.ws["id"])).json()["analysis"] == a
 

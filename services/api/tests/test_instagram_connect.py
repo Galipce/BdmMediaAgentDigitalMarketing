@@ -82,6 +82,8 @@ def test_refusals_store_nothing(api_client: TestClient, db_session: Session, fix
         ig.exchange_error = None
         ig.profile_error = "INSTAGRAM_BUSY"
         assert "instagram=failed" in connect(s.manager, s.ws["id"]).text
+        ig.profile_error = "INSTAGRAM_BROKEN"  # a refusal without Meta's #10 is not "personal" (MINOR-4)
+        assert "instagram=failed" in connect(s.manager, s.ws["id"]).text
         assert db_session.query(InstagramConnection).count() == 0
         assert s.manager.get(ig_url(s.ws["id"])).json()["connection"]["status"] == "not_linked"
 

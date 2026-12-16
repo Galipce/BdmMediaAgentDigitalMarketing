@@ -45,7 +45,7 @@ describe("Instagram connection (spec 0018)", () => {
     assert.deepEqual(await axeViolations(container), []);
     fireEvent.click(button(container, "Instagram'ı bağla")!);
     await tick();
-    assert.deepEqual(went, ["https://www.instagram.com/oauth/authorize?state=s1"]);
+    assert.deepEqual(went, ["https://www.facebook.com/dialog/oauth?client_id=1&config_id=2&state=s1"]);
     assert.ok(f.log.includes("ig.connect"));
     assert.match(container.querySelector("[data-testid='ig-live']")!.textContent!, /Instagram giriş ekranına yönlendiriliyorsunuz/);
     // no analysis area until an account is linked

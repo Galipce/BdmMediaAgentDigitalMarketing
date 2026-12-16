@@ -244,23 +244,27 @@ class HttpInstagramClient:
         raw_end = info.get("expires_at")
         if not isinstance(raw_end, int) or isinstance(raw_end, bool) or raw_end < 0:
             raise InstagramFailure("INSTAGRAM_REJECTED")
-        return permissions, (None if raw_end == 0 else datetime.fromtimestamp(raw_end, UTC))
+        if raw_end == 0:
+            return permissions, None
+        try:
+            return permissions, datetime.fromtimestamp(raw_end, UTC)
+        except (OverflowError, OSError, ValueError):  # an end no clock can hold (review Revision 2 MINOR-2)
+            raise InstagramFailure("INSTAGRAM_REJECTED") from None
 
     def _account(self, token: str) -> tuple[str, str]:
         try:
             data = self._get(ACCOUNTS_URL, {"fields": "id,username", "access_token": token})
         except InstagramFailure:
             raise InstagramFailure("INSTAGRAM_REJECTED") from None
-        rows = [
-            r
-            for r in data.get("data") or []
-            if isinstance(r, dict) and r.get("id") is not None and _str(r.get("username"))
-        ]
+        rows = data.get("data")
+        rows = rows if isinstance(rows, list) else []
+        # counted before they are checked: two accounts are two, even when one is malformed (NIT-6)
         if len(rows) > 1:
             raise InstagramFailure("INSTAGRAM_MANY_ACCOUNTS")
-        if not rows:
+        row = rows[0] if rows else None
+        if not isinstance(row, dict) or row.get("id") is None or not _str(row.get("username")):
             raise InstagramFailure("INSTAGRAM_REJECTED")
-        return str(rows[0]["id"]), str(rows[0]["username"])
+        return str(row["id"]), str(row["username"])
 
     def profile(self, token: str, user_id: str, timeout: float | None = None) -> IgProfile:
         """A personal account is refused by Meta with #10; the caller decides what that means

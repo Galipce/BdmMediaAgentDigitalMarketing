@@ -17,7 +17,7 @@ describe("Creator x Marka client (spec 0018)", () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push(`${init?.method ?? "GET"} ${String(input)}`);
       const url = String(input);
-      if (url.endsWith("/connect")) return reply(200, { authorizationUrl: "https://www.instagram.com/oauth/authorize?state=s" });
+      if (url.endsWith("/connect")) return reply(200, { authorizationUrl: "https://www.facebook.com/dialog/oauth?config_id=2&state=s" });
       if (url.includes("/creator/analysis")) return reply(200, { analysis: null, remainingToday: 3, running: false });
       return reply(200, { connection: igConnection() });
     }) as typeof fetch;
@@ -60,9 +60,13 @@ describe("Creator x Marka client (spec 0018)", () => {
   });
 
   it("only Instagram's own consent page is followed", () => {
-    assert.equal(isInstagramConsentUrl("https://www.instagram.com/oauth/authorize?x=1"), true);
-    assert.equal(isInstagramConsentUrl("https://instagram.com.kotu.example/oauth/"), false);
-    assert.equal(isInstagramConsentUrl("http://www.instagram.com/oauth/authorize"), false);
+    assert.equal(isInstagramConsentUrl("https://www.facebook.com/dialog/oauth?client_id=1&config_id=2&state=x"), true);
+    // review Revision 2 BLOCKER-1: only Meta's Unified Login dialog, exactly
+    assert.equal(isInstagramConsentUrl("https://www.facebook.com.kotu.example/dialog/oauth?x=1"), false);
+    assert.equal(isInstagramConsentUrl("http://www.facebook.com/dialog/oauth?x=1"), false);
+    assert.equal(isInstagramConsentUrl("https://www.facebook.com/dialog/oauthx?x=1"), false);
+    assert.equal(isInstagramConsentUrl("https://www.facebook.com/v27.0/other?x=1"), false);
+    assert.equal(isInstagramConsentUrl("https://www.instagram.com/oauth/authorize?x=1"), false); // the old address
   });
 
   it("the callback return: read, remembered and taken out of the address bar (AC-1)", () => {

@@ -150,12 +150,14 @@ class FakeInstagram:
 
     def reach(self, token: str, user_id: str, since: datetime, until: datetime, timeout: float | None = None) -> int | None:
         self._use(token)
+        self.users_read.append(user_id)
         assert user_id == self.account_id
         assert until - since == timedelta(days=30)
         return self.reach_value
 
     def audience(self, token: str, user_id: str, timeout: float | None = None) -> Audience | None:
         self._use(token)
+        self.users_read.append(user_id)
         return self.audience_value
 
 

@@ -54,9 +54,11 @@ export type InstagramApi = typeof instagramApi;
 export type CreatorApi = typeof creatorApi;
 export type { CreatorAnalysisResponse, InstagramConnection };
 
-/** Only Instagram's own consent page is a place to go (defence in depth, as 0014 I-6). */
+/** Only Meta's own consent page is a place to go (defence in depth, as 0014 I-6). Revision 2 / ADR 0011:
+    the Unified Login dialog on www.facebook.com; the old Instagram Login address is refused. */
+export const META_CONSENT_PREFIX = "https://www.facebook.com/dialog/oauth?";
 export function isInstagramConsentUrl(url: string): boolean {
-  return url.startsWith("https://www.instagram.com/oauth/");
+  return url.startsWith(META_CONSENT_PREFIX);
 }
 
 /** Instagram's consent page: a full-page move (the callback comes back to this origin). */
