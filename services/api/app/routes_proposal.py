@@ -202,7 +202,7 @@ def prepare_proposal(
         if (
             alive is None
             or now_conn is None
-            or now_conn.linked_at != linked_at
+            or now_conn.linked_at != linked_at  # any reconnect, even the same account (review M-5)
             or now_conn.ig_user_id != ig_user_id
             or now_analysis is None
             or now_analysis.ig_user_id != ig_user_id

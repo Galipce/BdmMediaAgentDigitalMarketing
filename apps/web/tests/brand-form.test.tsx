@@ -197,7 +197,7 @@ describe("Brand form — proposal fields (spec 0019 AC-1, AC-11)", () => {
     const { container, sent, unmount } = renderForm({ mode: "edit", initial: { ...EMPTY_VALUES, name: "Lumen" }, brandName: "Lumen" });
     const legend = container.querySelector("fieldset legend");
     assert.equal(legend?.textContent, "İş birliği önerisi için");
-    assert.match(container.querySelector("fieldset")!.textContent!, /Bu üç alan öneriye ve öneriye dayalı taslaklara gider\. Not alanı gitmez\./);
+    assert.match(container.querySelector("fieldset")!.textContent!, /Bu üç alan yalnızca öneriye gider; öneriye dayalı taslaklar öneriyi kullanır\. Not alanı gitmez\./);
     for (const [id, label] of [["bf-product", "Ürün/hizmet (isteğe bağlı)"], ["bf-audience", "Hedef kitle (isteğe bağlı)"], ["bf-tone", "Marka tonu ve değerleri (isteğe bağlı)"]]) {
       assert.equal(container.querySelector(`label[for='${id}']`)?.textContent, label, id);
       assert.equal(container.querySelector(`#${id}`)?.tagName, "TEXTAREA", id);

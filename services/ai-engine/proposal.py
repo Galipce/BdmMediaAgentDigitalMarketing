@@ -30,7 +30,6 @@ logger = logging.getLogger("ai_engine.proposal")
 MODEL_TIMEOUT_SECONDS = 50.0  # the proposal has a 60 s budget in services/api (G-3)
 PROFILE_MAX = 300
 TEXT_MAX = 800
-ITEM_MAX = 40
 WHY_MAX = 300
 
 FIT_MAX = 800

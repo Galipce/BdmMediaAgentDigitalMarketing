@@ -113,3 +113,51 @@ def test_another_account_during_preparation_saves_nothing(api_client: TestClient
         _discarded_when(w, other_account)
         _nothing_saved(db_session)
         assert w.read()["proposal"] is None
+
+
+def test_last_slot_raced_by_two_brands_one_wins(api_client: TestClient, db_session: Session, fixed_now):
+    """AC-5 with AC-6 (review M-3): one slot left, two brands reach the model together; exactly one is
+    saved and counted, the other is refused with the limit and overwrites nothing."""
+    from app.outreach_rules import turkey_day
+
+    with world() as w:
+        other = w.add_brand("Kahve Durağı")
+        db_session.add(ProposalDailyUsage(workspace_id=w.ws_id, day=turkey_day(now_utc()), used=9))
+        db_session.commit()
+        w.ai.gate = threading.Event()
+        t, out = _in_thread(lambda: w.prepare())
+        t2, out2 = _in_thread(lambda: w.prepare(w.s.manager, brand_id=other))
+        end = time.monotonic() + 10
+        while len(w.ai.payloads) < 2 and time.monotonic() < end:
+            time.sleep(0.05)
+        assert len(w.ai.payloads) == 2  # both passed the up-front check with 9 used
+        w.ai.gate.set()
+        t.join(30)
+        t2.join(30)
+        codes = sorted([out["resp"].status_code, out2["resp"].status_code])
+        assert codes == [200, 429], (out["resp"].text, out2["resp"].text)
+        refused = out["resp"] if out["resp"].status_code == 429 else out2["resp"]
+        assert refused.json()["error"]["code"] == "PROPOSAL_LIMIT"
+        db_session.expire_all()
+        assert db_session.query(BrandProposal).count() == 1
+        assert sum(r.used for r in db_session.query(ProposalDailyUsage).all()) == 10
+        assert db_session.query(BrandProposalRun).count() == 0
+
+
+def test_same_account_reconnected_during_preparation_discards(
+    api_client: TestClient, db_session: Session, fixed_now
+):
+    """Review M-5: deliberately stricter than "another account": any new connection (a new `linked_at`)
+    meanwhile drops the result; nothing is saved or counted, and the user can simply prepare again."""
+    from app.clock import set_clock
+
+    with world() as w:
+
+        def same_account_again() -> None:
+            set_clock(fixed_now + timedelta(minutes=1))
+            assert "instagram=connected" in connect(w.s.manager, w.ws_id).text
+
+        _discarded_when(w, same_account_again)
+        _nothing_saved(db_session)
+        w.ai.gate = None
+        assert w.prepare().status_code == 200

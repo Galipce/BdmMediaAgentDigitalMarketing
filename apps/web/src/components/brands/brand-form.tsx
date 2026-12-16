@@ -327,7 +327,7 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
         <fieldset style={{ margin: 0, padding: 0, border: 0, display: "flex", flexDirection: "column", gap: 18 }}>
           <legend style={{ padding: 0, marginBottom: 6, fontSize: 16, fontWeight: 700 }}>İş birliği önerisi için</legend>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: ui.muted }}>
-            Bu üç alan öneriye ve öneriye dayalı taslaklara gider. Not alanı gitmez.
+            Bu üç alan yalnızca öneriye gider; öneriye dayalı taslaklar öneriyi kullanır. Not alanı gitmez.
           </p>
           {BRAND_PROFILE_FIELDS.map(profileInput)}
         </fieldset>
