@@ -146,7 +146,7 @@ export function DraftForm({ submitting, failure, limitReached, companyDescriptio
             Öneriye dayandır
           </label>
           <p id="df-proposal-hint" style={{ margin: "0 0 0 32px", fontSize: 13, lineHeight: 1.5, color: ui.muted }}>
-            {formatDateTime(proposalAt)} tarihli iş birliği önerisinin uyum özeti ve içerik fikirleri taslağa eklenir.
+            {formatDateTime(proposalAt)} tarihli iş birliği önerisinin uyum özeti ve içerik fikirleri taslağa eklenir. Öneri yoksa bu seçenek görünmez.
           </p>
         </div>
       )}

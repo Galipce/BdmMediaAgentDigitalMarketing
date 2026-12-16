@@ -47,6 +47,14 @@ silme talebine uymayı ve yalnızca hizmet sağlayıcıyla paylaşmayı ister.
 - Meta uygulaması geliştirme modunda, Standard Access ile kalır: yalnızca uygulamada rolü olan
   hesaplar bağlanabilir. Başka creator'lar için Meta incelemesi ve işletme doğrulaması gerekir.
 
+## Notes
+- **2026-12-16, spec 0019 (G-5):** creator analizinin türetilmiş sonucu (takipçi ve etkileşim
+  sayıları, tür dağılımı, kitle yüzdeleri, analiz metinleri ve en iyi gönderilerin "neden" cümleleri)
+  markaya özel iş birliği önerisi için model sağlayıcısına tekrar gider. Gönderi bağlantıları ve
+  tarihleri, Instagram hesap kimliği, kullanıcı adı, ham açıklamalar ve token gitmez
+  (`services/api/app/proposal_rules.model_input`, ai-engine `extra="forbid"`). Bu, madde 4'teki ham
+  veriden daha az ama yeni bir aktarım amacıdır; hukuki görüş alınmadı, karar ürün sahibinindir.
+
 ## Alternatives considered
 - **Facebook Login:** sayfa ister, kurulum ağır; marka hesabını okumayı açar ama 0018'in kapsamı değil.
   Facebook sayfası işi (yol haritası, ADR 0010) geldiğinde yeniden değerlendirilir.

@@ -129,7 +129,7 @@ describe("Draft form — Öneriye dayandır (spec 0019 AC-8, AC-11)", () => {
     assert.equal(box.checked, true);
     assert.equal(container.querySelector("label[for='df-proposal']")?.textContent?.trim(), "Öneriye dayandır");
     const hint = document.getElementById(box.getAttribute("aria-describedby")!)!;
-    assert.match(hint.textContent!, /tarihli iş birliği önerisinin uyum özeti ve içerik fikirleri taslağa eklenir\.$/);
+    assert.match(hint.textContent!, /tarihli iş birliği önerisinin uyum özeti ve içerik fikirleri taslağa eklenir\. Öneri yoksa bu seçenek görünmez\.$/);
     fireEvent.submit(container.querySelector("form")!);
     fireEvent.click(box);
     assert.equal(box.checked, false);
