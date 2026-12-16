@@ -15,3 +15,7 @@ taraftan biri kırmızıya döner.
   iletişim kişileri, e-posta, gönderi bağlantısı, Instagram hesap kimliği ve token yok)
 - `outreach-draft-request-proposal.json` — öneriye dayalı taslak (spec 0019 R-11): 0013 gövdesi + önerinin
   uyum özeti ve üç fikri. "Öneriye dayandır" kapalıyken gövde `outreach-draft-request.json` ile aynıdır.
+- `creator-discovery-request.json` — `POST /internal/v1/creator/discovery` (spec 0020 R-5, ADR 0012 madde 2:
+  kategori adı, analizin niş, konular ve kitle özeti metinleri, pazar `TR`. Gönderi açıklamaları,
+  istatistikler, Instagram adı ve hesap kimliği, token, şirketin markaları, marka notları, iletişim
+  kişileri ve üye e-postaları yok)

@@ -1,6 +1,15 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
+  CategoryDiscoverySchema,
+  DISCOVERY_BRANDS_MAX,
+  DISCOVERY_DAILY_LIMIT,
+  DISCOVERY_REASON_MESSAGES,
+  DISCOVERY_TIMEOUT_SECONDS,
+  DiscoveredBrandSchema,
+  DiscoveryReasonCodeSchema,
+  DiscoveryRequestSchema,
+  DiscoveryResponseSchema,
   BrandProposalResponseSchema,
   BrandProposalSchema,
   CREATOR_REASON_MESSAGES,
@@ -224,5 +233,63 @@ describe("Spec 0019 collaboration proposal schemas", () => {
     assert.match([...texts][0], /Günlük hakkınızdan düşülmedi/);
     assert.equal(PROPOSAL_REASON_MESSAGES.ANALYSIS_MISSING.startsWith("Önce creator analizini başlatın"), true);
     assert.equal(PROPOSAL_REASON_MESSAGES.PROPOSAL_RUNNING.startsWith("Bu marka için öneri hazırlanıyor"), true);
+  });
+});
+
+const FOUND = {
+  name: "Atlas Aktif",
+  instagram: "atlasaktif",
+  website: "https://atlasaktif.example",
+  why: "Kadınlara yönelik tayt üretiyor; creator iş birlikleri yapıyor.",
+  sources: ["https://atlasaktif.example/hakkimizda"],
+  existingBrandId: null,
+};
+
+describe("Spec 0020 brand discovery schemas", () => {
+  test("a found brand: https site and 1–3 https sources; Instagram by the brand rule or none (AC-1, G-3, G-7)", () => {
+    const ok = (b: unknown) => DiscoveredBrandSchema.safeParse(b).success;
+    assert.equal(ok(FOUND), true);
+    assert.equal(ok({ ...FOUND, instagram: null }), true);
+    assert.equal(ok({ ...FOUND, instagram: "@atlasaktif" }), false);
+    assert.equal(ok({ ...FOUND, instagram: "atlas aktif" }), false);
+    assert.equal(ok({ ...FOUND, website: "http://atlasaktif.example" }), false);
+    assert.equal(ok({ ...FOUND, sources: [] }), false);
+    assert.equal(ok({ ...FOUND, sources: ["http://x.example"] }), false);
+    assert.equal(ok({ ...FOUND, sources: ["https://a.example", "https://b.example", "https://c.example"] }), true);
+    assert.equal(ok({ ...FOUND, sources: ["https://a.example", "https://b.example", "https://c.example", "https://d.example"] }), false);
+    assert.equal(ok({ ...FOUND, why: "" }), false);
+    assert.equal(ok({ ...FOUND, email: "pr@atlasaktif.example" }), false); // no contact data (spec out of scope)
+  });
+
+  test("a category's last result: 1–5 brands, who and when (AC-5)", () => {
+    const result = { generatedAt: "2026-12-17T07:20:00Z", generatedBy: "ayse@ornek.com", brands: [FOUND] };
+    const row = { category: "Spor giyim ve tayt", result, running: false };
+    assert.equal(CategoryDiscoverySchema.safeParse(row).success, true);
+    assert.equal(CategoryDiscoverySchema.safeParse({ ...row, result: null, running: true }).success, true);
+    assert.equal(CategoryDiscoverySchema.safeParse({ ...row, result: { ...result, brands: [] } }).success, false);
+    const six = Array.from({ length: DISCOVERY_BRANDS_MAX + 1 }, (_, i) => ({ ...FOUND, name: `M${i}` }));
+    assert.equal(CategoryDiscoverySchema.safeParse({ ...row, result: { ...result, brands: six } }).success, false);
+  });
+
+  test("response: remaining 0–10; request names one category (AC-3)", () => {
+    assert.equal(DISCOVERY_DAILY_LIMIT, 10);
+    assert.equal(DISCOVERY_TIMEOUT_SECONDS, 90);
+    assert.equal(DiscoveryResponseSchema.safeParse({ categories: [], remainingToday: 10 }).success, true);
+    assert.equal(DiscoveryResponseSchema.safeParse({ categories: [], remainingToday: 11 }).success, false);
+    assert.equal(DiscoveryRequestSchema.safeParse({ category: "Kahve" }).success, true);
+    assert.equal(DiscoveryRequestSchema.safeParse({ category: "" }).success, false);
+    assert.equal(DiscoveryRequestSchema.safeParse({ category: "Kahve", query: "x" }).success, false);
+  });
+
+  test("fixed messages; every model or search failure reads the same and says no slot was used (R-6)", () => {
+    for (const code of DiscoveryReasonCodeSchema.options) {
+      assert.ok(DISCOVERY_REASON_MESSAGES[code].length > 0, code);
+    }
+    const failures = ["AI_TIMEOUT", "AI_UNAVAILABLE", "AI_REFUSED", "AI_BAD_OUTPUT"] as const;
+    const texts = new Set(failures.map((c) => DISCOVERY_REASON_MESSAGES[c]));
+    assert.equal(texts.size, 1);
+    assert.equal([...texts][0], "Marka araması yapılamadı. Günlük hakkınızdan düşülmedi. Birazdan tekrar deneyin.");
+    assert.match(DISCOVERY_REASON_MESSAGES.DISCOVERY_NO_RESULTS, /Günlük hakkınızdan düşülmedi/);
+    assert.equal(DISCOVERY_REASON_MESSAGES.DISCOVERY_RUNNING, "Bu kategoride marka araması sürüyor. Bitince sayfayı yenileyin.");
   });
 });

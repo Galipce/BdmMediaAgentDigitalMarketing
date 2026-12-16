@@ -282,3 +282,102 @@ export const PROPOSAL_REASON_MESSAGES: Record<ProposalReasonCode, string> = {
   AI_REFUSED: PROPOSAL_FAILED,
   AI_BAD_OUTPUT: PROPOSAL_FAILED,
 };
+
+// --- Spec 0020: brand discovery per category (ADR 0012) ------------------------------------------
+
+export const DISCOVERY_DAILY_LIMIT = 10; // R-4, C-4 (Türkiye günü)
+export const DISCOVERY_TIMEOUT_SECONDS = 90; // R-4
+export const DISCOVERY_BRANDS_MAX = 5; // R-2, C-2
+export const DISCOVERY_SOURCES_MAX = 3; // R-2, G-7
+export const DISCOVERY_LIMITS = { nameMax: 80, whyMax: 300, urlMax: 2048, categoryMax: 40 } as const;
+
+/** the brand's Instagram handle rule (spec 0012), without the leading @ (G-3) */
+export const DISCOVERY_INSTAGRAM_RE = /^[A-Za-z0-9._]{1,30}$/;
+
+const httpsUrl = z
+  .string()
+  .max(DISCOVERY_LIMITS.urlMax)
+  .url()
+  .refine((u) => u.startsWith("https://"), { message: "https only" });
+
+/** One brand the search found (R-3); `existingBrandId` is set when the panel already has it (R-8, G-6). */
+export const DiscoveredBrandSchema = z
+  .object({
+    name: z.string().min(1).max(DISCOVERY_LIMITS.nameMax),
+    instagram: z.string().regex(DISCOVERY_INSTAGRAM_RE).nullable(),
+    website: httpsUrl,
+    why: z.string().min(1).max(DISCOVERY_LIMITS.whyMax),
+    sources: z.array(httpsUrl).min(1).max(DISCOVERY_SOURCES_MAX),
+    existingBrandId: z.string().nullable(),
+  })
+  .strict();
+export type DiscoveredBrand = z.infer<typeof DiscoveredBrandSchema>;
+
+/** The last result of one category (R-7): who searched, when, 1–5 brands. */
+export const DiscoveryResultSchema = z
+  .object({
+    generatedAt: z.string(),
+    generatedBy: z.string(),
+    brands: z.array(DiscoveredBrandSchema).min(1).max(DISCOVERY_BRANDS_MAX),
+  })
+  .strict();
+export type DiscoveryResult = z.infer<typeof DiscoveryResultSchema>;
+
+export const CategoryDiscoverySchema = z
+  .object({
+    /** the category as the analysis names it */
+    category: z.string().min(1).max(DISCOVERY_LIMITS.categoryMax),
+    result: DiscoveryResultSchema.nullable(),
+    /** a search for this category is running */
+    running: z.boolean(),
+  })
+  .strict();
+export type CategoryDiscovery = z.infer<typeof CategoryDiscoverySchema>;
+
+export const DiscoveryResponseSchema = z
+  .object({
+    /** in the analysis's order; empty when there is no analysis (R-1) */
+    categories: z.array(CategoryDiscoverySchema),
+    /** searches left today in this company (R-4) */
+    remainingToday: z.number().int().min(0).max(DISCOVERY_DAILY_LIMIT),
+  })
+  .strict();
+export type DiscoveryResponse = z.infer<typeof DiscoveryResponseSchema>;
+
+export const DiscoveryRequestSchema = z.object({ category: z.string().min(1).max(DISCOVERY_LIMITS.categoryMax) }).strict();
+export type DiscoveryRequest = z.infer<typeof DiscoveryRequestSchema>;
+
+export const DiscoveryReasonCodeSchema = z.enum([
+  "WORKSPACE_NOT_FOUND",
+  "ROLE_FORBIDDEN",
+  "ANALYSIS_MISSING",
+  "CATEGORY_NOT_FOUND",
+  "DISCOVERY_LIMIT",
+  "DISCOVERY_RUNNING",
+  "DISCOVERY_DISCARDED",
+  "DISCOVERY_NO_RESULTS",
+  "AI_TIMEOUT",
+  "AI_UNAVAILABLE",
+  "AI_REFUSED",
+  "AI_BAD_OUTPUT",
+]);
+export type DiscoveryReasonCode = z.infer<typeof DiscoveryReasonCodeSchema>;
+
+const DISCOVERY_FAILED = "Marka araması yapılamadı. Günlük hakkınızdan düşülmedi. Birazdan tekrar deneyin.";
+
+/** R-6: one fixed Turkish message per reason; a model or search failure of any kind reads the same
+ * (design `CxdDiscoveryStates` 7); the AI's raw output and web content are never shown. */
+export const DISCOVERY_REASON_MESSAGES: Record<DiscoveryReasonCode, string> = {
+  WORKSPACE_NOT_FOUND: "Şirket bulunamadı.",
+  ROLE_FORBIDDEN: "Bu işlem için yetkiniz yok.",
+  ANALYSIS_MISSING: "Önce creator analizini başlatın. Kategoriler creator analiziyle gelir.",
+  CATEGORY_NOT_FOUND: "Bu kategori güncel creator analizinde yok. Sayfayı yenileyin.",
+  DISCOVERY_LIMIT: "Bugünkü 10 arama hakkı doldu. Yarın (Türkiye saatiyle 00:00'dan sonra) yeniden arayabilirsiniz.",
+  DISCOVERY_RUNNING: "Bu kategoride marka araması sürüyor. Bitince sayfayı yenileyin.",
+  DISCOVERY_DISCARDED: "Arama sürerken creator analizi ya da Instagram bağlantısı değişti; sonuç kaydedilmedi. Günlük hakkınızdan düşülmedi.",
+  DISCOVERY_NO_RESULTS: "Bu kategori için kaynağıyla doğrulanan bir marka bulunamadı. Günlük hakkınızdan düşülmedi.",
+  AI_TIMEOUT: DISCOVERY_FAILED,
+  AI_UNAVAILABLE: DISCOVERY_FAILED,
+  AI_REFUSED: DISCOVERY_FAILED,
+  AI_BAD_OUTPUT: DISCOVERY_FAILED,
+};
