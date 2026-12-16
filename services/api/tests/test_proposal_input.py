@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from tests.instagram_flow import ACCOUNT_ID, LONG_TOKEN, NEW_TOKEN, SECRET_CAPTION
+from tests.instagram_flow import ACCOUNT_ID, APP_SECRET, LONG_TOKEN, SECRET_CAPTION
 from tests.outreach_flow import EMAIL, NOTE
 from tests.proposal_flow import AUDIENCE, PRODUCT, TONE, shape, world
 
@@ -52,7 +52,7 @@ def test_payload_carries_only_r9(api_client: TestClient, db_session: Session, fi
             "postedAt",
             ACCOUNT_ID,
             LONG_TOKEN,
-            NEW_TOKEN,
+            APP_SECRET,  # Revision 2: no renewed token any more; the app secret must not reach the model either
             SECRET_CAPTION,
             "menemen",
             "mert@ornek.com",
