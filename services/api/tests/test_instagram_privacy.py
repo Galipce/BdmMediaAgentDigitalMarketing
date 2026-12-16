@@ -60,6 +60,41 @@ def test_failed_connect_logs_no_meta_text(api_client: TestClient, db_session: Se
             assert secret not in caplog.text
 
 
+def test_every_refusal_on_return_logs_and_shows_no_secret(api_client: TestClient, db_session: Session, fixed_now, caplog):
+    """Revision 2 VERIFY F-1: each refusal branch of the return (missing permission, more than one
+    account, personal account, a failed profile read) logs only its outcome — never the token, the app
+    secret or the app access token — and the page carries none of them."""
+    import os
+
+    caplog.set_level(logging.DEBUG)
+    app_token = f"{os.environ.get('INSTAGRAM_APP_ID', '1234567890')}|{APP_SECRET}"
+    with fake_instagram() as ig:
+        s = Setup()
+
+        def back(expected: str) -> None:
+            page = connect(s.manager, s.ws["id"])
+            assert f"instagram={expected}" in page.text
+            for secret in (*SECRETS, app_token):
+                assert secret not in page.text
+
+        ig.permissions = frozenset({"instagram_basic"})
+        back("missing_permission")
+        ig.permissions = frozenset({"instagram_basic", "instagram_manage_insights"})
+        ig.many_accounts = True
+        back("many_accounts")
+        ig.many_accounts = False
+        ig.personal = True
+        back("not_professional")
+        ig.personal = False
+        for code in ("INSTAGRAM_BROKEN", "INSTAGRAM_BUSY"):
+            ig.profile_error = code
+            back("failed")
+        assert caplog.text  # the outcomes were logged
+        for secret in (*SECRETS, app_token):
+            assert secret not in caplog.text
+        assert db_session.query(InstagramConnection).count() == 0
+
+
 def test_raw_instagram_data_never_stored_or_logged(api_client: TestClient, db_session: Session, fixed_now, caplog):
     """AC-7 / R-10: after an analysis — and after a failed one — no caption, biography or raw statistic
     is in the database, a log, or an error message; only the analysis is stored."""

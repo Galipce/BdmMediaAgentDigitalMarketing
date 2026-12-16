@@ -68,6 +68,9 @@ def test_authorization_url_carries_the_configuration_and_no_scope():
         "state": "durum-123",
     }
     assert APP_SECRET not in url
+    # VERIFY F-2: the address the web follows only with this exact prefix
+    # (apps/web/src/lib/creator-client.ts META_CONSENT_PREFIX)
+    assert url.startswith("https://www.facebook.com/dialog/oauth?")
 
 
 def test_unconfigured_is_unavailable(monkeypatch: pytest.MonkeyPatch):
