@@ -11,7 +11,7 @@
   (seçenek A). CLARIFY kararları C-1–C-8: Galip Badem, 2026-12-17 (önerilerin aynen kabulü — "kabul ediyorum").
 - Depends on: spec 0018 (creator analizi ve kategorileri), spec 0019 (marka alanları, öneri). 0019 ship
   edilmeden bu işin PR'ı main'e açılmaz; dal 0019'un dalından açılır.
-- Design: pending — tasarım artifact'ı spec onayından sonra hazırlanır (C-8).
+- Design: https://claude.ai/artifact/6oPYrDfQJ2a4P4CVeegiKh#page-s0020 — sürüm `1797461281-3c91`, 2026-12-17, 0019 tasarım dosyasında "Spec 0020 — Marka keşfi" sayfası; artboard'lar `CxdDiscovery`, `CxdDiscoveryStates`, `CxdAddBrand`, `CxdPhone`. Onay: Galip Badem, 2026-12-17 ("onaylıyorum devam et")
 
 ## Intent
 Creator ekibi, creator analizinin önerdiği her iş birliği kategorisi için Instagram'da aktif, gerçek ve
@@ -81,7 +81,7 @@ hesabını Meta üzerinden okumak, otomatik marka oluşturma ya da gönderim.
     bağlantısı (yeni sekmede açılır)
   - marka formu: dolu açılır · aynı marka zaten var (BR-1 hatası) · vazgeç
   - telefon genişliği: tek sütun
-- **Design reference:** pending — C-8, G-9; tasarım onaylanınca sürüm bağlantısı buraya yazılır, plan ondan sonra.
+- **Design reference:** https://claude.ai/artifact/6oPYrDfQJ2a4P4CVeegiKh#page-s0020 — sürüm `1797461281-3c91`; ekran metinleri tasarımdaki gibidir; marka adları ve bağlantılar örnek veridir. Bu sürümden sonraki tasarım değişikliği bir spec değişikliğidir (R-08).
 - **Accessibility:** akış yalnızca klavyeyle tamamlanır; "aranıyor" ve sonuç duyurulur; dış bağlantılar
   yeni sekmede açıldığını söyler; metin kontrastı WCAG AA.
 

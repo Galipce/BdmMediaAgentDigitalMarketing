@@ -1,0 +1,50 @@
+# ADR 0012 — Marka keşfi: model sağlayıcısının web araması
+
+- Status: Proposed
+- Date: 2026-12-17
+
+## Context
+Spec 0020, creator analizinin önerdiği her iş birliği kategorisi için gerçek ve güncel markaları önerir.
+Modelin kendi bilgisi eskir ve marka ya da Instagram adı uydurabilir; ürün sahibi kaynağı AI + web araması
+olarak seçti (2026-12-17). Bu, panelin dış dünyaya yeni bir veri akışıdır: kategori ve creator analizinin
+türetilmiş metinleri model sağlayıcısına (Anthropic) ve onun sunucu tarafındaki web arama aracına gider;
+web'den gelen içerik modelin bağlamına girer (LLM01 riski). ADR 0004 dış veri aktarımını ve model
+katmanını insan kararına bağlar; ADR 0009/0011 analiz verisinin neye gidebileceğini sınırlar.
+
+## Decision
+1. Marka keşfi yalnızca `services/ai-engine` üzerinden, Claude Opus 5.5 ile ve Anthropic'in sunucu
+   tarafındaki web arama aracıyla yapılır; panel başka bir arama servisine ya da siteye kendisi gitmez.
+   Bir istekte en fazla 5 web sorgusu.
+2. Modele giden: kategori adı, creator analizindeki niş, konular ve kitle özeti metinleri ve hedef pazar
+   (Türkiye). Gönderi açıklamaları, istatistikler, erişim bilgisi, şirketin markaları, marka notları,
+   iletişim kişileri ve üye e-postaları gitmez (spec 0020 R-5). Aktarım kararı insanındır (Galip Badem,
+   2026-12-17, spec 0020 ön kararı); hukuki görüş alınmadı.
+3. Web içeriği güvenilmez veridir: sistem istemi onu veri olarak tanımlar, çıktı yapısal ve sınırlıdır
+   (ad, Instagram adı, web sitesi, neden, kaynaklar). Bir markanın kaynakları yalnızca o istekte web
+   aramasının gerçekten döndürdüğü adreslerden olabilir; olmayan kaynak ya da https olmayan bağlantı
+   taşıyan marka atılır. Model cevabı ve web içeriği loglanmaz; yalnızca token ve sorgu sayıları.
+4. Saklanan: kategori başına son sonuç (spec 0020 R-7). Marka keşfi markayı kendisi oluşturmaz; marka
+   insan onayıyla, 0012'nin kurallarıyla eklenir.
+
+## Consequences
+- Öneriler güncel ve kaynaklıdır; ekip kaynağa bakarak doğrulayabilir. Uydurma riski azalır ama sıfır
+  değildir (kaynak gerçek, yorum yanlış olabilir); son karar "Marka olarak ekle"deki insan kontrolüdür.
+- Maliyet artar: token'a ek olarak web sorgusu ücreti; şirket başına 10 arama/gün ve istek başına 5 sorgu
+  ile tavanlanır. VERIFY'da gerçek kullanım ölçülür.
+- Yanıt süresi uzar (arama + yazım); 90 sn sınırı, aşınca hak düşmez.
+- Alkol, tütün, kumar/bahis, kripto yatırım ve reçeteli ilaç dışlaması istemle sağlanır; panel bunu
+  ayrıca doğrulayamaz (VERIFY gözlemi).
+
+## Alternatives considered
+- **Yalnızca modelin bilgisi:** ucuz ve hızlı; marka ve Instagram adları eski ya da uydurma olabilir —
+  ürün sahibi reddetti.
+- **Kendi arama servisimiz (ör. bir arama API'si) + modelle özet:** yeni bir sağlayıcı, anahtar ve
+  sözleşme; aynı işi model sağlayıcısının aracı yapıyor.
+- **Meta Business Discovery ile hesap doğrulama:** en güvenilir Instagram verisi; birleşik girişte
+  kullanılabilirliği belirsiz, ek izin ister — sonraki bir iş (spec 0020 kapsam dışı).
+
+## Revisit triggers
+- Web aramasının maliyeti ya da süresi VERIFY'da sınırları aşarsa.
+- Model sağlayıcısının web araması koşulları ya da veri saklama koşulu değişirse.
+- Instagram hesabını doğrulama (Business Discovery) istendiğinde.
+- Dışlanan kategorilerden öneri gerçek kullanımda görülürse.
