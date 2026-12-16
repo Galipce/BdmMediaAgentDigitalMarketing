@@ -191,7 +191,8 @@ class HttpInstagramClient:
 
     def authorization_url(self, state: str) -> str:
         """ADR 0011 madde 1: the permissions come from the configuration; no `scope` is sent (Meta
-        refuses a scope list for new apps)."""
+        refuses a scope list for new apps). `override_default_response_type=true` is in the login URL
+        Meta itself builds for the configuration, so the return carries `code` (plan O-6, A-9)."""
         oauth = self._oauth()
         query = urlencode(
             {
@@ -199,6 +200,7 @@ class HttpInstagramClient:
                 "config_id": oauth.config_id,
                 "redirect_uri": oauth.redirect_uri,
                 "response_type": "code",
+                "override_default_response_type": "true",
                 "state": state,
             }
         )

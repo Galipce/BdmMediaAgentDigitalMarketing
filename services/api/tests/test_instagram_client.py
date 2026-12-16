@@ -65,6 +65,7 @@ def test_authorization_url_carries_the_configuration_and_no_scope():
         "config_id": CONFIG_ID,
         "redirect_uri": "http://localhost:3000/api/oauth/instagram/callback",
         "response_type": "code",
+        "override_default_response_type": "true",  # as in Meta's own login URL (O-6, A-9)
         "state": "durum-123",
     }
     assert APP_SECRET not in url
