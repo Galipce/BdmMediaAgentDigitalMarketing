@@ -175,8 +175,8 @@ def start_analysis(
     try:
         token, ig_user_id, linked_at = usable_token(db, ws_id, ig)
         try:
-            profile = ig.profile(token, deadline.left())
-            posts = ig.recent_posts(token, POSTS_LIMIT, deadline.left())
+            profile = ig.profile(token, ig_user_id, deadline.left())
+            posts = ig.recent_posts(token, ig_user_id, POSTS_LIMIT, deadline.left())
             if not posts:
                 outcome = "INSTAGRAM_NO_POSTS"
                 raise creator_error("INSTAGRAM_NO_POSTS")

@@ -1,7 +1,8 @@
-"""Spec 0018 / ADR 0009 (plan step 3): the HTTP client against a fake Instagram (httpx.MockTransport).
+"""Spec 0018 / ADR 0009, ADR 0011 (plan step 3, Revision 2 D-2): the HTTP client against a fake Meta
+(httpx.MockTransport).
 
-What is asked for (AC-1 permissions, AC-5 fields), how answers and errors are read, and that no token,
-app secret or Meta error text leaves the client (AC-3)."""
+What is asked for (AC-1 configuration and permissions, AC-5 fields), how answers and errors are read,
+and that no token, app secret, app access token or Meta error text leaves the client (AC-3)."""
 
 import json
 import os
@@ -12,19 +13,22 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
-from app.instagram_client import HttpInstagramClient, InstagramFailure, is_professional
+from app.instagram_client import HttpInstagramClient, InstagramFailure
 
-APP_SECRET = "ig-gizli-uygulama-sirri-0018"
-SHORT = "IGQ-kisa-GIZLI-0018"
-LONG = "IGQ-uzun-GIZLI-0018-abcdefghijklmnop"
-NEW_LONG = "IGQ-yeni-GIZLI-0018-qrstuvwxyz"
+APP_ID = "1234567890"
+APP_SECRET = "meta-gizli-uygulama-sirri-0018"
+CONFIG_ID = "987654321012345"
+LONG = "EAAB-sistem-GIZLI-0018-abcdefghijklmnop"
+ACCOUNT = "17841400000000001"
+GRAPH = "graph.facebook.com"
 
 
 @pytest.fixture(autouse=True)
 def configured(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("INSTAGRAM_APP_ID", "1234567890")
+    monkeypatch.setenv("INSTAGRAM_APP_ID", APP_ID)
     monkeypatch.setenv("INSTAGRAM_APP_SECRET", APP_SECRET)
     monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://localhost:3000/api/oauth/instagram/callback")
+    monkeypatch.setenv("INSTAGRAM_CONFIG_ID", CONFIG_ID)
 
 
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -48,17 +52,21 @@ def graph_error(code: int, status: int = 400, msg: str = "Gizli Meta hata metni"
     return httpx.Response(status, json={"error": {"message": msg, "type": "OAuthException", "code": code}})
 
 
-def test_authorization_url_asks_only_two_permissions():
+def test_authorization_url_carries_the_configuration_and_no_scope():
+    """AC-1, ADR 0011 madde 1: the permissions come from the Meta configuration; a scope list is never
+    sent (Meta refuses one for new apps)."""
     ig, _ = client(lambda r: httpx.Response(500))
     url = ig.authorization_url("durum-123")
     parts = urlparse(url)
-    assert f"{parts.scheme}://{parts.netloc}{parts.path}" == "https://www.instagram.com/oauth/authorize"
+    assert f"{parts.scheme}://{parts.netloc}{parts.path}" == "https://www.facebook.com/dialog/oauth"
     query = {k: v[0] for k, v in parse_qs(parts.query).items()}
-    assert set(query["scope"].split(",")) == {"instagram_business_basic", "instagram_business_manage_insights"}
-    assert query["state"] == "durum-123"
-    assert query["response_type"] == "code"
-    assert query["client_id"] == "1234567890"
-    assert query["redirect_uri"] == "http://localhost:3000/api/oauth/instagram/callback"
+    assert query == {
+        "client_id": APP_ID,
+        "config_id": CONFIG_ID,
+        "redirect_uri": "http://localhost:3000/api/oauth/instagram/callback",
+        "response_type": "code",
+        "state": "durum-123",
+    }
     assert APP_SECRET not in url
 
 
@@ -72,78 +80,105 @@ def test_unconfigured_is_unavailable(monkeypatch: pytest.MonkeyPatch):
         ig.exchange_code("k")
     assert seen == []
     monkeypatch.setenv("INSTAGRAM_APP_SECRET", APP_SECRET)
+    monkeypatch.delenv("INSTAGRAM_CONFIG_ID")  # no configuration → no connection (ADR 0011)
+    with pytest.raises(InstagramFailure) as e:
+        ig.authorization_url("s")
+    assert e.value.code == "INSTAGRAM_UNAVAILABLE"
+    monkeypatch.setenv("INSTAGRAM_CONFIG_ID", CONFIG_ID)
     monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://ornek.com/cb")  # plain http only on localhost
     with pytest.raises(InstagramFailure):
         ig.authorization_url("s")
 
 
-def _exchange_handler(code_answer: dict, long_answer: dict | None = None) -> Handler:
+GOOD_DEBUG = {
+    "data": {
+        "app_id": APP_ID,
+        "type": "SYSTEM_USER",
+        "is_valid": True,
+        "expires_at": 1797000000,
+        "scopes": ["instagram_basic", "instagram_manage_insights", "business_management"],
+    }
+}
+ONE_ACCOUNT = {"data": [{"id": ACCOUNT, "username": "thedidivibe"}]}
+
+
+def _exchange_handler(code_answer: dict | None = None, debug: dict | None = None, accounts: dict | None = None) -> Handler:
     def handle(req: httpx.Request) -> httpx.Response:
-        if req.url.host == "api.instagram.com":
-            return httpx.Response(200, json=code_answer)
-        if req.url.path == "/access_token":
-            return httpx.Response(200, json=long_answer or {"access_token": LONG, "token_type": "bearer", "expires_in": 5183944})
+        assert req.url.host == GRAPH and req.method == "GET"
+        if req.url.path.endswith("/oauth/access_token"):
+            return httpx.Response(200, json=code_answer if code_answer is not None else {"access_token": LONG, "token_type": "bearer"})
+        if req.url.path.endswith("/debug_token"):
+            return httpx.Response(200, json=debug if debug is not None else GOOD_DEBUG)
+        if req.url.path.endswith("/me/assigned_instagram_accounts"):
+            return httpx.Response(200, json=accounts if accounts is not None else ONE_ACCOUNT)
         return httpx.Response(404)
 
     return handle
 
 
+def test_exchange_code_token_permissions_end_and_account():
+    """ADR 0011 madde 1–3: code → token; `debug_token` (app access token, this call only) gives the
+    permissions and the end; the assigned accounts give the one account."""
+    ig, seen = client(_exchange_handler())
+    grant = ig.exchange_code("kod-abc#_")
+    assert grant.access_token == LONG and grant.user_id == ACCOUNT and grant.username == "thedidivibe"
+    assert grant.permissions == {"instagram_basic", "instagram_manage_insights", "business_management"}
+    assert grant.expires_at == datetime.fromtimestamp(1797000000, UTC)
+    paths = [r.url.path for r in seen]
+    assert paths == ["/v27.0/oauth/access_token", "/v27.0/debug_token", "/v27.0/me/assigned_instagram_accounts"]
+    code_q = q(seen[0])
+    assert code_q == {
+        "client_id": APP_ID,
+        "client_secret": APP_SECRET,
+        "redirect_uri": "http://localhost:3000/api/oauth/instagram/callback",
+        "code": "kod-abc",  # a trailing "#_" is not part of the code
+    }
+    assert q(seen[1]) == {"input_token": LONG, "access_token": f"{APP_ID}|{APP_SECRET}"}
+    assert q(seen[2]) == {"fields": "id,username", "access_token": LONG}
+
+
+def test_a_token_that_never_ends_and_missing_permissions_are_reported():
+    never = {"data": {**GOOD_DEBUG["data"], "expires_at": 0, "scopes": ["instagram_basic"]}}
+    ig, _ = client(_exchange_handler(debug=never))
+    grant = ig.exchange_code("k")
+    assert grant.expires_at is None  # R-4a
+    assert grant.permissions == {"instagram_basic"}  # the route refuses it (R-3)
+
+
+def test_more_than_one_account_is_its_own_refusal():
+    two = {"data": [{"id": ACCOUNT, "username": "thedidivibe"}, {"id": "17841400000000999", "username": "baska"}]}
+    ig, _ = client(_exchange_handler(accounts=two))
+    with pytest.raises(InstagramFailure) as e:
+        ig.exchange_code("k")
+    assert e.value.code == "INSTAGRAM_MANY_ACCOUNTS"
+
+
 @pytest.mark.parametrize(
-    "answer",
+    "kw",
     [
-        {"data": [{"access_token": SHORT, "user_id": "1789", "permissions": "instagram_business_basic,instagram_business_manage_insights"}]},
-        {"access_token": SHORT, "user_id": 1789, "permissions": ["instagram_business_basic", "instagram_business_manage_insights"]},
+        {"code_answer": {"token_type": "bearer"}},  # no token
+        {"debug": {"data": {**GOOD_DEBUG["data"], "is_valid": False}}},
+        {"debug": {"data": {**GOOD_DEBUG["data"], "app_id": "999"}}},  # a token of another app
+        {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": "yarin"}}},
+        {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": -1}}},
+        {"accounts": {"data": []}},  # no account at all
+        {"accounts": {"data": [{"id": ACCOUNT}]}},  # no username
     ],
 )
-def test_exchange_code_short_then_long(answer: dict):
-    ig, seen = client(_exchange_handler(answer))
-    grant = ig.exchange_code("kod-abc#_")
-    assert grant.access_token == LONG and grant.expires_in == 5183944 and grant.user_id == "1789"
-    assert grant.permissions == {"instagram_business_basic", "instagram_business_manage_insights"}
-    form = parse_qs(seen[0].content.decode())
-    assert form["code"] == ["kod-abc"]  # Instagram's trailing "#_" is not part of the code
-    assert form["grant_type"] == ["authorization_code"]
-    assert seen[0].method == "POST"
-    long_q = q(seen[1])
-    assert long_q["grant_type"] == "ig_exchange_token" and long_q["access_token"] == SHORT
-
-
-def test_exchange_reports_missing_permission_as_granted():
-    answer = {"data": [{"access_token": SHORT, "user_id": "1789", "permissions": "instagram_business_basic"}]}
-    ig, _ = client(_exchange_handler(answer))
-    assert ig.exchange_code("k").permissions == {"instagram_business_basic"}
+def test_exchange_refusals_store_nothing(kw: dict):
+    ig, _ = client(_exchange_handler(**kw))
+    with pytest.raises(InstagramFailure) as e:
+        ig.exchange_code("k")
+    assert e.value.code == "INSTAGRAM_REJECTED"
 
 
 def test_exchange_failures_carry_no_secret_or_meta_text():
-    def bad_code(req: httpx.Request) -> httpx.Response:
-        return httpx.Response(400, json={"error_type": "OAuthException", "code": 400, "error_message": "Gizli Meta hata metni"})
-
-    ig, _ = client(bad_code)
+    ig, _ = client(lambda r: graph_error(100))
     with pytest.raises(InstagramFailure) as e:
         ig.exchange_code("k")
     assert e.value.code == "INSTAGRAM_REJECTED"
     for text in (str(e.value), repr(e.value)):
         assert "Gizli" not in text and APP_SECRET not in text
-    ig, _ = client(_exchange_handler({"data": [{"user_id": "1"}]}))
-    with pytest.raises(InstagramFailure):
-        ig.exchange_code("k")
-    ig, _ = client(_exchange_handler({"access_token": SHORT, "user_id": "1"}, {"access_token": LONG}))
-    with pytest.raises(InstagramFailure):
-        ig.exchange_code("k")  # no expiry: not stored
-
-
-def test_refresh():
-    def handle(req: httpx.Request) -> httpx.Response:
-        assert req.url.path == "/refresh_access_token"
-        assert q(req) == {"grant_type": "ig_refresh_token", "access_token": LONG}
-        return httpx.Response(200, json={"access_token": NEW_LONG, "token_type": "bearer", "expires_in": 5184000})
-
-    ig, _ = client(handle)
-    assert ig.refresh(LONG) == (NEW_LONG, 5184000)
-    ig, _ = client(lambda r: graph_error(190))
-    with pytest.raises(InstagramFailure) as e:
-        ig.refresh(LONG)
-    assert e.value.code == "INSTAGRAM_BROKEN"
 
 
 @pytest.mark.parametrize(
@@ -151,7 +186,7 @@ def test_refresh():
     [
         (graph_error(190), "INSTAGRAM_BROKEN"),
         (graph_error(102), "INSTAGRAM_BROKEN"),
-        (graph_error(10, 403), "INSTAGRAM_BROKEN"),
+        (graph_error(10, 403), "INSTAGRAM_BROKEN"),  # the route reads #10 on connect as not professional
         (graph_error(4), "INSTAGRAM_BUSY"),
         (graph_error(17), "INSTAGRAM_BUSY"),
         (graph_error(613), "INSTAGRAM_BUSY"),
@@ -163,9 +198,18 @@ def test_refresh():
 def test_profile_errors_map_to_fixed_codes(response: httpx.Response, code: str):
     ig, _ = client(lambda r: response)
     with pytest.raises(InstagramFailure) as e:
-        ig.profile(LONG)
+        ig.profile(LONG, ACCOUNT)
     assert e.value.code == code
     assert "Gizli" not in str(e.value) and LONG not in str(e.value)
+
+
+def test_a_personal_account_keeps_meta_s_code_10():
+    """ADR 0011 madde 2: Meta refuses a personal account with #10; the code is kept (never the text)."""
+    ig, _ = client(lambda r: graph_error(10, 400, "Access is denied because the instagram account type is not business or creator"))
+    with pytest.raises(InstagramFailure) as e:
+        ig.profile(LONG, ACCOUNT)
+    assert e.value.graph_code == 10
+    assert "denied" not in str(e.value)
 
 
 def test_network_error_is_busy():
@@ -174,7 +218,7 @@ def test_network_error_is_busy():
 
     ig, _ = client(boom)
     with pytest.raises(InstagramFailure) as e:
-        ig.profile(LONG)
+        ig.profile(LONG, ACCOUNT)
     assert e.value.code == "INSTAGRAM_BUSY"
 
 
@@ -183,9 +227,8 @@ def test_profile_fields_and_answer():
         return httpx.Response(
             200,
             json={
-                "user_id": "1789",
+                "id": ACCOUNT,
                 "username": "thedidivibe",
-                "account_type": "Media_Creator",
                 "biography": "Kahvaltılar",
                 "followers_count": 18400,
                 "follows_count": 310,
@@ -194,19 +237,18 @@ def test_profile_fields_and_answer():
         )
 
     ig, seen = client(handle)
-    p = ig.profile(LONG)
-    assert (p.user_id, p.username, p.followers, p.follows, p.media_count) == ("1789", "thedidivibe", 18400, 310, 512)
-    assert p.account_type == "Media_Creator" and p.biography == "Kahvaltılar"
-    assert seen[0].url.path.endswith("/me")
+    p = ig.profile(LONG, ACCOUNT)
+    assert (p.user_id, p.username, p.followers, p.follows, p.media_count) == (ACCOUNT, "thedidivibe", 18400, 310, 512)
+    assert p.biography == "Kahvaltılar"
+    assert seen[0].url.host == GRAPH and seen[0].url.path == f"/v27.0/{ACCOUNT}"
     # AC-5: the profile asks only for these fields
     assert set(q(seen[0])["fields"].split(",")) == {
-        "user_id", "username", "account_type", "biography", "followers_count", "follows_count", "media_count"
+        "id", "username", "biography", "followers_count", "follows_count", "media_count"
     }
-
-
-def test_professional_account_types():
-    assert is_professional("Business") and is_professional("MEDIA_CREATOR") and is_professional(None)
-    assert not is_professional("PERSONAL")
+    # another account's answer is not taken for this one
+    ig, _ = client(lambda r: httpx.Response(200, json={"id": "999", "username": "baska"}))
+    with pytest.raises(InstagramFailure):
+        ig.profile(LONG, ACCOUNT)
 
 
 def _media(i: int, **extra) -> dict:
@@ -232,10 +274,11 @@ def test_recent_posts_fields_limit_and_paging():
         return httpx.Response(200, json=pages[0] if "after" not in q(req) else pages[1])
 
     ig, seen = client(handle)
-    posts = ig.recent_posts(LONG, 50)
+    posts = ig.recent_posts(LONG, ACCOUNT, 50)
     assert len(posts) == 50
     assert posts[0].caption == "Metin 0" and posts[0].product_type == "REELS" and posts[0].likes == 100
     assert posts[0].posted_at == datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    assert seen[0].url.host == GRAPH and seen[0].url.path == f"/v27.0/{ACCOUNT}/media"
     first, second = q(seen[0]), q(seen[1])
     assert first["limit"] == "50" and second["after"] == "c1" and second["limit"] == "25"
     # AC-5: never comments, children, media files or other people's names
@@ -253,7 +296,7 @@ def test_recent_posts_without_caption_fields_when_refused():
         return httpx.Response(200, json={"data": [_media(1), _media(2, media_type="IMAGE")]})
 
     ig, seen = client(handle)
-    posts = ig.recent_posts(LONG, 50)
+    posts = ig.recent_posts(LONG, ACCOUNT, 50)
     assert [p.caption for p in posts] == [None, None]
     assert [p.product_type for p in posts] == [None, None]
     assert set(q(seen[1])["fields"].split(",")) == {"media_type", "timestamp", "like_count", "comments_count", "permalink"}
@@ -262,10 +305,10 @@ def test_recent_posts_without_caption_fields_when_refused():
 def test_recent_posts_skips_malformed_items_and_token_errors_propagate():
     bad = [{"media_type": "IMAGE"}, _media(3, permalink="http://insecure"), "x", _media(4)]
     ig, _ = client(lambda r: httpx.Response(200, json={"data": bad}))
-    assert [p.permalink for p in ig.recent_posts(LONG, 50)] == ["https://www.instagram.com/reel/A4/"]
+    assert [p.permalink for p in ig.recent_posts(LONG, ACCOUNT, 50)] == ["https://www.instagram.com/reel/A4/"]
     ig, _ = client(lambda r: graph_error(190))
     with pytest.raises(InstagramFailure) as e:
-        ig.recent_posts(LONG, 50)
+        ig.recent_posts(LONG, ACCOUNT, 50)
     assert e.value.code == "INSTAGRAM_BROKEN"
 
 
@@ -280,7 +323,7 @@ def test_reach_total_value():
     until = datetime(2026, 12, 15, tzinfo=UTC)
     since = datetime(2026, 11, 15, tzinfo=UTC)
     assert ig.reach(LONG, "1789", since, until) == 212000
-    assert seen[0].url.path.endswith("/1789/insights")
+    assert seen[0].url.host == GRAPH and seen[0].url.path == "/v27.0/1789/insights"
     ig, _ = client(lambda r: graph_error(100))
     assert ig.reach(LONG, "1789", since, until) is None  # R-7a: not given
 
@@ -317,15 +360,17 @@ def test_audience_breakdowns_and_absence():
 
 
 def test_no_secret_in_any_request_but_the_token_calls():
-    """AC-3: the app secret only goes to the two token endpoints, never to a data read."""
-    answer = {"data": [{"access_token": SHORT, "user_id": "1", "permissions": "instagram_business_basic,instagram_business_manage_insights"}]}
-    ig, seen = client(_exchange_handler(answer))
+    """AC-3: the app secret only goes to the code exchange and (as the app access token) to
+    `debug_token`, never to a data read."""
+    ig, seen = client(_exchange_handler())
     ig.exchange_code("k")
-    ig2, seen2 = client(lambda r: httpx.Response(200, json={"user_id": "1", "username": "u"}))
-    ig2.profile(LONG)
+    ig2, seen2 = client(lambda r: httpx.Response(200, json={"id": ACCOUNT, "username": "u"}))
+    ig2.profile(LONG, ACCOUNT)
     assert all(APP_SECRET not in str(r.url) and APP_SECRET not in r.content.decode() for r in seen2)
     assert os.environ["INSTAGRAM_APP_SECRET"] == APP_SECRET
-    assert json.dumps([str(r.url) for r in seen]).count(APP_SECRET) == 1  # the long-lived exchange
+    with_secret = [r.url.path for r in seen if APP_SECRET in str(r.url)]
+    assert with_secret == ["/v27.0/oauth/access_token", "/v27.0/debug_token"]
+    assert json.dumps(str(seen[2].url)).count(APP_SECRET) == 0  # the account read carries only the token
 
 
 def test_one_time_budget_for_every_page():
@@ -340,7 +385,7 @@ def test_one_time_budget_for_every_page():
     ig, seen = client(handle)
     began = time.monotonic()
     with pytest.raises(InstagramFailure) as exc:
-        ig.recent_posts(LONG, 50, 0.5)
+        ig.recent_posts(LONG, ACCOUNT, 50, 0.5)
     assert exc.value.code == "INSTAGRAM_BUSY"
     # without one budget all 5 pages are read (1.5 s); with it, 2 (or 3 on a slow machine: review 2 I-3)
     assert len(seen) in (2, 3)
@@ -366,12 +411,11 @@ def test_http_library_never_logs_the_token_or_secret(caplog: pytest.LogCaptureFi
     import app.main  # noqa: F401 — the levels are set where the API starts
 
     caplog.set_level(logging.DEBUG)
-    answer = {"data": [{"access_token": SHORT, "user_id": "1", "permissions": "instagram_business_basic,instagram_business_manage_insights"}]}
-    ig, seen = client(_exchange_handler(answer))
+    ig, seen = client(_exchange_handler())
     ig.exchange_code("k")
-    ig2, seen2 = client(lambda r: httpx.Response(200, json={"user_id": "1", "username": "u"}))
-    ig2.profile(LONG)
+    ig2, seen2 = client(lambda r: httpx.Response(200, json={"id": ACCOUNT, "username": "u"}))
+    ig2.profile(LONG, ACCOUNT)
     assert seen and seen2
     assert LONG in str(seen2[0].url)  # the token really is in the URL that would be logged
-    for secret in (SHORT, LONG, APP_SECRET):
+    for secret in (LONG, APP_SECRET, f"{APP_ID}|{APP_SECRET}"):
         assert secret not in caplog.text, secret

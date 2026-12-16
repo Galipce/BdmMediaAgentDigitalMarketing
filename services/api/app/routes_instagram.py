@@ -26,10 +26,10 @@ from sqlalchemy.orm import Session
 
 from .access import Member, current_member, load_workspace, require_manager_role, role_in, workspace_not_found
 from .clock import now_utc
-from .config import INSTAGRAM_REFRESH_AFTER_HOURS, OAUTH_STATE_MINUTES, get_instagram_oauth, get_token_key
+from .config import OAUTH_STATE_MINUTES, get_instagram_oauth, get_token_key
 from .creator_rules import REQUIRED_PERMISSIONS, creator_error
 from .db import get_db
-from .instagram_client import InstagramClient, InstagramFailure, get_instagram_client, is_professional
+from .instagram_client import NOT_PROFESSIONAL_CODE, InstagramClient, InstagramFailure, get_instagram_client
 from .models import (
     CreatorAnalysis,
     CreatorAnalysisRun,
@@ -86,7 +86,7 @@ def connection_view(db: Session, conn: InstagramConnection | None) -> dict[str, 
         "linkedBy": conn.linked_by_email,
         "linkedAt": conn.linked_at.isoformat(),
         "linkedByActive": linked_by_active(db, conn),
-        "accessExpiresAt": conn.token_expires_at.isoformat(),
+        "accessExpiresAt": conn.token_expires_at.isoformat() if conn.token_expires_at else None,
     }
 
 
@@ -104,8 +104,9 @@ def mark_broken(db: Session, ws_id: str, linked_at: Any) -> None:
 
 
 def usable_token(db: Session, ws_id: str, ig: InstagramClient) -> tuple[str, str, Any]:
-    """The plain token for this request (and the account id and link time it belongs to), renewed
-    first when it is a day old (ADR 0009 madde 2). Expired, undecryptable or refused → broken."""
+    """The plain token for this request (and the account id and link time it belongs to). It is never
+    renewed (ADR 0011 madde 3): ended, undecryptable or refused → broken; the manager reconnects.
+    `ig` stays in the signature for the callers; no call is made here."""
     key = get_token_key()
     if key is None or get_instagram_oauth() is None:
         raise creator_error("INSTAGRAM_UNAVAILABLE")
@@ -115,31 +116,14 @@ def usable_token(db: Session, ws_id: str, ig: InstagramClient) -> tuple[str, str
     if conn.status != "linked":
         raise creator_error("INSTAGRAM_BROKEN")
     linked_at, ig_user_id = conn.linked_at, conn.ig_user_id
-    now = now_utc()
     try:
         token = decrypt_token(key, PROVIDER, ws_id, conn.token_enc)
     except TokenCryptoError:
         mark_broken(db, ws_id, linked_at)
         raise creator_error("INSTAGRAM_BROKEN") from None
-    if conn.token_expires_at <= now:
+    if conn.token_expires_at is not None and conn.token_expires_at <= now_utc():
         mark_broken(db, ws_id, linked_at)
         raise creator_error("INSTAGRAM_BROKEN")
-    if now - conn.token_refreshed_at >= timedelta(hours=INSTAGRAM_REFRESH_AFTER_HOURS):
-        db.commit()  # no lock is held during the Instagram call
-        try:
-            token, expires_in = ig.refresh(token)
-        except InstagramFailure as failure:
-            if failure.code == "INSTAGRAM_BROKEN":
-                mark_broken(db, ws_id, linked_at)
-            raise creator_error(failure.code if failure.code in ("INSTAGRAM_BROKEN", "INSTAGRAM_UNAVAILABLE") else "INSTAGRAM_BUSY") from None
-        fresh = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == ws_id).with_for_update().one_or_none()
-        if fresh is None or fresh.linked_at != linked_at:
-            db.rollback()
-            raise creator_error("ANALYSIS_DISCARDED")
-        fresh.token_enc = encrypt_token(key, PROVIDER, ws_id, token)
-        fresh.token_expires_at = now + timedelta(seconds=expires_in)
-        fresh.token_refreshed_at = now
-        db.commit()
     return token, ig_user_id, linked_at
 
 
@@ -240,19 +224,21 @@ def oauth_callback(
         grant = ig.exchange_code(code)
     except InstagramFailure as failure:
         logger.info("instagram connect outcome=%s", failure.code)
+        if failure.code == "INSTAGRAM_MANY_ACCOUNTS":
+            return back_to_panel("many_accounts", ws_id)  # R-3: one account per company
         return back_to_panel("failed", ws_id)
     if not REQUIRED_PERMISSIONS <= grant.permissions:
         logger.info("instagram connect outcome=missing_permission")  # R-3: nothing is stored
         return back_to_panel("missing_permission", ws_id)
     try:
-        profile = ig.profile(grant.access_token)
+        profile = ig.profile(grant.access_token, grant.user_id)
     except InstagramFailure as failure:
+        if failure.graph_code == NOT_PROFESSIONAL_CODE:
+            logger.info("instagram connect outcome=not_professional")  # ADR 0011 madde 2
+            return back_to_panel("not_professional", ws_id)
         logger.info("instagram connect outcome=%s", failure.code)
         return back_to_panel("failed", ws_id)
-    if not is_professional(profile.account_type):
-        logger.info("instagram connect outcome=not_professional")
-        return back_to_panel("not_professional", ws_id)
-    account_id = profile.user_id or grant.user_id
+    account_id = grant.user_id
     now = now_utc()
     old = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == ws.id).with_for_update().one_or_none()
     if old is not None:
@@ -268,8 +254,7 @@ def oauth_callback(
             username=profile.username[:30],
             token_enc=encrypt_token(key, PROVIDER, ws.id, grant.access_token),
             key_id=KEY_ID,
-            token_expires_at=now + timedelta(seconds=grant.expires_in),
-            token_refreshed_at=now,
+            token_expires_at=grant.expires_at,
             status="linked",
             linked_by_user_id=user.id,
             linked_by_email=user.email,

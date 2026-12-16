@@ -121,7 +121,8 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
     <tarih> sona eriyor. Yeniden bağlayarak uzatın."; birden fazla hesap "Birden fazla Instagram hesabı
     seçildi." / "Tekrar bağlanırken yalnızca bir hesap seçin; hiçbir şey kaydedilmedi."; izin
     eksik gövdesi "Tekrar bağlanırken istenen izinlerin hepsini onaylayın.";
-    vazgeçildi gövdesi "Girişten vazgeçildi; hiçbir şey kaydedilmedi."
+    vazgeçildi gövdesi "Girişten vazgeçildi; hiçbir şey kaydedilmedi."; kaldırma onayına eklenen cümle
+    "Meta'daki erişimi Meta işletme ayarlarından ayrıca kaldırın." (R-4a)
   - analiz: henüz yok (Editör/Yönetici: "Analizi başlat"; İzleyici: açıklama) · hazırlanıyor (duyurulur)
     · hazır (tarih, üreten, dönem) · kitle verisi yok notu (100 takipçi altı ya da Instagram vermedi) · az gönderi notu (1–4) ·
     açıklamalar okunamadı notu (R-7a) · günlük hak doldu (kalan

@@ -46,7 +46,6 @@ def test_token_copied_to_another_company_does_not_decrypt(api_client: TestClient
                 token_enc=row.token_enc,
                 key_id=row.key_id,
                 token_expires_at=row.token_expires_at,
-                token_refreshed_at=row.token_refreshed_at,
                 status="linked",
                 linked_by_email=row.linked_by_email,
                 linked_at=row.linked_at,

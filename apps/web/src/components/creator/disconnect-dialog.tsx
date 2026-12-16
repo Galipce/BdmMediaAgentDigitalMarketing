@@ -51,7 +51,7 @@ export function DisconnectDialog({ username, removing, onCancel, onConfirm }: Di
       <section ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="igx-title" aria-describedby="igx-desc" data-testid="ig-disconnect" style={{ width: "100%", maxWidth: 500, boxSizing: "border-box", padding: 28, borderRadius: 16, background: ui.surface, border: `1px solid ${ui.inputBorder}`, display: "flex", flexDirection: "column", gap: 16 }}>
         <h2 id="igx-title" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Instagram bağlantısı kaldırılsın mı?</h2>
         <p id="igx-desc" style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: "#D1D5DB" }}>
-          @{username} bağlantısı ve creator analizi kalıcı olarak silinir. Yeniden bağlayıp yeni bir analiz başlatabilirsiniz.
+          @{username} bağlantısı ve creator analizi kalıcı olarak silinir. Meta&apos;daki erişimi Meta işletme ayarlarından ayrıca kaldırın. Yeniden bağlayıp yeni bir analiz başlatabilirsiniz.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>
           <button ref={cancelRef} type="button" onClick={onCancel} disabled={removing} style={secondaryButton}>Vazgeç</button>

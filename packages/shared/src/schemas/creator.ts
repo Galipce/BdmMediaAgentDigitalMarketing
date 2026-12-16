@@ -38,8 +38,8 @@ export type InstagramConnection = z.infer<typeof InstagramConnectionSchema>;
 export const InstagramConnectionResponseSchema = z.object({ connection: InstagramConnectionSchema }).strict();
 export const InstagramConnectStartSchema = z.object({ authorizationUrl: z.string().url() }).strict();
 
-/** The result the callback hands back to the panel in `?instagram=` (AC-1). */
-export const InstagramReturnSchema = z.enum(["connected", "denied", "not_professional", "missing_permission", "failed"]);
+/** The result the callback hands back to the panel in `?instagram=` (AC-1; many_accounts: Revision 2, R-3). */
+export const InstagramReturnSchema = z.enum(["connected", "denied", "not_professional", "missing_permission", "many_accounts", "failed"]);
 export type InstagramReturn = z.infer<typeof InstagramReturnSchema>;
 
 /** G-3: the warning shows when fewer than 10 days are left on a linked connection. */

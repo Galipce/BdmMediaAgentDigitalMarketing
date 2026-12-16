@@ -1,4 +1,4 @@
-/* Spec 0018 G-2 / ADR 0009: the "data deletion instructions" page Meta's app settings link to. Static
+/* Spec 0018 G-2 / ADR 0009, ADR 0011: the "data deletion instructions" page Meta's app settings link to. Static
    text only; it reads no data and is open without signing in (middleware). */
 
 export const metadata = { title: "Instagram verilerinin silinmesi — BDM Panel" };
@@ -21,9 +21,10 @@ export default function DataDeletionPage() {
           <li>Instagram erişim bilgisi ve creator analizi o anda kalıcı olarak silinir; çöp kutusu yoktur.</li>
         </ol>
         <p style={{ margin: 0, color: "#D1D5DB" }}>
-          Uygulamanın Instagram hesabınıza erişimini Instagram&apos;ın kendi ayarlarından da kaldırabilirsiniz (Ayarlar →
-          Uygulamalar ve web siteleri). Bu durumda panel bağlantıyı bir sonraki kullanımda &quot;bağlantı koptu&quot; olarak
-          gösterir; kalan analizi silmek için Yönetici bağlantıyı panelden kaldırır.
+          Panelden kaldırmak yalnızca paneldeki kopyayı siler. Uygulamanın hesabınıza erişimi Meta&apos;da işletme
+          portföyünüze verilmiştir; onu Meta işletme ayarlarınızdan kaldırın (Meta Business Suite → Ayarlar → İşletme
+          entegrasyonları). Erişimi önce Meta&apos;dan kaldırırsanız panel bağlantıyı bir sonraki kullanımda
+          &quot;bağlantı koptu&quot; olarak gösterir; kalan analizi silmek için Yönetici bağlantıyı panelden kaldırır.
         </p>
         <p style={{ margin: 0, color: "#9CA3AF", fontSize: 14 }}>
           Bir silme talebi için şirketinizin panel Yöneticisiyle iletişime geçin.

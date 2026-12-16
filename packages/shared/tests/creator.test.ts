@@ -83,7 +83,7 @@ describe("Spec 0018 Instagram connection schemas", () => {
   });
 
   test("callback results (AC-1)", () => {
-    for (const r of ["connected", "denied", "not_professional", "missing_permission", "failed"]) {
+    for (const r of ["connected", "denied", "not_professional", "missing_permission", "many_accounts", "failed"]) {
       assert.equal(InstagramReturnSchema.safeParse(r).success, true, r);
     }
     assert.equal(InstagramReturnSchema.safeParse("ok").success, false);

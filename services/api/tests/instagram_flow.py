@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from app.ai_client import AIFailure, get_creator_ai_client
+from app.clock import now_utc
 from app.instagram_client import (
     Audience,
     HttpInstagramClient,
@@ -22,9 +23,9 @@ from app.instagram_client import (
 )
 from app.main import app
 
-LONG_TOKEN = "IGQ-uzun-GIZLI-0018-abcdefghijklmnop"
-NEW_TOKEN = "IGQ-yenilenmis-GIZLI-0018-qrstuvwx"
-APP_SECRET = "ig-gizli-uygulama-sirri-0018"
+LONG_TOKEN = "EAAB-sistem-GIZLI-0018-abcdefghijklmnop"  # the business system-user token (ADR 0011)
+APP_SECRET = "meta-gizli-uygulama-sirri-0018"
+CONFIG_ID = "987654321012345"
 TOKEN_KEY = base64.b64encode(bytes(range(32))).decode()
 ACCOUNT_ID = "17841400000000001"
 USERNAME = "thedidivibe"
@@ -37,6 +38,7 @@ def configure() -> None:
     os.environ["INSTAGRAM_APP_ID"] = "1234567890"
     os.environ["INSTAGRAM_APP_SECRET"] = APP_SECRET
     os.environ["INSTAGRAM_REDIRECT_URI"] = "http://localhost:3000/api/oauth/instagram/callback"
+    os.environ["INSTAGRAM_CONFIG_ID"] = CONFIG_ID
     os.environ["EXTERNAL_TOKEN_KEY"] = TOKEN_KEY
 
 
@@ -70,13 +72,17 @@ DEFAULT_AUDIENCE: Audience = {
 
 
 class FakeInstagram:
-    """Records every call; answers like Instagram, or raises the code set for that call."""
+    """Records every call; answers like Meta (Unified Login, ADR 0011), or raises the code set for that
+    call. `expires_in` None gives a token that never ends; `personal` makes the profile read fail with
+    Meta's #10; `many_accounts` makes the code exchange name more than one account."""
 
     def __init__(self) -> None:
         self.account_id = ACCOUNT_ID
         self.username = USERNAME
-        self.account_type: str | None = "Media_Creator"
-        self.permissions = frozenset({"instagram_business_basic", "instagram_business_manage_insights"})
+        self.personal = False
+        self.many_accounts = False
+        self.expires_in: int | None = SIXTY_DAYS
+        self.permissions = frozenset({"instagram_basic", "instagram_manage_insights", "business_management"})
         self.followers = 18400
         self.posts: list[IgPost] = make_posts(50)
         self.reach_value: int | None = 212000
@@ -84,9 +90,8 @@ class FakeInstagram:
         self.exchange_error: str | None = None
         self.profile_error: str | None = None
         self.posts_error: str | None = None
-        self.refresh_error: str | None = None
         self.exchanged: list[str] = []
-        self.refreshed: list[str] = []
+        self.users_read: list[str] = []
         self.tokens_used: list[str] = []
         self.posts_limits: list[int] = []
         self.gate: threading.Event | None = None
@@ -94,41 +99,47 @@ class FakeInstagram:
         self.lock = threading.Lock()
 
     def authorization_url(self, state: str) -> str:
-        # the real URL, so the permissions asked for are config.INSTAGRAM_SCOPES (AC-1)
+        # the real URL: the configuration id, never a scope list (AC-1, ADR 0011)
         return HttpInstagramClient().authorization_url(state)
 
     def exchange_code(self, code: str) -> IgGrant:
         self.exchanged.append(code)
         if self.exchange_error:
             raise InstagramFailure(self.exchange_error)
-        return IgGrant(access_token=LONG_TOKEN, expires_in=SIXTY_DAYS, user_id=self.account_id, permissions=self.permissions)
-
-    def refresh(self, token: str) -> tuple[str, int]:
-        self.refreshed.append(token)
-        if self.refresh_error:
-            raise InstagramFailure(self.refresh_error)
-        return NEW_TOKEN, SIXTY_DAYS
+        if self.many_accounts:
+            raise InstagramFailure("INSTAGRAM_MANY_ACCOUNTS")
+        ends = None if self.expires_in is None else now_utc() + timedelta(seconds=self.expires_in)
+        return IgGrant(
+            access_token=LONG_TOKEN,
+            expires_at=ends,
+            user_id=self.account_id,
+            username=self.username,
+            permissions=self.permissions,
+        )
 
     def _use(self, token: str) -> None:
         with self.lock:
             self.tokens_used.append(token)
 
-    def profile(self, token: str, timeout: float | None = None) -> IgProfile:
+    def profile(self, token: str, user_id: str, timeout: float | None = None) -> IgProfile:
         self._use(token)
+        self.users_read.append(user_id)
+        if self.personal:
+            raise InstagramFailure("INSTAGRAM_BROKEN", 10)
         if self.profile_error:
             raise InstagramFailure(self.profile_error)
         return IgProfile(
-            user_id=self.account_id,
+            user_id=user_id,
             username=self.username,
-            account_type=self.account_type,
             biography=BIO,
             followers=self.followers,
             follows=310,
             media_count=len(self.posts),
         )
 
-    def recent_posts(self, token: str, limit: int, timeout: float | None = None) -> list[IgPost]:
+    def recent_posts(self, token: str, user_id: str, limit: int, timeout: float | None = None) -> list[IgPost]:
         self._use(token)
+        self.users_read.append(user_id)
         self.posts_limits.append(limit)
         self.entered.set()
         if self.gate is not None:

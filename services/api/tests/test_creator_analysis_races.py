@@ -116,7 +116,7 @@ def test_reads_that_use_up_the_time_are_a_time_out(api_client: TestClient, db_se
         connect(s.manager, s.ws["id"])
         budgets: list[float] = []
 
-        def slow_posts(token: str, limit: int, timeout: float | None = None):
+        def slow_posts(token: str, user_id: str, limit: int, timeout: float | None = None):
             budgets.append(timeout or 0.0)
             time.sleep(0.6)  # the client's own budget ran out on a slow page
             raise InstagramFailure("INSTAGRAM_BUSY")

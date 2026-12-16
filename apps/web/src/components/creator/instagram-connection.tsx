@@ -59,7 +59,12 @@ const RETURN_TEXT: Record<Exclude<InstagramReturn, "connected">, { title: string
   },
   missing_permission: {
     title: "Gerekli izinlerden biri verilmedi.",
-    body: "Tekrar bağlanırken iki izni de onaylayın.",
+    body: "Tekrar bağlanırken istenen izinlerin hepsini onaylayın.",
+    retry: true,
+  },
+  many_accounts: {
+    title: "Birden fazla Instagram hesabı seçildi.",
+    body: "Tekrar bağlanırken yalnızca bir hesap seçin; hiçbir şey kaydedilmedi.",
     retry: true,
   },
   failed: {
@@ -67,7 +72,7 @@ const RETURN_TEXT: Record<Exclude<InstagramReturn, "connected">, { title: string
     body: "Panelde hiçbir şey saklanmadı; tekrar deneyebilirsiniz.",
     retry: true,
   },
-  denied: { title: "Bağlantı tamamlanmadı.", body: "Instagram girişinden vazgeçildi; hiçbir şey kaydedilmedi.", retry: false },
+  denied: { title: "Bağlantı tamamlanmadı.", body: "Girişten vazgeçildi; hiçbir şey kaydedilmedi.", retry: false },
 };
 
 interface InstagramConnectionCardProps {
@@ -183,7 +188,7 @@ export function InstagramConnectionCard({ connection, manager, returned, connect
       {instagramExpiryWarning(connection, now) && connection.accessExpiresAt && (
         <div role="status" data-testid="ig-expiry" style={alertBox(...WARN_TONE)}>
           <span>
-            <strong>Instagram erişimi {endsOn(connection.accessExpiresAt)} sona eriyor.</strong> Analizi yenileyerek ya da yeniden bağlayarak uzatın.
+            <strong>Instagram erişimi {endsOn(connection.accessExpiresAt)} sona eriyor.</strong> Yeniden bağlayarak uzatın.
           </span>
           {manager && (
             <button type="button" onClick={onConnect} aria-disabled={connecting} style={{ ...secondaryButton, flex: "none" }}>

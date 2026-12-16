@@ -1,4 +1,5 @@
-"""Spec 0018 (plan step 4): connecting, the three states, removing (AC-1, AC-2, AC-3)."""
+"""Spec 0018 (plan step 4, Revision 2 D-4): connecting through Meta's Unified Login, the three states,
+removing (AC-1, AC-2, AC-3)."""
 
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.clock import set_clock
 from app.models import CreatorAnalysis, InstagramConnection, OAuthState
-from tests.instagram_flow import ACCOUNT_ID, LONG_TOKEN, NEW_TOKEN, connect, fake_instagram, ig_url, state_of
+from tests.instagram_flow import ACCOUNT_ID, CONFIG_ID, LONG_TOKEN, connect, fake_instagram, ig_url, state_of
 from tests.org_flow import create_workspace, new_client
 from tests.outreach_flow import Setup
 
@@ -26,13 +27,18 @@ def _seed_analysis(db: Session, ws_id: str, account: str = ACCOUNT_ID) -> None:
     db.commit()
 
 
-def test_manager_connects_with_two_permissions(api_client: TestClient, db_session: Session, fixed_now):
+def test_manager_connects_with_the_configuration(api_client: TestClient, db_session: Session, fixed_now):
+    """AC-1 (Revision 2): the consent carries the configuration id and no scope list; the account the
+    exchange named is the one read and stored."""
     with fake_instagram() as ig:
         s = Setup()
         start = s.manager.post(f"{ig_url(s.ws['id'])}/connect")
         assert start.status_code == 200, start.text
-        query = parse_qs(urlparse(start.json()["authorizationUrl"]).query)
-        assert set(query["scope"][0].split(",")) == {"instagram_business_basic", "instagram_business_manage_insights"}
+        url = urlparse(start.json()["authorizationUrl"])
+        query = parse_qs(url.query)
+        assert (url.scheme, url.netloc, url.path) == ("https", "www.facebook.com", "/dialog/oauth")
+        assert query["config_id"] == [CONFIG_ID] and query["response_type"] == ["code"]
+        assert "scope" not in query
         back = new_client().get(
             "/api/oauth/instagram/callback", params={"state": state_of(start.json()["authorizationUrl"]), "code": "k#_"}
         )
@@ -42,6 +48,7 @@ def test_manager_connects_with_two_permissions(api_client: TestClient, db_sessio
         assert back.headers["referrer-policy"] == "no-referrer"
         assert back.headers["content-security-policy"] == "default-src 'none'"
         assert ig.exchanged == ["k#_"]
+        assert ig.users_read == [ACCOUNT_ID]
         conn = s.viewer.get(ig_url(s.ws["id"])).json()["connection"]
         assert conn == {
             "status": "linked",
@@ -59,12 +66,17 @@ def test_refusals_store_nothing(api_client: TestClient, db_session: Session, fix
     with fake_instagram() as ig:
         s = Setup()
         assert "instagram=denied" in connect(s.manager, s.ws["id"], code="", error="access_denied").text
-        ig.permissions = frozenset({"instagram_business_basic"})
+        ig.permissions = frozenset({"instagram_basic", "business_management"})
         assert "instagram=missing_permission" in connect(s.manager, s.ws["id"]).text
-        ig.permissions = frozenset({"instagram_business_basic", "instagram_business_manage_insights"})
-        ig.account_type = "PERSONAL"
+        ig.permissions = frozenset({"instagram_manage_insights"})
+        assert "instagram=missing_permission" in connect(s.manager, s.ws["id"]).text
+        ig.permissions = frozenset({"instagram_basic", "instagram_manage_insights"})
+        ig.personal = True  # Meta's #10 on the profile read (ADR 0011 madde 2)
         assert "instagram=not_professional" in connect(s.manager, s.ws["id"]).text
-        ig.account_type = "Business"
+        ig.personal = False
+        ig.many_accounts = True  # R-3: one account per company
+        assert "instagram=many_accounts" in connect(s.manager, s.ws["id"]).text
+        ig.many_accounts = False
         ig.exchange_error = "INSTAGRAM_REJECTED"
         assert "instagram=failed" in connect(s.manager, s.ws["id"]).text
         ig.exchange_error = None
@@ -168,36 +180,43 @@ def test_reconnect_same_account_keeps_analysis_other_account_deletes_it(api_clie
         assert s.viewer.get(ig_url(s.ws["id"])).json()["connection"]["username"] == "baska.hesap"
 
 
-def test_token_renewed_after_a_day_and_broken_when_refused(api_client: TestClient, db_session: Session, fixed_now):
-    """R-4, ADR 0009 madde 2: used after 24 hours → renewed first; Instagram refuses → broken."""
+def test_token_is_never_renewed(api_client: TestClient, db_session: Session, fixed_now):
+    """R-4, ADR 0011 madde 3: the stored token is used as it is, however old; nothing is called to
+    renew it."""
     from app.db import get_session_factory
     from app.routes_instagram import usable_token
 
     with fake_instagram() as ig:
         s = Setup()
         connect(s.manager, s.ws["id"])
+        calls = list(ig.tokens_used)  # the connect's own profile read
+        for later in (timedelta(0), timedelta(hours=25), timedelta(days=59)):
+            set_clock(fixed_now + later)
+            with get_session_factory()() as db:
+                assert usable_token(db, s.ws["id"], ig)[0] == LONG_TOKEN
+        assert not hasattr(ig, "refresh")
+        assert ig.tokens_used == calls  # usable_token itself makes no call
+        db_session.expire_all()
+        assert db_session.query(InstagramConnection).one().token_expires_at == fixed_now + timedelta(days=60)
+
+
+def test_a_token_that_never_ends_has_no_end_and_stays_usable(api_client: TestClient, db_session: Session, fixed_now):
+    """R-4a: a configuration that gives a never-ending token → no end date, no warning, still usable."""
+    from app.db import get_session_factory
+    from app.routes_instagram import usable_token
+
+    with fake_instagram() as ig:
+        ig.expires_in = None
+        s = Setup()
+        connect(s.manager, s.ws["id"])
+        assert s.viewer.get(ig_url(s.ws["id"])).json()["connection"]["accessExpiresAt"] is None
+        db_session.expire_all()
+        assert db_session.query(InstagramConnection).one().token_expires_at is None
+        set_clock(fixed_now + timedelta(days=365))
         with get_session_factory()() as db:
             assert usable_token(db, s.ws["id"], ig)[0] == LONG_TOKEN
-        assert ig.refreshed == []
-        set_clock(fixed_now + timedelta(hours=25))
-        with get_session_factory()() as db:
-            assert usable_token(db, s.ws["id"], ig)[0] == NEW_TOKEN
-        assert ig.refreshed == [LONG_TOKEN]
-        # the session cookies expired with the clock moved; the stored row tells the state
         db_session.expire_all()
-        row = db_session.query(InstagramConnection).one()
-        assert row.token_expires_at == fixed_now + timedelta(hours=25) + timedelta(days=60)
-        assert row.token_refreshed_at == fixed_now + timedelta(hours=25)
-        set_clock(fixed_now + timedelta(hours=50))
-        ig.refresh_error = "INSTAGRAM_BROKEN"
-        with get_session_factory()() as db:
-            try:
-                usable_token(db, s.ws["id"], ig)
-                raise AssertionError("expected INSTAGRAM_BROKEN")
-            except Exception as exc:  # noqa: BLE001
-                assert getattr(exc, "code", None) == "INSTAGRAM_BROKEN"
-        db_session.expire_all()
-        assert db_session.query(InstagramConnection).one().status == "broken"
+        assert db_session.query(InstagramConnection).one().status == "linked"
 
 
 def test_expired_token_is_broken_without_a_call(api_client: TestClient, db_session: Session, fixed_now):
@@ -207,6 +226,7 @@ def test_expired_token_is_broken_without_a_call(api_client: TestClient, db_sessi
     with fake_instagram() as ig:
         s = Setup()
         connect(s.manager, s.ws["id"])
+        calls = list(ig.tokens_used)  # the connect's own profile read
         set_clock(fixed_now + timedelta(days=61))
         with get_session_factory()() as db:
             try:
@@ -214,7 +234,7 @@ def test_expired_token_is_broken_without_a_call(api_client: TestClient, db_sessi
                 raise AssertionError("expected INSTAGRAM_BROKEN")
             except Exception as exc:  # noqa: BLE001
                 assert getattr(exc, "code", None) == "INSTAGRAM_BROKEN"
-        assert ig.refreshed == []
+        assert ig.tokens_used == calls  # no call at all
         db_session.expire_all()
         assert db_session.query(InstagramConnection).one().status == "broken"
         # reconnecting heals it (back at the original time, so the session cookies are valid)
@@ -231,5 +251,8 @@ def test_unavailable_without_configuration(api_client: TestClient, db_session: S
         r = s.manager.post(f"{ig_url(s.ws['id'])}/connect")
         assert r.status_code == 503 and r.json()["error"]["code"] == "INSTAGRAM_UNAVAILABLE"
         monkeypatch.setenv("INSTAGRAM_APP_SECRET", "x")
+        monkeypatch.delenv("INSTAGRAM_CONFIG_ID")  # ADR 0011: no configuration, no connection
+        assert s.manager.post(f"{ig_url(s.ws['id'])}/connect").status_code == 503
+        monkeypatch.setenv("INSTAGRAM_CONFIG_ID", CONFIG_ID)
         monkeypatch.setenv("EXTERNAL_TOKEN_KEY", "kisa")
         assert s.manager.post(f"{ig_url(s.ws['id'])}/connect").status_code == 503

@@ -77,7 +77,8 @@ describe("Instagram connection (spec 0018)", () => {
   it("returns from Instagram: each result has its own text (AC-1)", async () => {
     const cases: [string, RegExp][] = [
       ["not_professional", /Bu hesap profesyonel değil\./],
-      ["missing_permission", /Gerekli izinlerden biri verilmedi\./],
+      ["missing_permission", /Gerekli izinlerden biri verilmedi\..*istenen izinlerin hepsini onaylayın\./],
+      ["many_accounts", /Birden fazla Instagram hesabı seçildi\..*yalnızca bir hesap seçin; hiçbir şey kaydedilmedi\./],
       ["failed", /Instagram bağlantısı tamamlanamadı\./],
     ];
     for (const [returned, text] of cases) {
@@ -87,7 +88,7 @@ describe("Instagram connection (spec 0018)", () => {
       unmount();
     }
     const denied = await screen("manager", IG_NOT_LINKED, { returned: "denied" });
-    assert.match(denied.container.querySelector("[data-testid='ig-live']")!.textContent!, /Bağlantı tamamlanmadı\..*hiçbir şey kaydedilmedi/);
+    assert.match(denied.container.querySelector("[data-testid='ig-live']")!.textContent!, /Bağlantı tamamlanmadı\..*Girişten vazgeçildi; hiçbir şey kaydedilmedi/);
     denied.unmount();
     const ok = await screen("manager", igConnection(), { returned: "connected" });
     assert.match(ok.container.querySelector("[data-testid='ig-live']")!.textContent!, /Instagram bağlandı\./);
@@ -115,7 +116,8 @@ describe("Instagram connection (spec 0018)", () => {
     const { container, unmount } = await screen("manager", soon);
     const warning = container.querySelector("[data-testid='ig-expiry']")!;
     assert.match(warning.textContent!, /Instagram erişimi 24 Ara 2026'da sona eriyor\./);
-    assert.match(warning.textContent!, /Analizi yenileyerek ya da yeniden bağlayarak uzatın\./);
+    assert.match(warning.textContent!, /sona eriyor\. Yeniden bağlayarak uzatın\./);
+    assert.doesNotMatch(warning.textContent!, /Analizi yenileyerek/); // Revision 2: the token is never renewed
     assert.ok(button(warning, "Yeniden bağla"));
     unmount();
     const viewer = await screen("viewer", soon);
@@ -146,6 +148,7 @@ describe("Instagram connection (spec 0018)", () => {
     fireEvent.click(open);
     const dialog = container.querySelector("[role='alertdialog']")!;
     assert.match(dialog.textContent!, /@thedidivibe bağlantısı ve creator analizi kalıcı olarak silinir\./);
+    assert.match(dialog.textContent!, /Meta'daki erişimi Meta işletme ayarlarından ayrıca kaldırın\./); // R-4a
     assert.equal(document.activeElement?.textContent, "Vazgeç");
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
     assert.equal(document.activeElement?.textContent, "Bağlantıyı kaldır");

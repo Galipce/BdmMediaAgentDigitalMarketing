@@ -42,8 +42,7 @@ def upgrade() -> None:
         sa.Column("username", sa.String(30), nullable=False),
         sa.Column("token_enc", sa.LargeBinary(), nullable=False),
         sa.Column("key_id", sa.String(16), nullable=False),
-        sa.Column("token_expires_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("token_refreshed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("token_expires_at", sa.DateTime(timezone=True), nullable=True),  # None: never ends (ADR 0011)
         sa.Column("status", sa.String(10), nullable=False),
         sa.Column(
             "linked_by_user_id", sa.String(36), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True

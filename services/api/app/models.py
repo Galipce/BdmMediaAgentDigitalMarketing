@@ -354,8 +354,10 @@ class OAuthState(Base):
 
 
 class InstagramConnection(Base):
-    """At most one per creator workspace; it belongs to the workspace (R-1). `token_enc` is the long-lived
-    access token, AES-GCM bound to the workspace (token_crypto, provider "instagram"); never logged."""
+    """At most one per creator workspace; it belongs to the workspace (R-1). `token_enc` is Meta's business
+    system-user token (ADR 0011), AES-GCM bound to the workspace (token_crypto, provider "instagram");
+    never logged, never renewed. `token_expires_at` is None when the configuration gives a token that
+    does not end (R-4a)."""
 
     __tablename__ = "instagram_connections"
 
@@ -366,8 +368,7 @@ class InstagramConnection(Base):
     username: Mapped[str] = mapped_column(String(30), nullable=False)
     token_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     key_id: Mapped[str] = mapped_column(String(16), nullable=False)
-    token_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    token_refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(10), nullable=False)  # linked | broken
     linked_by_user_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
