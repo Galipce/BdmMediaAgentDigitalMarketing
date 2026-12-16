@@ -471,3 +471,49 @@ class ProposalDailyUsage(Base):
     )
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class DiscoveryResult(Base):
+    """Spec 0020 R-7: only the last search of a category of a company. `category_key` is the category
+    folded like a brand name (G-1); `brands` is the found brands as the shared `DiscoveredBrand` view
+    minus `existingBrandId` (computed when read, G-6). `ig_user_id` names the account the analysis came
+    from: another account deletes it with the analysis (BR-9)."""
+
+    __tablename__ = "discovery_results"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    category: Mapped[str] = mapped_column(String(40), nullable=False)
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    brands: Mapped[list] = mapped_column(JSONB, nullable=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    generated_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DiscoveryRun(Base):
+    """The one running search of a category of a company (R-4); stale after the search time limit."""
+
+    __tablename__ = "discovery_runs"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DiscoveryDailyUsage(Base):
+    """Successful searches per workspace per Turkey-time day (R-4, at most 10)."""
+
+    __tablename__ = "discovery_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
