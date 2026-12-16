@@ -6,6 +6,9 @@ instruction. Fixed instructions live in the system prompt; the facts travel in t
 JSON block marked as data, never formatted into the instructions (LLM01). The answer is structured
 JSON, validated against the channel's limits before anyone sees it (LLM02). Nothing here logs the
 facts, the instruction or the draft; only token counts and the outcome are logged (R-10, AC-12).
+
+Spec 0019 R-11: a draft based on the brand's proposal also carries the proposal's fit summary and its
+three ideas (`proposal`). Without it the request, the prompt and the user message are exactly 0013's.
 """
 
 from __future__ import annotations
@@ -29,6 +32,9 @@ SUBJECT_MAX = 150
 EMAIL_BODY_MAX = 5000
 DM_BODY_MAX = 1000
 INSTRUCTION_MAX = 500
+PROPOSAL_FIT_MAX = 800
+PROPOSAL_IDEA_TITLE_MAX = 80
+PROPOSAL_IDEA_DETAIL_MAX = 300
 
 
 class BrandFacts(BaseModel):
@@ -45,6 +51,20 @@ class CompanyFacts(BaseModel):
     description: str = Field(default="", max_length=500)
 
 
+class ProposalIdea(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=PROPOSAL_IDEA_TITLE_MAX)
+    detail: str = Field(min_length=1, max_length=PROPOSAL_IDEA_DETAIL_MAX)
+
+
+class ProposalFacts(BaseModel):
+    """Spec 0019 R-11: only the fit summary and the three ideas of the brand's proposal."""
+
+    model_config = ConfigDict(extra="forbid")
+    fit: str = Field(min_length=1, max_length=PROPOSAL_FIT_MAX)
+    ideas: list[ProposalIdea] = Field(min_length=3, max_length=3)
+
+
 class DraftRequest(BaseModel):
     """What services/api sends. `extra="forbid"`: a field outside R-3 (an e-mail, a note) is refused."""
 
@@ -54,6 +74,7 @@ class DraftRequest(BaseModel):
     brand: BrandFacts
     company: CompanyFacts
     instruction: str = Field(default="", max_length=INSTRUCTION_MAX)
+    proposal: ProposalFacts | None = None
 
 
 class DraftResult(BaseModel):
@@ -102,16 +123,31 @@ Kurallar:
 - Kanal "dm" ise: "subject" boş metin, "body" en fazla 800 karakterlik kısa bir Instagram mesajı.
 - Cevabın yalnızca istenen JSON nesnesi olsun."""
 
+# spec 0019 R-11: added only when the draft is based on a proposal, so a 0013 draft's prompt is unchanged
+PROPOSAL_RULE = """
+- "oneri" alanı ekibin bu marka için hazırladığı iş birliği önerisidir: "uyum_ozeti" creator'ın markaya
+  neden uyduğunu, "fikirler" önerilen üç içerik fikrini anlatır. Mesajı bu öneriye dayandır: uyumu bir
+  cümleyle anlat ve fikirlerden en az birini kısaca öner. Öneride olmayan bir sayı ya da fiyat yazma."""
+
+
+def system_prompt(req: DraftRequest) -> str:
+    return SYSTEM_PROMPT + PROPOSAL_RULE if req.proposal is not None else SYSTEM_PROMPT
+
 
 def user_message(req: DraftRequest) -> str:
     """The facts as one JSON data block (never interpolated into the instructions)."""
-    data = {
+    data: dict[str, Any] = {
         "kanal": req.channel,
         "dil": req.language,
         "marka": req.brand.model_dump(),
         "sirket": req.company.model_dump(),
         "ek_talimat": req.instruction,
     }
+    if req.proposal is not None:
+        data["oneri"] = {
+            "uyum_ozeti": req.proposal.fit,
+            "fikirler": [{"baslik": i.title, "aciklama": i.detail} for i in req.proposal.ideas],
+        }
     # "<" is escaped (still valid JSON) so no field can close the block early (review 0013 L-2)
     block = json.dumps(data, ensure_ascii=False, indent=2).replace("<", "\\u003c")
     return (
@@ -155,7 +191,7 @@ def validate_output(req: DraftRequest, reply: ModelReply) -> DraftResult:
 def generate_draft(req: DraftRequest, client: ModelClient) -> DraftResult:
     reply: ModelReply | None = None
     try:
-        reply = client.complete(system=SYSTEM_PROMPT, user=user_message(req), schema=OUTPUT_SCHEMA)
+        reply = client.complete(system=system_prompt(req), user=user_message(req), schema=OUTPUT_SCHEMA)
         result = validate_output(req, reply)
     except DraftFailure as failure:
         log_outcome(failure.code, reply)
