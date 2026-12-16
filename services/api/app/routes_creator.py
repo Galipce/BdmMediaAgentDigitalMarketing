@@ -47,9 +47,11 @@ from .models import (
     CreatorAnalysis,
     CreatorAnalysisDailyUsage,
     CreatorAnalysisRun,
+    DiscoveryResult,
     InstagramConnection,
     Workspace,
 )
+from .discovery_rules import body_categories, category_key
 from .outreach_rules import turkey_day
 from .proposal_rules import based_on_previous
 from .routes_brands import require_writer
@@ -266,6 +268,11 @@ def start_analysis(
                 generated_at=now_utc(),
             )
         )
+        # spec 0020 R-7: a category the new analysis no longer names loses its discovery result
+        keep = [category_key(c) for c in body_categories(body)]
+        db.query(DiscoveryResult).filter(
+            DiscoveryResult.workspace_id == ws_id, DiscoveryResult.category_key.not_in(keep)
+        ).delete(synchronize_session=False)
         _ours(db, ws_id, started).delete(synchronize_session=False)
         try:
             db.commit()

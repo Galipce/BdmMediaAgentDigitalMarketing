@@ -36,6 +36,8 @@ from .models import (
     BrandProposalRun,
     CreatorAnalysis,
     CreatorAnalysisRun,
+    DiscoveryResult,
+    DiscoveryRun,
     InstagramConnection,
     OAuthState,
     User,
@@ -60,9 +62,12 @@ def creator_workspace(db: Session, member: Member, workspace_id: str) -> tuple[W
 
 def drop_proposals(db: Session, ws_id: str) -> None:
     """Spec 0019 R-7, G-7: the proposals are built on the analysis; they go with it. A running proposal
-    loses its run row and finds the connection changed when it tries to save."""
+    loses its run row and finds the connection changed when it tries to save. Spec 0020 R-7: the brand
+    discovery results are built on the analysis's categories; they go with it too."""
     db.query(BrandProposal).filter(BrandProposal.workspace_id == ws_id).delete(synchronize_session=False)
     db.query(BrandProposalRun).filter(BrandProposalRun.workspace_id == ws_id).delete(synchronize_session=False)
+    db.query(DiscoveryResult).filter(DiscoveryResult.workspace_id == ws_id).delete(synchronize_session=False)
+    db.query(DiscoveryRun).filter(DiscoveryRun.workspace_id == ws_id).delete(synchronize_session=False)
 
 
 def linked_by_active(db: Session, conn: InstagramConnection) -> bool:
