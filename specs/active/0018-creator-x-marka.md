@@ -19,6 +19,16 @@
   kalınır (seçenek A): alanlar istenir, Instagram vermezse analiz onlarsız üretilir (R-7a). Açıklamalar
   gerçekte gelmezse Facebook Login'e geçiş ayrı bir spec revizyonudur. Tasarım sürümü `1797336528-5619`
   (`CxmAnalysisStates`e "açıklamalar okunamadı" notu).
+- Revision 2 (2026-12-16, Galip Badem; seçenek A "tamam a ile devam et", spec + ADR 0011 + delta plan "onaylıyorum devam et"; R-08, Meta kurulumunda bulundu):
+  Meta, yeni uygulamalara "API setup with Instagram login" vermiyor ("not available for newer apps. Your app
+  uses API setup with Unified login instead"). Bağlantı Meta'nın birleşik girişine (Instagram API with Unified
+  Login; Facebook Login for Business yapılandırması) taşınır: giriş Instagram ya da Facebook ile, Facebook
+  sayfası gerekmez, işletme portföyü gerekir, erişim bilgisi yenilenmez (süresi yapılandırmada seçilir), API
+  `graph.facebook.com`. Değişenler R-2, R-3, R-4, R-4a (yeni), R-5, akış/durumlar, kısıtlar, AC-1, AC-3;
+  analiz, AI'a gidenler, saklananlar ve ekranların geri kalanı aynı. Karar ADR 0011'de (ADR 0009 madde 1–3'ün
+  yerine). Belgeler: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login
+  (2026-12-16 okundu). Birleşik girişte gönderi açıklaması ve Reels ayrımı Facebook Graph alanları olarak
+  beklenir; R-7a yine de güvenlik ağı olarak kalır.
 
 ## Intent
 thedidivibe ekibi markalara yazarken creator hesabının gücünü (nişi, kitlesi, en iyi çalışan formatları)
@@ -36,21 +46,32 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
 - R-1 — Creator türündeki her şirketin en fazla bir Instagram bağlantısı vardır; şirkete aittir, bağlayan
   üye yalnızca kayıttır (Gmail kalıbı, 0014). Yerel işletme türündeki şirkette bu sayfa ve bağlantı yoktur
   (C-7).
-- R-2 — Yalnızca Yönetici bağlar ve bağlantıyı kaldırır (onayla). Bağlantı resmi Instagram girişiyle
-  yapılır; Facebook sayfası gerekmez (C-1). İstenen izinler yalnızca profil ve gönderileri okumak ve hesap
-  istatistiklerini okumaktır; yayın, yorum ve mesaj izni istenmez.
-- R-3 — Yalnızca profesyonel (Creator ya da Business) Instagram hesabı bağlanır; kişisel hesap ya da
-  izinlerden birinin verilmediği bağlantı sabit sebep koduyla reddedilir ve hiçbir şey saklanmaz.
+- R-2 — Yalnızca Yönetici bağlar ve bağlantıyı kaldırır (onayla). Bağlantı Meta'nın birleşik girişiyle
+  (Unified Login) yapılır: Yönetici Instagram ya da Facebook hesabıyla girer ve paneldeki tek bir Meta
+  yapılandırmasının (configuration) izinlerini onaylar; Facebook sayfası gerekmez (C-1), Instagram hesabı
+  bir Meta işletme portföyündedir (Revision 2). Yapılandırmanın izinleri yalnızca profil ve gönderileri
+  okumak (`instagram_basic`), hesap istatistiklerini okumak (`instagram_manage_insights`) ve bağlanan hesabı
+  bulmak için gerekiyorsa `business_management`'tır; yayın, yorum, mesaj ve reklam izni istenmez. Panel,
+  verilen izinleri Meta'ya sorarak doğrular (istekte izin listesi gönderilmez; izinler yapılandırmadan gelir).
+- R-3 — Yalnızca profesyonel (Creator ya da Business) Instagram hesabı bağlanır; kişisel hesap,
+  izinlerden birinin verilmediği bağlantı ya da girişte birden fazla Instagram hesabının seçilmesi
+  (şirket başına bir hesap, R-1) sabit sebep koduyla reddedilir ve hiçbir şey saklanmaz.
 - R-4 — Bağlantının üç durumu vardır: bağlı (kullanıcı adı, bağlayan, zaman) · bağlantı koptu (erişim
   süresi doldu, izin geri alındı ya da Instagram reddetti; "yeniden bağlayın") · bağlı değil. Erişim bilgisi
-  kullanıldıkça kendiliğinden yenilenir; 60 gün yenilenemezse bağlantı koptu olur. Sona ermeye 10 günden
-  az kalınca bağlantı kartında "erişim <tarih> tarihinde sona eriyor; analizi yenileyerek ya da yeniden
-  bağlayarak uzatın" uyarısı görünür; arka planda yenileme yapılmaz (G-3).
+  yenilenmez (Revision 2): süresi dolunca bağlantı koptu olur. Sona ermeye 10 günden az kalınca bağlantı
+  kartında "Instagram erişimi <tarih> sona eriyor. Yeniden bağlayarak uzatın." uyarısı görünür; süresiz
+  erişimde uyarı ve bitiş tarihi yoktur; arka planda hiçbir şey yapılmaz (G-3).
+- R-4a — Erişim bilgisinin süresi Meta yapılandırmasında seçilir: sunulan süreli seçeneklerden 60 güne en
+  yakın olan seçilir. Yalnızca "süresiz" sunulursa kabul edilir (ADR 0011): erişim bilgisi şirket kişisine
+  değil işletme portföyüne aittir, şifreli saklanır ve bağlantı kaldırılınca silinir; kaldırma onayı ve
+  "veri silme talimatları" sayfası, Meta tarafında da erişimin işletme ayarlarından kaldırılacağını söyler.
 - R-5 — Bağlantı kaldırılınca erişim bilgisi ve o şirketin creator analizi birlikte silinir (C-4).
   Instagram'dan uygulamanın erişimi kaldırıldığında bağlantı ilk kullanımda "koptu" olur. Yeniden bağlamada
   farklı bir Instagram hesabı seçilirse eski analiz silinir, aynı hesapsa kalır. Analiz sürerken bağlantı
   kaldırılırsa sonuç atılır, hak düşmez (G-8). Meta'nın istediği "veri silme talimatları" sayfası bu
-  kuralı anlatır; Meta'nın silme geri çağırması (callback) panel yayına çıkınca yapılır (G-2).
+  kuralı anlatır; Meta'nın silme geri çağırması (callback) panel yayına çıkınca yapılır (G-2). Panel
+  kaldırınca yalnızca kendi kopyasını siler; Meta'daki erişimi Yönetici Meta işletme ayarlarından kaldırır
+  (R-4a; talimat sayfada).
 
 ### Creator analizi
 - R-6 — Editör ve Yönetici "Analizi başlat" (sonra "Analizi yenile") der; analiz yalnızca insan isteğiyle
@@ -88,14 +109,19 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   görülemeyen şirket "şirket yok" gibi yanıtlanır (0010).
 
 ## User experience
-- **Flow:** creator şirketi → "Creator x Marka" sekmesi → (Yönetici) "Instagram'ı bağla" → Instagram
-  giriş ve izin ekranı → panele dönüş, "bağlı: @kullanıcı" → "Analizi başlat" → hazırlanıyor → analiz kartı.
+- **Flow:** creator şirketi → "Creator x Marka" sekmesi → (Yönetici) "Instagram'ı bağla" → Meta'nın
+  giriş ekranı (Instagram ya da Facebook ile), hesap ve izin seçimi → panele dönüş, "bağlı: @kullanıcı" → "Analizi başlat" → hazırlanıyor → analiz kartı.
   Sonraki ziyaretlerde kart, tarih ve "Analizi yenile" ile açılır. Kartın altı 0019'da marka listesi ve
   önerilerle dolar.
 - **States:**
   - bağlantı: bağlı değil (Yönetici: "Instagram'ı bağla"; diğerleri: "Yönetici bağlayabilir") ·
-    dönüş hatası (kişisel hesap, izin eksik, vazgeçildi) · bağlı · koptu ("yeniden bağlayın") · kaldırma
-    onayı · erişim yakında sona eriyor uyarısı (10 günden az)
+    dönüş hatası (kişisel hesap, izin eksik, birden fazla hesap seçildi, vazgeçildi) · bağlı · koptu
+    ("yeniden bağlayın") · kaldırma onayı · erişim yakında sona eriyor uyarısı (10 günden az; süresiz
+    erişimde yok). Revision 2 metinleri (tasarımdaki karşılıklarının yerine): uyarı "Instagram erişimi
+    <tarih> sona eriyor. Yeniden bağlayarak uzatın."; birden fazla hesap "Birden fazla Instagram hesabı
+    seçildi." / "Tekrar bağlanırken yalnızca bir hesap seçin; hiçbir şey kaydedilmedi."; izin
+    eksik gövdesi "Tekrar bağlanırken istenen izinlerin hepsini onaylayın.";
+    vazgeçildi gövdesi "Girişten vazgeçildi; hiçbir şey kaydedilmedi."
   - analiz: henüz yok (Editör/Yönetici: "Analizi başlat"; İzleyici: açıklama) · hazırlanıyor (duyurulur)
     · hazır (tarih, üreten, dönem) · kitle verisi yok notu (100 takipçi altı ya da Instagram vermedi) · az gönderi notu (1–4) ·
     açıklamalar okunamadı notu (R-7a) · günlük hak doldu (kalan
@@ -120,7 +146,10 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   Revisit trigger) ve yol haritası ADR'si (uçtan uca sosyal medya yönetimi; ADR 0002 sırasının yerini
   alır). ADR numaraları 0017 dalındaki 0007/0008'den sonra devam eder.
 - Meta uygulaması geliştirme modunda, Standard Access ile kalır (yalnızca kendi hesabımız); Meta
-  uygulama incelemesi ve işletme doğrulaması kapsam dışı.
+  uygulama incelemesi ve işletme doğrulaması kapsam dışı. Revision 2 önkoşulları (insanın): uygulama bir
+  Meta işletme portföyüne bağlı; Facebook Login for Business'ta yalnızca R-2 izinleriyle bir yapılandırma
+  (`INSTAGRAM_CONFIG_ID`); dönüş adresi HTTPS olmak zorunda olduğundan yerel geliştirmede panel sabit
+  adresli bir HTTPS tünelinden açılır (oturum çerezi ve dönüş aynı adreste kalır). Webhook kurulmaz.
 - Testlerde gerçek Instagram ve gerçek AI çağrılmaz; sahteleriyle taklit edilir. VERIFY'da insan: gerçek
   thedidivibe hesabını bağlama, gerçek analiz, bağlantıyı kaldırma (Meta geliştirici uygulaması ve
   profesyonel hesap önkoşul; kurulum insanın).
@@ -135,17 +164,19 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   - Meta'nın veri silme geri çağırması (callback) ucu — panel yayına çıkınca (G-2; B-059).
 
 ## Acceptance criteria
-- [ ] AC-1 — Yönetici creator şirketinde profesyonel bir Instagram hesabını bağlar; bağlantı kullanıcı
-  adı, bağlayan ve zamanla "bağlı" görünür; istenen izinler yalnızca profil/gönderi okuma ve istatistik
-  okumadır. Kişisel hesap, eksik izin ya da vazgeçilen giriş sabit sebep koduyla reddedilir ve hiçbir şey
-  saklanmaz.
+- [ ] AC-1 — Yönetici creator şirketinde profesyonel bir Instagram hesabını Meta'nın birleşik girişiyle
+  bağlar; bağlantı kullanıcı adı, bağlayan ve zamanla "bağlı" görünür; giriş isteği izin listesi değil
+  yapılandırma kimliği taşır ve panel verilen izinleri Meta'ya sorarak R-2'deki izinlerle karşılaştırır.
+  Kişisel hesap, eksik izin, birden fazla seçilen hesap ya da vazgeçilen giriş sabit sebep koduyla
+  reddedilir ve hiçbir şey saklanmaz.
 - [ ] AC-2 — Editör ve İzleyici bağlayamaz ve kaldıramaz (kontrol yok, istek reddedilir); yerel işletme
   şirketinde sayfa ve bağlantı yoktur. Yönetici bağlantıyı onayla kaldırır; erişim bilgisi ve analiz
   birlikte silinir.
 - [ ] AC-3 — Erişim bilgisi yalnızca şifreli saklanır ve şirkete bağlıdır; yanıtlarda, loglarda, hata
   mesajlarında ve web paketinde bulunmaz; bir şirketin bağlantısı başka şirketin hiçbir işinde kullanılmaz.
-  Yenilenemeyen ya da Instagram'ın reddettiği bağlantı "koptu" olur ve "yeniden bağlayın" görünür; sona
-  ermeye 10 günden az kalınca uyarı görünür (G-3). Farklı hesapla yeniden bağlamada eski analiz silinir,
+  Süresi dolan ya da Instagram'ın reddettiği bağlantı "koptu" olur ve "yeniden bağlayın" görünür; erişim
+  bilgisi hiç yenilenmez; sona ermeye 10 günden az kalınca uyarı görünür, süresiz erişimde görünmez (G-3,
+  R-4a). Farklı hesapla yeniden bağlamada eski analiz silinir,
   aynı hesapta kalır; analiz sürerken kaldırılan bağlantıda sonuç saklanmaz (G-8).
 - [ ] AC-4 — Editör ve Yönetici analiz başlatır; analiz R-9'daki bölümleri, tür başına panelin hesapladığı
   sayıları, en iyi 5 gönderinin bağlantısını (beğeni + yorum sırasıyla, G-5), üreteni, zamanı ve dönemi

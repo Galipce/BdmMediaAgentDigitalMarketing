@@ -1,6 +1,6 @@
 # ADR 0009 — Instagram bağlantısı ve creator analizine giden veri
 
-- Status: Accepted
+- Status: Accepted — madde 1–3 ADR 0011 ile değişti (2026-12-16)
 - Date: 2026-12-15
 
 ## Context
