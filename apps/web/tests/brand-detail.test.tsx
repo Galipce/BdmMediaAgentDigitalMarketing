@@ -226,3 +226,24 @@ describe("Brand detail (spec 0012)", () => {
     unmount();
   });
 });
+
+describe("Brand detail — proposal fields (spec 0019 AC-1)", () => {
+  it("'Bilgiler' shows product/service, target audience and tone to every role; empty ones read as empty", () => {
+    const lumen = brand("b2", "Lumen", "negotiating", {
+      product: "Vegan cilt bakım serisi; serum ve nemlendirici",
+      audience: "25–34 yaş, şehirde yaşayan, sade rutin arayan kadınlar",
+      tone: "",
+    });
+    for (const canWrite of [true, false]) {
+      const { container, unmount } = renderDetail({ brand: lumen, canWrite, canDelete: false });
+      const info = container.querySelector("section[aria-labelledby='bd-info']")!;
+      const pairs = [...info.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+      const byLabel = Object.fromEntries(pairs);
+      assert.equal(byLabel["Ürün/hizmet"], "Vegan cilt bakım serisi; serum ve nemlendirici");
+      assert.equal(byLabel["Hedef kitle"], "25–34 yaş, şehirde yaşayan, sade rutin arayan kadınlar");
+      assert.equal(byLabel["Marka tonu ve değerleri"], "—"); // an empty field reads as the other empty fields
+      assert.equal(Boolean(byText(container, "Düzenle")), canWrite);
+      unmount();
+    }
+  });
+});

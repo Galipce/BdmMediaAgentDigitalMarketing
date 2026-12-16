@@ -88,6 +88,9 @@ def brand_view(b: Brand) -> dict[str, Any]:
         **summary_view(b),
         "website": b.website,
         "note": b.note,
+        "product": b.product,
+        "audience": b.audience,
+        "tone": b.tone,
         "createdAt": b.created_at.isoformat(),
     }
 
@@ -236,6 +239,9 @@ def create_brand(
         website=data.get("website", ""),
         category=data.get("category", ""),
         note=data.get("note", ""),
+        product=data.get("product", ""),
+        audience=data.get("audience", ""),
+        tone=data.get("tone", ""),
         stage=data.get("stage", "candidate"),
         created_at=now,
         updated_at=now,
@@ -275,12 +281,13 @@ def edit_brand(
     clash = find_clash(db, ws, key, ig_key, brand.id)
     if clash is not None:
         raise clash
-    before = {f: getattr(brand, f) for f in ("name", "instagram", "website", "category", "note")}
+    plain = ("website", "category", "note", "product", "audience", "tone")
+    before = {f: getattr(brand, f) for f in ("name", "instagram", *plain)}
     if "name" in data and key is not None:
         brand.name, brand.name_key = data["name"], key
     if "instagram" in data:
         brand.instagram, brand.instagram_key = data["instagram"], ig_key
-    for field in ("website", "category", "note"):
+    for field in plain:
         if field in data:
             setattr(brand, field, data[field])
     # G-4: the last save wins; the stage is untouched (AC-5). Review round 1 L-3: a save that changes

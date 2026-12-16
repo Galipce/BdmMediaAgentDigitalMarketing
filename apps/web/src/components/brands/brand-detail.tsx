@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { BRAND_STAGES, BRAND_STAGE_LABELS, type Brand, type BrandEvent, type BrandStage } from "@bdm/shared";
+import { BRAND_PROFILE_FIELDS, BRAND_PROFILE_LABELS, BRAND_STAGES, BRAND_STAGE_LABELS, type Brand, type BrandEvent, type BrandStage } from "@bdm/shared";
 import { formatDateTime } from "../../lib/brands-client";
 import { Alert, busyButton, card, dangerButton, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 import { StageBadge } from "./stage-badge";
 
 /* Spec 0012: one brand (design `BrandDetailView`): its details, the stage change (editors and managers),
    the stage history newest first (R-4) and the permanent delete (managers, R-7). Spec 0015: the brand's
-   contacts come first (design `BrandContactsView`); the e-mail line of "Bilgiler" is gone. */
+   contacts come first (design `BrandContactsView`); the e-mail line of "Bilgiler" is gone. Spec 0019:
+   "Bilgiler" shows product/service, target audience and tone (design `Main`); every role reads them. */
 
 interface BrandDetailProps {
   brand: Brand;
@@ -127,6 +128,12 @@ export function BrandDetail(props: BrandDetailProps) {
             <dd style={{ margin: 0 }}>{value(brand.category)}</dd>
             <dt style={{ color: ui.muted }}>Not</dt>
             <dd style={{ margin: 0, whiteSpace: "pre-line" }}>{value(brand.note)}</dd>
+            {BRAND_PROFILE_FIELDS.map((f) => (
+              <React.Fragment key={f}>
+                <dt style={{ color: ui.muted }}>{BRAND_PROFILE_LABELS[f]}</dt>
+                <dd style={{ margin: 0, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{value(brand[f])}</dd>
+              </React.Fragment>
+            ))}
           </dl>
         </section>
 
