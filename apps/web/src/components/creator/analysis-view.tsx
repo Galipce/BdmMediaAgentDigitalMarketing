@@ -26,6 +26,8 @@ interface AnalysisViewProps {
   starting: boolean;
   error: AnalysisError | null;
   onStart: () => void;
+  /** spec 0020: the categories section with brand discovery in place of the plain category chips */
+  categoriesSlot?: React.ReactNode;
 }
 
 const RETRYABLE = new Set(["AI_TIMEOUT", "AI_UNAVAILABLE", "AI_BAD_OUTPUT", "AI_REFUSED", "ANALYSIS_TIMEOUT", "INSTAGRAM_BUSY", "OFFLINE", "BAD_RESPONSE", "INTERNAL_ERROR"]);
@@ -73,7 +75,7 @@ function shares(list: { label: string; percent: number }[]): string {
   return list.map((s) => `${s.label} %${WHOLE.format(Math.round(s.percent))}`).join(" · ");
 }
 
-export function AnalysisView({ analysis, remaining, running, writer, starting, error, onStart }: AnalysisViewProps) {
+export function AnalysisView({ analysis, remaining, running, writer, starting, error, onStart, categoriesSlot }: AnalysisViewProps) {
   const limitReached = remaining <= 0;
   const busy = starting || running;
   const canStart = writer && !busy && !limitReached;
@@ -249,12 +251,14 @@ export function AnalysisView({ analysis, remaining, running, writer, starting, e
             </ol>
           </section>
 
-          <section aria-labelledby="an-cat" style={section}>
-            <h3 id="an-cat" style={h3}>İş birliğine uygun marka kategorileri</h3>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {analysis.text.categories.map((c) => <span key={c} style={chip(false)}>{c}</span>)}
-            </div>
-          </section>
+          {categoriesSlot ?? (
+            <section aria-labelledby="an-cat" style={section}>
+              <h3 id="an-cat" style={h3}>İş birliğine uygun marka kategorileri</h3>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {analysis.text.categories.map((c) => <span key={c} style={chip(false)}>{c}</span>)}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

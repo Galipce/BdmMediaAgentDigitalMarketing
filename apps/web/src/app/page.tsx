@@ -9,6 +9,7 @@ import { MembersPanel } from "../components/settings/members-panel";
 import { OrgMembersPanel } from "../components/settings/org-members-panel";
 import { BrandsPanel } from "../components/brands/brands-panel";
 import { CreatorPanel } from "../components/creator/creator-panel";
+import type { BrandDraft } from "../components/creator/category-discovery";
 import { Alert, PanelStyles, secondaryButton } from "../components/ui";
 import { fetchWithSession } from "../lib/session-client";
 import {
@@ -136,6 +137,7 @@ export default function HomePage() {
   const chooseWorkspace = (id: string) => {
     setWorkspaceId(id);
     setOpenBrand(null); // spec 0019: a brand of the previous company is not opened in the new one
+    setBrandDraft(null);
     rememberWorkspace(id);
   };
 
@@ -164,6 +166,8 @@ export default function HomePage() {
   const instagramReturnShown = React.useCallback(() => setInstagramReturn(null), []);
   // spec 0019: a brand opened from the Creator x Marka tab's list opens on the Markalar tab
   const [openBrand, setOpenBrand] = useState<string | null>(null);
+  // spec 0020: a found brand opens the Markalar tab's add form filled in (once)
+  const [brandDraft, setBrandDraft] = useState<BrandDraft | null>(null);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -464,6 +468,7 @@ CTA: ${generatedStory.callToAction}`;
         activeTab={panelTab}
         onTabChange={(t) => {
           setOpenBrand(null); // a tab chosen in the header opens on its own start screen
+          setBrandDraft(null);
           setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings");
         }}
         user={currentUser}
@@ -569,6 +574,7 @@ CTA: ${generatedStory.callToAction}`;
             key={workspace.id}
             workspace={workspace}
             initialBrandId={openBrand}
+            initialDraft={brandDraft}
             onOpenCreator={() => setActiveTab("creator")}
             onDenied={refreshMe}
             onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
@@ -586,10 +592,17 @@ CTA: ${generatedStory.callToAction}`;
             onDenied={refreshMe}
             onOpenBrand={(id) => {
               setOpenBrand(id);
+              setBrandDraft(null);
               setActiveTab("brands");
             }}
             onAddBrand={() => {
               setOpenBrand(null);
+              setBrandDraft(null);
+              setActiveTab("brands");
+            }}
+            onAddDiscovered={(draft) => {
+              setOpenBrand(null);
+              setBrandDraft(draft);
               setActiveTab("brands");
             }}
           />
