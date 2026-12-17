@@ -15,12 +15,14 @@ export function connection(extra: Partial<GmailConnection> = {}): GmailConnectio
     linkedByActive: true,
     // spec 0016: header reading granted; no reply check yet
     readGranted: true,
+    // spec 0017: gmail.readonly granted (a reply draft may read the text)
+    textReadGranted: true,
     repliesCheckedAt: null,
     ...extra,
   };
 }
 
-export const NOT_LINKED = connection({ status: "not_linked", address: null, linkedBy: null, linkedAt: null, linkedByActive: false, readGranted: false });
+export const NOT_LINKED = connection({ status: "not_linked", address: null, linkedBy: null, linkedAt: null, linkedByActive: false, readGranted: false, textReadGranted: false });
 
 /** An in-memory Gmail API; `log` records the calls; each method can be overridden. */
 export function fakeGmail(start: GmailConnection, overrides: Record<string, unknown> = {}) {

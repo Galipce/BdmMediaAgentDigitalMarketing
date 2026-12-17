@@ -19,3 +19,4 @@ taraftan biri kırmızıya döner.
   kategori adı, analizin niş, konular ve kitle özeti metinleri, pazar `TR`. Gönderi açıklamaları,
   istatistikler, Instagram adı ve hesap kimliği, token, şirketin markaları, marka notları, iletişim
   kişileri ve üye e-postaları yok)
+- `outreach-reply-draft-request.json` — aynı uç, spec 0017 cevap taslağı (`reply`: temizlenmiş ve maskelenmiş gelen metin, gönderdiğimiz konu ve metin; ADR 0007)
