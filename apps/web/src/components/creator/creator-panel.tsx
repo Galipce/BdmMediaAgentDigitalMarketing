@@ -4,15 +4,18 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { CreatorAnalysisResponse, InstagramConnection, InstagramReturn, Workspace } from "@bdm/shared";
 import {
   creatorApi,
+  discoveryApi,
   goToInstagram,
   instagramApi,
   isInstagramConsentUrl,
   type CreatorApi,
   type InstagramApi,
+  type DiscoveryApi,
 } from "../../lib/creator-client";
 import { isDenied } from "../../lib/workspaces-client";
 import { Alert, secondaryButton, ui } from "../ui";
 import { AnalysisView, type AnalysisError } from "./analysis-view";
+import { CategoryDiscovery, type BrandDraft } from "./category-discovery";
 import { CreatorBrands } from "./creator-brands";
 import { DisconnectDialog } from "./disconnect-dialog";
 import { InstagramConnectionCard } from "./instagram-connection";
@@ -35,6 +38,9 @@ interface CreatorPanelProps {
   /** spec 0019: a brand's page on the Markalar tab; adding a brand there */
   onOpenBrand?: (brandId: string) => void;
   onAddBrand?: () => void;
+  /** spec 0020: a found brand opens the brand form filled in */
+  onAddDiscovered?: (draft: BrandDraft) => void;
+  discoveryApi?: DiscoveryApi;
 }
 
 type Load<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; value: T };
@@ -50,6 +56,8 @@ export function CreatorPanel({
   now = () => new Date(),
   onOpenBrand,
   onAddBrand,
+  onAddDiscovered,
+  discoveryApi: discovery = discoveryApi,
 }: CreatorPanelProps) {
   const ws = workspace.id;
   const manager = workspace.role === "manager";
@@ -225,6 +233,19 @@ export function CreatorPanel({
               starting={starting}
               error={analysisError}
               onStart={() => void start()}
+              categoriesSlot={
+                data.analysis ? (
+                  <CategoryDiscovery
+                    key={data.analysis.generatedAt}
+                    workspaceId={ws}
+                    writer={writer}
+                    api={discovery}
+                    onDenied={onDenied}
+                    onOpenBrand={onOpenBrand}
+                    onAddBrand={onAddDiscovered}
+                  />
+                ) : undefined
+              }
             />
           )}
         </>

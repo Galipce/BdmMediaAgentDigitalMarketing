@@ -158,9 +158,11 @@ interface BrandFormProps {
   onSubmit: (input: BrandInput) => void;
   onCancel: () => void;
   onOpenBrand: (id: string) => void;
+  /** spec 0020 R-10: a note above the fields when the form opens filled in from brand discovery */
+  notice?: string;
 }
 
-export function BrandForm({ mode, initial, brandName, submitting, failure, onSubmit, onCancel, onOpenBrand }: BrandFormProps) {
+export function BrandForm({ mode, initial, brandName, submitting, failure, onSubmit, onCancel, onOpenBrand, notice }: BrandFormProps) {
   const [values, setValues] = useState<BrandFormValues>(initial ?? EMPTY_VALUES);
   const [local, setLocal] = useState<BrandFieldErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
@@ -290,6 +292,11 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
         <h2 ref={titleRef} id="bf-title" tabIndex={-1} style={{ margin: 0, fontSize: 28, fontWeight: 700, outline: "none" }}>{mode === "edit" ? "Markayı düzenle" : "Marka ekle"}</h2>
         <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: ui.muted }}>Yalnızca marka adı zorunlu. Diğer bilgileri sonra da ekleyebilirsiniz.</p>
       </div>
+      {notice && (
+        <p role="note" data-testid="brand-form-notice" style={{ margin: 0, padding: "12px 14px", borderRadius: 10, background: "#0F1D3A", border: "1px solid #1E40AF", color: "#BFDBFE", fontSize: 14, lineHeight: 1.5 }}>
+          {notice}
+        </p>
+      )}
 
       <div role="alert" data-testid="brand-form-summary">
         {summary && (

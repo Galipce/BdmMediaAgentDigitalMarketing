@@ -3,17 +3,20 @@
  * errors; every call returns a tagged result. Every answer is checked against the shared schema before a
  * screen sees it (a mismatch is an error, not a guess). No access information ever reaches the browser.
  * Spec 0019: a brand's collaboration proposal and the tab's brand list.
+ * Spec 0020: brand discovery per category of the analysis (ADR 0012).
  */
 import {
   BrandProposalResponseSchema,
   CreatorAnalysisResponseSchema,
   CreatorBrandsResponseSchema,
+  DiscoveryResponseSchema,
   InstagramConnectionResponseSchema,
   InstagramConnectStartSchema,
   InstagramReturnSchema,
   type BrandProposalResponse,
   type CreatorAnalysisResponse,
   type CreatorBrandRow,
+  type DiscoveryResponse,
   type InstagramConnection,
   type InstagramReturn,
 } from "@bdm/shared";
@@ -23,6 +26,7 @@ import { rememberWorkspace, type ApiFailure, type ApiResult } from "./workspaces
 const igUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/instagram`;
 const analysisUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/creator/analysis`;
 const creatorBrandsUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/creator/brands`;
+const discoveryUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/creator/discovery`;
 const proposalUrl = (ws: string, brand: string) =>
   `/api/workspaces/${encodeURIComponent(ws)}/brands/${encodeURIComponent(brand)}/proposal`;
 
@@ -66,10 +70,18 @@ export const proposalApi = {
   prepare: (ws: string, brand: string) => checked(call(proposalUrl(ws, brand), post), BrandProposalResponseSchema),
 };
 
+export const discoveryApi = {
+  get: (ws: string) => checked(call(discoveryUrl(ws)), DiscoveryResponseSchema),
+  /** R-4: an editor's or manager's request for one category; may take up to 90 seconds */
+  search: (ws: string, category: string) =>
+    checked(call(discoveryUrl(ws), { method: "POST", body: JSON.stringify({ category }) }), DiscoveryResponseSchema),
+};
+
 export type InstagramApi = typeof instagramApi;
+export type DiscoveryApi = typeof discoveryApi;
 export type CreatorApi = typeof creatorApi;
 export type ProposalApi = typeof proposalApi;
-export type { BrandProposalResponse, CreatorAnalysisResponse, CreatorBrandRow, InstagramConnection };
+export type { BrandProposalResponse, CreatorAnalysisResponse, CreatorBrandRow, DiscoveryResponse, InstagramConnection };
 
 /** Only Meta's own consent page is a place to go (defence in depth, as 0014 I-6). Revision 2 / ADR 0011:
     the Unified Login dialog on www.facebook.com; the old Instagram Login address is refused. */

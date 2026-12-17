@@ -1,4 +1,5 @@
 import hmac
+import logging
 import os
 import re
 import uuid
@@ -14,8 +15,24 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import creator
+import discovery
 import outreach
 import proposal
+
+
+def configure_logging() -> None:
+    """The model outcome lines (outcome, token and search counts; never prompt or answer text) reach the
+    container log. Without a handler Python drops INFO records, so cost could not be measured (plan 0020 H1)."""
+    log = logging.getLogger("ai_engine")
+    if not any(getattr(h, "_bdm", False) for h in log.handlers):
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+        handler._bdm = True  # type: ignore[attr-defined]
+        log.addHandler(handler)
+    log.setLevel(logging.INFO)
+
+
+configure_logging()
 
 app = FastAPI(title="BDM Media AI Engine", version="0.1.0")
 
@@ -801,6 +818,29 @@ def creator_proposal(
 ) -> JSONResponse:
     try:
         result = proposal.generate_proposal(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0020: brand discovery for a category (internal; services/api is the only caller) ---------
+
+
+def discovery_client_factory() -> Callable[[], discovery.DiscoveryClient]:
+    """Same pattern as the proposal: tests override it, so no test reaches the network."""
+    return discovery.default_client
+
+
+@app.post("/internal/v1/creator/discovery", dependencies=[Depends(require_internal_token)])
+def creator_discovery(
+    req: discovery.DiscoveryRequest,
+    client_factory: Annotated[Callable[[], discovery.DiscoveryClient], Depends(discovery_client_factory)],
+) -> JSONResponse:
+    try:
+        result = discovery.discover(req, client_factory())
     except outreach.DraftFailure as failure:
         return JSONResponse(
             status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),

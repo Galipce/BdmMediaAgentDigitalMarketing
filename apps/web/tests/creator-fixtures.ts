@@ -1,7 +1,7 @@
 // Spec 0018 web tests: an Instagram connection, a creator analysis and in-memory APIs. Not a test file.
-import type { BrandProposal, BrandProposalResponse, CreatorAnalysis, CreatorAnalysisResponse, CreatorBrandRow, InstagramConnection } from "@bdm/shared";
+import type { BrandProposal, BrandProposalResponse, CreatorAnalysis, CreatorAnalysisResponse, CreatorBrandRow, DiscoveredBrand, DiscoveryResponse, InstagramConnection } from "@bdm/shared";
 import { failure } from "./brands-fixtures.ts";
-import type { CreatorApi, InstagramApi, ProposalApi } from "../src/lib/creator-client.ts";
+import type { CreatorApi, DiscoveryApi, InstagramApi, ProposalApi } from "../src/lib/creator-client.ts";
 
 export function igConnection(extra: Partial<InstagramConnection> = {}): InstagramConnection {
   return {
@@ -103,7 +103,9 @@ export function fakeCreator(
     },
     ...(overrides.analysis as object),
   };
-  return { igApi: igApi as unknown as InstagramApi, analysisApi: analysisApi as unknown as CreatorApi, log, failure };
+  // spec 0020: the categories of the analysis with no search yet
+  const discovery = fakeDiscovery(discoveryState(state.analysis?.text.categories ?? []), (overrides.discovery as Record<string, unknown>) ?? {}, log);
+  return { igApi: igApi as unknown as InstagramApi, analysisApi: analysisApi as unknown as CreatorApi, discoveryApi: discovery.api, discovery, log, failure };
 }
 
 // --- spec 0019: a brand's collaboration proposal ----------------------------------------------------
@@ -148,3 +150,48 @@ export function fakeProposal(start: BrandProposalResponse, overrides: Record<str
   };
   return { api: api as unknown as ProposalApi, log, set: (s: BrandProposalResponse) => (state = s) };
 }
+
+// --- spec 0020: brand discovery per category ---------------------------------------------------------
+
+export function foundBrand(extra: Partial<DiscoveredBrand> = {}): DiscoveredBrand {
+  return {
+    name: "Atlas Aktif",
+    instagram: "atlasaktif",
+    website: "https://atlasaktif.example",
+    why: "Kadınlara yönelik tayt üretiyor; Instagram'da creator iş birlikleri yapıyor.",
+    sources: ["https://atlasaktif.example/hakkimizda", "https://haber.example/atlas-aktif"],
+    existingBrandId: null,
+    ...extra,
+  };
+}
+
+export function discoveryState(categories: string[], extra: Partial<DiscoveryResponse> = {}): DiscoveryResponse {
+  return { categories: categories.map((category) => ({ category, result: null, running: false })), remainingToday: 10, ...extra };
+}
+
+export function fakeDiscovery(start: DiscoveryResponse, overrides: Record<string, unknown> = {}, log: string[] = []) {
+  let state = start;
+  const searched: string[] = [];
+  const api = {
+    get: async () => {
+      log.push("dc.get");
+      return { ok: true, data: state };
+    },
+    search: async (_ws: string, category: string) => {
+      log.push("dc.search");
+      searched.push(category);
+      state = {
+        remainingToday: Math.max(0, state.remainingToday - 1),
+        categories: state.categories.map((c) =>
+          c.category === category
+            ? { ...c, running: false, result: { generatedAt: "2026-12-17T07:20:00Z", generatedBy: "ayse@ornek.com", brands: [foundBrand(), foundBrand({ name: "Nefes Studio Wear", instagram: "nefes.studio", website: "https://nefesstudio.example", sources: ["https://nefesstudio.example"], existingBrandId: "b7" })] } }
+            : c,
+        ),
+      };
+      return { ok: true, data: state };
+    },
+    ...overrides,
+  };
+  return { api: api as unknown as DiscoveryApi, searched, set: (s: DiscoveryResponse) => (state = s) };
+}
+

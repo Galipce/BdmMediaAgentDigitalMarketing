@@ -20,7 +20,7 @@ async function screen(role: "manager" | "editor" | "viewer", analysis: CreatorAn
   const f = fakeCreator(connection, analysis, overrides);
   let denied = 0;
   const v = render(
-    React.createElement(CreatorPanel, { workspace: wsOf(role), onDenied: () => denied++, igApi: f.igApi, analysisApi: f.analysisApi, navigate: noop, now: NOW }),
+    React.createElement(CreatorPanel, { workspace: wsOf(role), onDenied: () => denied++, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, navigate: noop, now: NOW }),
   );
   await findByTestId(v.container, "creator-analysis");
   await tick();
@@ -229,7 +229,7 @@ describe("Creator x Marka — the brands below the analysis (spec 0019)", () => 
     const f = fakeCreator(igConnection(), READY, {}, [{ id: "b1", name: "Lumen Kozmetik", proposalAt: null, basedOnPreviousAnalysis: false }]);
     const opened: string[] = [];
     const v = render(
-      React.createElement(CreatorPanel, { workspace: wsOf("viewer"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, navigate: noop, now: NOW, onOpenBrand: (id: string) => opened.push(id) }),
+      React.createElement(CreatorPanel, { workspace: wsOf("viewer"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, navigate: noop, now: NOW, onOpenBrand: (id: string) => opened.push(id) }),
     );
     const list = await findByTestId(v.container, "creator-brands");
     const analysis = await findByTestId(v.container, "creator-analysis");
@@ -237,6 +237,27 @@ describe("Creator x Marka — the brands below the analysis (spec 0019)", () => 
     await tick();
     fireEvent.click(button(list, "Lumen Kozmetik")!);
     assert.deepEqual(opened, ["b1"]);
+    v.unmount();
+  });
+});
+
+describe("Creator x Marka — brand discovery in the analysis (spec 0020)", () => {
+  it("the analysis's categories become the discovery section; a found brand opens the filled-in form (AC-7)", async () => {
+    const f = fakeCreator(igConnection(), READY);
+    const drafts: unknown[] = [];
+    const v = render(
+      React.createElement(CreatorPanel, { workspace: wsOf("editor"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, navigate: noop, now: NOW, onAddDiscovered: (d: unknown) => drafts.push(d) }),
+    );
+    const analysis = await findByTestId(v.container, "creator-analysis");
+    const section = await findByTestId(analysis, "category-discovery");
+    await tick();
+    const rows = [...section.querySelectorAll("[data-testid='discovery-category'] h4")].map((h) => h.textContent);
+    assert.deepEqual(rows, ["Kahvaltılık ürünler", "Kahve"]);
+    fireEvent.click([...section.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Marka bul"))!);
+    await tick();
+    assert.deepEqual(f.discovery.searched, ["Kahvaltılık ürünler"]);
+    fireEvent.click([...section.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Marka olarak ekle"))!);
+    assert.deepEqual(drafts, [{ name: "Atlas Aktif", instagram: "atlasaktif", website: "https://atlasaktif.example", category: "Kahvaltılık ürünler" }]);
     v.unmount();
   });
 });
