@@ -190,7 +190,10 @@ def test_a_failed_pin_does_not_pin(server: Server):
 
 def test_a_tag_that_is_not_a_plain_name_is_refused(server: Server):
     """Review F12: a tag becomes a path and an image name."""
-    for bad in ("../x", "a b", "-x", "x;rm"):
+    bad_tags = ["../x", "a b", "-x", "x;rm"]
+    if os.name != "nt":  # Windows' argv splits a newline into two arguments; CI (Linux) runs it
+        bad_tags.append("ok\nbad;x")
+    for bad in bad_tags:
         r = server.run("pin", bad)
         assert r.returncode == 1 and "geçersiz etiket" in r.stdout, bad
     assert not (server.home / "x").exists()
@@ -462,3 +465,11 @@ def test_backups_are_the_owners_only(server: Server):
     server.run("backup")
     for f in (server.home / "backups").iterdir():
         assert f.stat().st_mode & 0o077 == 0, f.name
+
+
+def test_pinning_a_commit_keeps_its_image(server: Server):
+    """Re-review R2-4: a commit given by name is the tag that gets installed; it is not untagged."""
+    installed(server)
+    assert server.run("pin", "ccc999").returncode == 0
+    assert server.file("current") == "ccc999"
+    assert not any("image rm ghcr.io/galipce/bdm-api:ccc999" in c for c in server.calls())

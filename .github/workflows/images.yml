@@ -110,8 +110,17 @@ jobs:
         env:
           SHA: ${{ needs.build.outputs.sha }}
           OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
+          # only when this commit is still main's newest: an older run finishing late never moves :main
+          # back (re-review R2-1); the server installs by commit, so a skipped retag is harmless
+          head="$(gh api "repos/$REPO/commits/main" --jq .sha | cut -c1-12)"
+          if [ "$head" != "$SHA" ]; then
+            echo "main is at $head, not $SHA: :main stays"
+            exit 0
+          fi
           owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
           for svc in web api ai-engine; do
             docker buildx imagetools create -t "ghcr.io/$owner/bdm-$svc:main" "ghcr.io/$owner/bdm-$svc:$SHA"

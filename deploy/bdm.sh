@@ -41,7 +41,10 @@ die() { say "HATA: $*"; exit 1; }
 read_file() { [ -f "$1" ] && cat "$1" || true; }
 
 valid_tag() {
-  # a tag goes into file paths and image names: letters, digits, . _ - only (review 0021 F12)
+  # a tag goes into file paths and image names: one line of letters, digits, . _ - only (review 0021
+  # F12, re-review R2-4)
+  case "$1" in *'
+'*) return 1 ;; esac
   printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
 }
 
@@ -76,8 +79,9 @@ resolve() {
   docker pull -q "$REGISTRY/bdm-api:$r_name" >/dev/null 2>&1 || return 0
   r_version=$(image_version "$REGISTRY/bdm-api:$r_name")
   valid_tag "$r_version" && printf '%s\n' "$r_version"
-  # a branch name's local tag is not kept (the commit tag is); :main stays as the update's probe
-  [ "$r_name" = main ] || docker image rm "$REGISTRY/bdm-api:$r_name" >/dev/null 2>&1 || true
+  # a branch name's local tag is not kept (the commit tag is); :main stays as the update's probe,
+  # and a commit given by name is already the tag that is installed (re-review R2-4)
+  [ "$r_name" = main ] || [ "$r_name" = "$r_version" ] || docker image rm "$REGISTRY/bdm-api:$r_name" >/dev/null 2>&1 || true
 }
 
 fetch_release() {
