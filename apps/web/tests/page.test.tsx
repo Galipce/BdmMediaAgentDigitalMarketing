@@ -41,6 +41,7 @@ const { render, findByTestId, findByText, fireEvent, waitFor, configure } = awai
 // R-03: under machine load the API-driven renders can exceed the 1 s default wait.
 configure({ asyncUtilTimeout: 5000 });
 const { default: HomePage } = await import("../src/app/page.tsx");
+const { analysisOf, discoveryState, foundBrand, igConnection } = await import("./creator-fixtures.ts");
 
 const ws = (id: string, name: string, role: string) => ({ id, name, kind: "creator", description: "", role });
 
@@ -67,8 +68,8 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     assert.equal(container.querySelectorAll("nav").length, 1);
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
     // plan 0012 T-2: a creator workspace now leads with Markalar (spec 0012 AC-1); no Briefler
-    // spec 0017 C-7: Medya in every company
-    assert.deepEqual(tabs, ["Markalar", "Medya", "Story", "Editör"]);
+    // spec 0018: Creator x Marka follows Markalar; spec 0017 C-7: Medya in every company
+    assert.deepEqual(tabs, ["Markalar", "Creator x Marka", "Medya", "Story", "Editör"]);
     for (const gone of ["Briefler", "Marka Brief Paneli", "brief-001", "Yeni Kampanya Briefi"]) {
       assert.ok(!container.innerHTML.includes(gone), gone);
     }
@@ -277,6 +278,104 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     await findByTestId(container, "story-studio-section");
     assert.ok(!tabs().includes("Markalar"));
     assert.equal(container.querySelector("[data-testid='brands-panel']"), null);
+    unmount();
+  });
+it("Creator x Marka: creator only; Instagram's return opens it on that workspace (spec 0018 AC-1, R-1)", async () => {
+    me = {
+      user: { id: "u7", email: "ayse@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [
+        { id: "b", name: "Badem Kahvaltı", kind: "local_business", description: "", role: "manager" },
+        ws("a", "thedidivibe", "manager"),
+      ],
+    };
+    answer = (url) => {
+      if (url === "/api/workspaces/a/instagram") {
+        return { status: 200, body: { connection: { status: "linked", username: "thedidivibe", linkedBy: "ayse@ornek.com", linkedAt: "2026-12-15T11:20:00Z", linkedByActive: true, accessExpiresAt: "2099-02-13T11:20:00Z" } } };
+      }
+      if (url === "/api/workspaces/a/creator/analysis") return { status: 200, body: { analysis: null, remainingToday: 3, running: false } };
+      return undefined;
+    };
+    window.history.replaceState(null, "", "/?instagram=connected&workspace=a");
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "creator-panel");
+    await findByText(container, "Instagram bağlandı.");
+    assert.equal(window.location.search, "");
+    const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
+    assert.deepEqual(tabs.slice(0, 2), ["Markalar", "Creator x Marka"]);
+    // review L-2: said once; leaving the tab and coming back does not say it again
+    const tab = (name: string) => [...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === name)!;
+    fireEvent.click(tab("Story"));
+    fireEvent.click(tab("Creator x Marka"));
+    await findByTestId(container, "creator-analysis");
+    assert.doesNotMatch(container.textContent!, /Instagram bağlandı\./);
+    // the local business has no Creator x Marka tab and falls back to Story
+    const select = container.querySelector("header select") as HTMLSelectElement | null;
+    if (select) fireEvent.change(select, { target: { value: "b" } });
+    else fireEvent.click(await findByText(container, "Badem Kahvaltı"));
+    await findByTestId(container, "story-studio-section");
+    assert.ok(![...container.querySelectorAll("nav button")].some((b) => b.textContent?.trim() === "Creator x Marka"));
+    assert.equal(container.querySelector("[data-testid='creator-panel']"), null);
+    unmount();
+  });
+
+  it("a found brand fills the add form once; after cancel or another tab the form starts empty (spec 0020 AC-7, review F-8)", async () => {
+    me = {
+      user: { id: "u8", email: "ayse@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "editor")],
+    };
+    answer = (url) => {
+      if (url === "/api/workspaces/a/instagram") return { status: 200, body: { connection: igConnection({ accessExpiresAt: "2099-02-13T11:20:00Z" }) } };
+      if (url === "/api/workspaces/a/creator/analysis") return { status: 200, body: { analysis: analysisOf(), remainingToday: 3, running: false } };
+      if (url === "/api/workspaces/a/creator/discovery") {
+        return {
+          status: 200,
+          body: discoveryState(["Kahvaltılık ürünler", "Kahve"], {
+            categories: [
+              { category: "Kahvaltılık ürünler", result: null, running: false },
+              { category: "Kahve", result: { generatedAt: "2026-12-17T07:20:00Z", generatedBy: "ayse@ornek.com", brands: [foundBrand()] }, running: false },
+            ],
+          }),
+        };
+      }
+      if (url === "/api/workspaces/a/brands") return { status: 200, body: { brands: [] } };
+      return undefined;
+    };
+    window.history.replaceState(null, "", "/");
+    const { container, unmount } = render(React.createElement(HomePage));
+    const tab = (name: string) => [...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === name)!;
+    const add = async () => {
+      fireEvent.click(tab("Creator x Marka"));
+      const section = await findByTestId(container, "category-discovery");
+      await findByText(section, "Atlas Aktif");
+      fireEvent.click([...section.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Marka olarak ekle"))!);
+      return findByTestId(container, "brand-form");
+    };
+    const notice = () => container.querySelector("[data-testid='brand-form-notice']");
+    const emptyForm = async () => {
+      fireEvent.click(await findByText(container, "İlk markayı ekle"));
+      const form = await findByTestId(container, "brand-form");
+      assert.equal((form.querySelector("#bf-name") as HTMLInputElement).value, "");
+      assert.equal(notice(), null);
+    };
+    await findByTestId(container, "story-studio-section");
+    // add, then cancel: the form does not come back filled
+    let form = await add();
+    assert.equal((form.querySelector("#bf-name") as HTMLInputElement).value, "Atlas Aktif");
+    assert.ok(notice());
+    fireEvent.click([...form.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Vazgeç")!);
+    await findByTestId(container, "brands-empty");
+    await emptyForm();
+    // add, then leave for another tab and come back: the Markalar tab opens on its start screen
+    form = await add();
+    assert.ok(notice());
+    fireEvent.click(tab("Story"));
+    await findByTestId(container, "story-studio-section");
+    fireEvent.click(tab("Markalar"));
+    await findByTestId(container, "brands-empty");
+    assert.equal(container.querySelector("[data-testid='brand-form']"), null);
+    await emptyForm();
     unmount();
   });
 

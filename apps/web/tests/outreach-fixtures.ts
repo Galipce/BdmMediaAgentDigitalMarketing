@@ -28,6 +28,7 @@ export function makeDraft(id: string, extra: Partial<Draft> = {}): Draft {
     sentCc: [],
     sentManually: false,
     reply: null, // spec 0016: not sent, no replies
+    basedOnProposalAt: null, // spec 0019: not based on a proposal
     replyOf: null, // spec 0017: not a reply draft
     ...extra,
   };
@@ -40,7 +41,7 @@ const summary = (d: Draft): DraftSummary => {
 };
 
 /** An in-memory outreach API; each method can be overridden. `log` records the calls. */
-export function fakeOutreach(start: Draft[], opts: { remaining?: number; descriptionEmpty?: boolean } = {}, overrides: Record<string, unknown> = {}) {
+export function fakeOutreach(start: Draft[], opts: { remaining?: number; descriptionEmpty?: boolean; proposalAt?: string | null } = {}, overrides: Record<string, unknown> = {}) {
   const drafts = new Map(start.map((d) => [d.id, d]));
   const log: string[] = [];
   let remaining = opts.remaining ?? 27;
@@ -48,7 +49,7 @@ export function fakeOutreach(start: Draft[], opts: { remaining?: number; descrip
   const api = {
     list: async () => {
       log.push("list");
-      return { ok: true, data: { drafts: [...drafts.values()].reverse().map(summary), quota: quota(), companyDescriptionEmpty: Boolean(opts.descriptionEmpty) } };
+      return { ok: true, data: { drafts: [...drafts.values()].reverse().map(summary), quota: quota(), companyDescriptionEmpty: Boolean(opts.descriptionEmpty), proposalAt: opts.proposalAt ?? null } };
     },
     generate: async (_w: string, _b: string, input: DraftGenerateInput) => {
       log.push(`generate ${JSON.stringify(input)}`);

@@ -1,4 +1,5 @@
 import hmac
+import logging
 import os
 import re
 import uuid
@@ -13,7 +14,25 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import creator
+import discovery
 import outreach
+import proposal
+
+
+def configure_logging() -> None:
+    """The model outcome lines (outcome, token and search counts; never prompt or answer text) reach the
+    container log. Without a handler Python drops INFO records, so cost could not be measured (plan 0020 H1)."""
+    log = logging.getLogger("ai_engine")
+    if not any(getattr(h, "_bdm", False) for h in log.handlers):
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+        handler._bdm = True  # type: ignore[attr-defined]
+        log.addHandler(handler)
+    log.setLevel(logging.INFO)
+
+
+configure_logging()
 
 app = FastAPI(title="BDM Media AI Engine", version="0.1.0")
 
@@ -25,12 +44,22 @@ class HealthResponse(BaseModel):
     timestamp: str
 
 
+_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def app_version() -> str:
+    """Spec 0021 G-1: the running release (the image's commit); anything but a plain tag reads as the
+    default."""
+    value = os.environ.get("APP_VERSION", "").strip()
+    return value if _VERSION_RE.match(value) else "0.1.0"
+
+
 @app.get("/health", response_model=HealthResponse)
 def health_check() -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="ai-engine",
-        version="0.1.0",
+        version=app_version(),
         timestamp=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
 
@@ -743,6 +772,75 @@ def outreach_draft(
 ) -> JSONResponse:
     try:
         result = outreach.generate_draft(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0018 / ADR 0009: the creator analysis (internal; services/api is the only caller) -------
+
+
+def creator_client_factory() -> Callable[[], outreach.ModelClient]:
+    """Same pattern as outreach: tests override it, so no test reaches the network."""
+    return creator.default_client
+
+
+@app.post("/internal/v1/creator/analysis", dependencies=[Depends(require_internal_token)])
+def creator_analysis(
+    req: creator.AnalysisRequest,
+    client_factory: Annotated[Callable[[], outreach.ModelClient], Depends(creator_client_factory)],
+) -> JSONResponse:
+    try:
+        result = creator.generate_analysis(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0019: the collaboration proposal of a brand (internal; services/api is the only caller) --
+
+
+def proposal_client_factory() -> Callable[[], outreach.ModelClient]:
+    """Same pattern as outreach: tests override it, so no test reaches the network."""
+    return proposal.default_client
+
+
+@app.post("/internal/v1/creator/proposal", dependencies=[Depends(require_internal_token)])
+def creator_proposal(
+    req: proposal.ProposalRequest,
+    client_factory: Annotated[Callable[[], outreach.ModelClient], Depends(proposal_client_factory)],
+) -> JSONResponse:
+    try:
+        result = proposal.generate_proposal(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0020: brand discovery for a category (internal; services/api is the only caller) ---------
+
+
+def discovery_client_factory() -> Callable[[], discovery.DiscoveryClient]:
+    """Same pattern as the proposal: tests override it, so no test reaches the network."""
+    return discovery.default_client
+
+
+@app.post("/internal/v1/creator/discovery", dependencies=[Depends(require_internal_token)])
+def creator_discovery(
+    req: discovery.DiscoveryRequest,
+    client_factory: Annotated[Callable[[], discovery.DiscoveryClient], Depends(discovery_client_factory)],
+) -> JSONResponse:
+    try:
+        result = discovery.discover(req, client_factory())
     except outreach.DraftFailure as failure:
         return JSONResponse(
             status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),

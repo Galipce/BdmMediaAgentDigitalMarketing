@@ -11,6 +11,8 @@ Spec 0017 / ADR 0007: a reply draft also carries `reply` — the brand's latest 
 and masked by services/api (addresses, phone numbers and the sender's name replaced by markers), and
 the text of the e-mail we sent. It travels in the same data block; its own system prompt section says
 what to do with it. Nothing here logs it.
+Spec 0019 R-11: a draft based on the brand's proposal also carries the proposal's fit summary and its
+three ideas (`proposal`). Without it the request, the prompt and the user message are exactly 0013's.
 """
 
 from __future__ import annotations
@@ -35,6 +37,9 @@ EMAIL_BODY_MAX = 5000
 DM_BODY_MAX = 1000
 INSTRUCTION_MAX = 500
 REPLY_TEXT_MAX = 5000
+PROPOSAL_FIT_MAX = 800
+PROPOSAL_IDEA_TITLE_MAX = 80
+PROPOSAL_IDEA_DETAIL_MAX = 300
 
 
 class BrandFacts(BaseModel):
@@ -58,6 +63,18 @@ class ReplyFacts(BaseModel):
     incoming: str = Field(min_length=1, max_length=REPLY_TEXT_MAX)
     sent_subject: str = Field(min_length=1, max_length=SUBJECT_MAX)
     sent_body: str = Field(min_length=1, max_length=EMAIL_BODY_MAX)
+class ProposalIdea(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=PROPOSAL_IDEA_TITLE_MAX)
+    detail: str = Field(min_length=1, max_length=PROPOSAL_IDEA_DETAIL_MAX)
+
+
+class ProposalFacts(BaseModel):
+    """Spec 0019 R-11: only the fit summary and the three ideas of the brand's proposal."""
+
+    model_config = ConfigDict(extra="forbid")
+    fit: str = Field(min_length=1, max_length=PROPOSAL_FIT_MAX)
+    ideas: list[ProposalIdea] = Field(min_length=3, max_length=3)
 
 
 class DraftRequest(BaseModel):
@@ -76,6 +93,7 @@ class DraftRequest(BaseModel):
         if self.reply is not None and self.channel != "email":
             raise ValueError("a reply draft is an e-mail")
         return self
+    proposal: ProposalFacts | None = None
 
 
 class DraftResult(BaseModel):
@@ -137,6 +155,20 @@ Cevap taslağı:
 - Markanın sorularına ya da önerisine yanıt ver; bilmediğin bir tarih, fiyat ya da koşul için söz verme,
   "netleştirmek için" gibi genel ifadeyle geç. Önceki e-postamızı tekrar etme.
 - "subject" alanına "Re: " ile başlayan, gönderdiğimiz konuyu taşıyan bir konu yaz."""
+# spec 0019 R-11: added only when the draft is based on a proposal, so a 0013 draft's prompt is unchanged
+PROPOSAL_RULE = """
+- "oneri" alanı ekibin bu marka için hazırladığı iş birliği önerisidir: "uyum_ozeti" creator'ın markaya
+  neden uyduğunu, "fikirler" önerilen üç içerik fikrini anlatır. Mesajı bu öneriye dayandır: uyumu bir
+  cümleyle anlat ve fikirlerden en az birini kısaca öner. Öneride olmayan bir sayı ya da fiyat yazma."""
+
+
+def system_prompt(req: DraftRequest) -> str:
+    """0013's prompt, plus the proposal rule (0019) and the reply section (0017) when their data is sent."""
+    return (
+        SYSTEM_PROMPT
+        + (PROPOSAL_RULE if req.proposal is not None else "")
+        + (REPLY_PROMPT if req.reply is not None else "")
+    )
 
 
 def user_message(req: DraftRequest) -> str:
@@ -153,6 +185,11 @@ def user_message(req: DraftRequest) -> str:
             "gelen": req.reply.incoming,
             "gonderdigimiz_konu": req.reply.sent_subject,
             "gonderdigimiz_metin": req.reply.sent_body,
+        }
+    if req.proposal is not None:
+        data["oneri"] = {
+            "uyum_ozeti": req.proposal.fit,
+            "fikirler": [{"baslik": i.title, "aciklama": i.detail} for i in req.proposal.ideas],
         }
     # "<" is escaped (still valid JSON) so no field can close the block early (review 0013 L-2)
     block = json.dumps(data, ensure_ascii=False, indent=2).replace("<", "\\u003c")
@@ -197,8 +234,7 @@ def validate_output(req: DraftRequest, reply: ModelReply) -> DraftResult:
 def generate_draft(req: DraftRequest, client: ModelClient) -> DraftResult:
     reply: ModelReply | None = None
     try:
-        system = SYSTEM_PROMPT + (REPLY_PROMPT if req.reply is not None else "")
-        reply = client.complete(system=system, user=user_message(req), schema=OUTPUT_SCHEMA)
+        reply = client.complete(system=system_prompt(req), user=user_message(req), schema=OUTPUT_SCHEMA)
         result = validate_output(req, reply)
     except DraftFailure as failure:
         log_outcome(failure.code, reply)

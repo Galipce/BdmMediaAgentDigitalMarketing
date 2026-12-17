@@ -5,8 +5,8 @@
 and time; never the reply's text, sender or subject (ADR 0007). A connection records whether
 gmail.readonly was granted; every existing connection reads headers only until reconnected (R-12).
 
-Revision ID: 0010_media_and_reply_drafts
-Revises: 0009_gmail_replies
+Revision ID: 0013_media_and_reply_drafts
+Revises: 0012_brand_discovery
 Create Date: 2026-12-11 22:00:00
 
 """
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0010_media_and_reply_drafts"
-down_revision: str | None = "0009_gmail_replies"
+revision: str = "0013_media_and_reply_drafts"
+down_revision: str | None = "0012_brand_discovery"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

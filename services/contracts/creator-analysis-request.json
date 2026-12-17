@@ -1,0 +1,44 @@
+{
+  "language": "tr",
+  "profile": {
+    "biography": "Ev yapımı kahvaltılar ve hafta sonu rotaları.",
+    "followers": 18400,
+    "follows": 310,
+    "mediaCount": 512
+  },
+  "period": {
+    "start": "2026-11-20",
+    "end": "2026-12-14"
+  },
+  "posts": [
+    {
+      "rank": 1,
+      "type": "reels",
+      "postedAt": "2026-12-14",
+      "caption": "Adım adım menemen. Sizce soğan olur mu? @*** ile çektik",
+      "likes": 4010,
+      "comments": 200
+    },
+    {
+      "rank": null,
+      "type": "carousel",
+      "postedAt": "2026-11-20",
+      "caption": "Kadıköy'de 5 kahvaltı durağı.",
+      "likes": 900,
+      "comments": 40
+    }
+  ],
+  "stats": {
+    "reach30d": 212000,
+    "formats": [
+      { "type": "reels", "posts": 1, "avgEngagement": 4210 },
+      { "type": "carousel", "posts": 1, "avgEngagement": 940 }
+    ]
+  },
+  "audience": {
+    "age": [{ "label": "25-34", "percent": 46 }],
+    "gender": [{ "label": "Kadın", "percent": 71 }],
+    "country": [{ "label": "TR", "percent": 88 }],
+    "city": [{ "label": "İstanbul", "percent": 41 }]
+  }
+}

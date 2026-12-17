@@ -100,7 +100,8 @@ describe("PanelHeader Component (AC-11, AC-12, AC-17)", () => {
     );
     const doc = new JSDOM(html).window.document;
     const tabs = Array.from(doc.querySelectorAll("nav button")).map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Markalar", "Medya", "Story", "Editör", "Ayarlar"]);
+    // spec 0018: Creator x Marka follows Markalar in a creator workspace; spec 0017: Medya in every company
+    assert.deepEqual(tabs, ["Markalar", "Creator x Marka", "Medya", "Story", "Editör", "Ayarlar"]);
     assert.ok(!tabs.includes("Briefler"));
     const markalar = Array.from(doc.querySelectorAll("nav button")).find((b) => b.textContent?.trim() === "Markalar");
     assert.equal(markalar?.getAttribute("aria-current"), "page");

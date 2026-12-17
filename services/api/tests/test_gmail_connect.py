@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import GmailConnection, OAuthState
+from app.models import GmailConnection, OAuthState, User
 from tests.gmail_flow import ADDRESS, REFRESH_TOKEN, connect, fake_gmail, gmail_url, state_of
 from tests.org_flow import code, new_client
 from tests.outreach_flow import Setup
@@ -106,6 +106,33 @@ def test_state_single_use_and_expires(api_client: TestClient, db_session: Sessio
         assert "gmail=failed" in new_client().get("/api/oauth/google/callback", params={"state": state_of(start), "code": "k"}).text
         assert len(g.exchanged) == 1
         assert db_session.query(OAuthState).count() == 0
+
+
+def test_instagram_state_is_not_taken_on_google_return(api_client: TestClient, db_session: Session, fixed_now):
+    """Spec 0018 / ADR 0009: a state belongs to one provider; the Google return neither uses nor
+    deletes an Instagram one, and a Gmail state still works next to it."""
+    with fake_gmail() as g:
+        s = Setup()
+        raw = "instagram-durumu-0018"
+        db_session.add(
+            OAuthState(
+                state_hash=hashlib.sha256(raw.encode()).hexdigest(),
+                workspace_id=s.ws["id"],
+                user_id=db_session.query(User).filter(User.email == "ayse@ornek.com").one().id,
+                code_verifier=None,
+                expires_at=fixed_now + timedelta(minutes=10),
+                provider="instagram",
+            )
+        )
+        db_session.commit()
+        assert "gmail=failed" in new_client().get("/api/oauth/google/callback", params={"state": raw, "code": "k"}).text
+        assert g.exchanged == []
+        assert db_session.query(OAuthState).filter(OAuthState.provider == "instagram").count() == 1
+        start = s.manager.post(f"{gmail_url(s.ws['id'])}/connect").json()["authorizationUrl"]
+        assert db_session.query(OAuthState).filter(OAuthState.provider == "gmail").count() == 1
+        assert "gmail=connected" in new_client().get(
+            "/api/oauth/google/callback", params={"state": state_of(start), "code": "k"}
+        ).text
 
 
 def test_role_checked_again_on_return(api_client: TestClient, db_session: Session, fixed_now):

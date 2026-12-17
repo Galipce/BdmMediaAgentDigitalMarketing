@@ -17,8 +17,11 @@ import { fieldErrors, isDenied, type ApiFailure } from "../../lib/workspaces-cli
 import { Alert, primaryButton, secondaryButton, ui } from "../ui";
 import { BrandContacts } from "./brand-contacts";
 import { BrandDetail } from "./brand-detail";
+import { ProposalCard } from "../creator/proposal-card";
+import { proposalApi, type ProposalApi } from "../../lib/creator-client";
 import { contactsApi, type ContactsApi } from "../../lib/contacts-client";
-import { BrandForm, valuesOf, type BrandFieldErrors, type BrandFormFailure } from "./brand-form";
+import { BrandForm, EMPTY_VALUES, valuesOf, type BrandFieldErrors, type BrandFormFailure } from "./brand-form";
+import type { BrandDraft } from "../creator/category-discovery";
 import { StageBadge } from "./stage-badge";
 import { OutreachPanel } from "../outreach/outreach-panel";
 import type { OutreachApi } from "../../lib/outreach-client";
@@ -54,6 +57,14 @@ interface BrandsPanelProps {
   gmail?: GmailApi;
   /** the page was opened by Google's return: the connection screen opens with its result */
   gmailReturn?: GmailReturn | null;
+  /** spec 0019: the brand's collaboration proposal */
+  proposals?: ProposalApi;
+  /** spec 0019: open this brand's page first (from the Creator x Marka tab's list) */
+  initialBrandId?: string | null;
+  /** spec 0019: "Creator x Marka sekmesine git" (no analysis yet) */
+  onOpenCreator?: () => void;
+  /** spec 0020 R-10: open the add form filled in from brand discovery */
+  initialDraft?: BrandDraft | null;
 }
 
 function formFailure(f: ApiFailure): BrandFormFailure {
@@ -70,12 +81,14 @@ function formFailure(f: ApiFailure): BrandFormFailure {
   return { message: f.message };
 }
 
-export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, contacts = contactsApi, outreach, gmail = gmailApi, gmailReturn = null }: BrandsPanelProps) {
+export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsApi, contacts = contactsApi, outreach, gmail = gmailApi, gmailReturn = null, proposals = proposalApi, initialBrandId = null, onOpenCreator, initialDraft = null }: BrandsPanelProps) {
   const wsId = workspace.id;
   const canWrite = workspace.role === "manager" || workspace.role === "editor";
   const canDelete = workspace.role === "manager";
 
-  const [view, setView] = useState<View>(gmailReturn ? { name: "gmail" } : { name: "list" });
+  const [view, setView] = useState<View>(gmailReturn ? { name: "gmail" } : initialDraft && canWrite ? { name: "add" } : { name: "list" });
+  // spec 0020: the discovery draft fills the first add form only; "Marka ekle" later starts empty
+  const [draft, setDraft] = useState<BrandDraft | null>(initialDraft && canWrite && !gmailReturn ? initialDraft : null);
   const [gmailConn, setGmailConn] = useState<GmailConnection | null>(null);
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [filter, setFilter] = useState<Filter>("all");
@@ -175,6 +188,13 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
     [api, wsId, deny],
   );
 
+  // spec 0019: opened from the Creator x Marka tab's brand list: that brand's page first
+  useEffect(() => {
+    if (initialBrandId && !gmailReturn) void openDetail(initialBrandId);
+    // once per opening
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const backToList = () => {
     setView({ name: "list" });
     setFailure(null);
@@ -188,6 +208,7 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
     const res = view.name === "edit" ? await api.edit(wsId, view.id, input) : await api.create(wsId, input);
     setSubmitting(false);
     if (res.ok) {
+      setDraft(null);
       setDetail(res.data);
       setDetailState("ready");
       setStageConflict(null);
@@ -262,15 +283,21 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
     const editing = view.name === "edit" && detail ? detail.brand : null;
     return (
       <BrandForm
-        key={view.name === "edit" ? `edit-${view.id}` : "add"}
+        key={view.name === "edit" ? `edit-${view.id}` : draft ? "add-draft" : "add"}
         mode={view.name}
-        initial={editing ? valuesOf(editing) : undefined}
+        initial={editing ? valuesOf(editing) : draft ? { ...EMPTY_VALUES, name: draft.name, instagram: draft.instagram, website: draft.website, category: draft.category } : undefined}
+        notice={!editing && draft ? `Bilgiler marka keşfinden geldi (${draft.category}). Kaydetmeden önce kontrol edin.` : undefined}
         brandName={editing?.name}
         submitting={submitting}
         failure={failure}
         onSubmit={submitForm}
-        onCancel={() => (editing ? setView({ name: "detail", id: editing.id }) : backToList())}
+        onCancel={() => {
+          setDraft(null);
+          if (editing) setView({ name: "detail", id: editing.id });
+          else backToList();
+        }}
         onOpenBrand={(id) => {
+          setDraft(null);
           setFailure(null);
           void openDetail(id);
         }}
@@ -349,6 +376,17 @@ export function BrandsPanel({ workspace, onDenied, onOpenSettings, api = brandsA
             api={contacts}
             onChange={(next) => setDetail((d) => (d ? { ...d, contacts: next } : d))}
             onGone={() => setDetailState("gone")}
+          />
+        }
+        proposalSlot={
+          <ProposalCard
+            key={detail.brand.id}
+            workspaceId={wsId}
+            brandId={detail.brand.id}
+            writer={canWrite}
+            api={proposals}
+            onDenied={deny}
+            onOpenCreator={onOpenCreator}
           />
         }
       />

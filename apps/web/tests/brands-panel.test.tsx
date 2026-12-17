@@ -220,3 +220,46 @@ describe("Brands panel (spec 0012)", () => {
     unmount();
   });
 });
+
+describe("Brands panel — a brand from discovery (spec 0020)", () => {
+  const DRAFT = { name: "Atlas Aktif", instagram: "atlasaktif", website: "https://atlasaktif.example", category: "Spor giyim ve tayt" };
+
+  it("the add form opens filled in with the note; saving creates the brand and opens its page (AC-7, R-10)", async () => {
+    const { api, log } = fakeApi([]);
+    const { container, unmount } = render(React.createElement(BrandsPanel, { workspace: wsOf("editor"), api, initialDraft: DRAFT }));
+    const form = await findByTestId(container, "brand-form");
+    assert.equal(form.querySelector("[data-testid='brand-form-notice']")?.textContent, "Bilgiler marka keşfinden geldi (Spor giyim ve tayt). Kaydetmeden önce kontrol edin.");
+    const value = (id: string) => (form.querySelector(id) as HTMLInputElement).value;
+    assert.equal(value("#bf-name"), "Atlas Aktif");
+    assert.equal(value("#bf-instagram"), "atlasaktif");
+    assert.equal(value("#bf-website"), "https://atlasaktif.example");
+    assert.equal(value("#bf-category"), "Spor giyim ve tayt");
+    assert.equal(value("#bf-note"), ""); // "neden uygun" never goes to the note (G-2)
+    assert.deepEqual(await axeViolations(container), []);
+    fireEvent.submit(form.querySelector("form")!);
+    await findByTestId(container, "brand-detail");
+    const created = JSON.parse(log.find((l) => l.startsWith("create"))!.slice("create ".length));
+    assert.deepEqual(created, { name: "Atlas Aktif", instagram: "atlasaktif", website: "https://atlasaktif.example", category: "Spor giyim ve tayt", stage: "candidate" });
+    unmount();
+  });
+
+  it("cancelling creates nothing; a viewer never gets the form", async () => {
+    const { api, log } = fakeApi([]);
+    const editor = render(React.createElement(BrandsPanel, { workspace: wsOf("editor"), api, initialDraft: DRAFT }));
+    const form = await findByTestId(editor.container, "brand-form");
+    fireEvent.click(byText(form, "Vazgeç")!);
+    await findByTestId(editor.container, "brands-empty");
+    assert.equal(log.find((l) => l.startsWith("create")), undefined);
+    // "Marka ekle" afterwards starts empty
+    fireEvent.click(byText(editor.container, "İlk markayı ekle")!);
+    const again = await findByTestId(editor.container, "brand-form");
+    assert.equal((again.querySelector("#bf-name") as HTMLInputElement).value, "");
+    assert.equal(again.querySelector("[data-testid='brand-form-notice']"), null);
+    editor.unmount();
+    const viewer = render(React.createElement(BrandsPanel, { workspace: wsOf("viewer"), api, initialDraft: DRAFT }));
+    await findByTestId(viewer.container, "brands-empty");
+    assert.equal(viewer.container.querySelector("[data-testid='brand-form']"), null);
+    viewer.unmount();
+  });
+});
+

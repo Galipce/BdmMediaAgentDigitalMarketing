@@ -4,6 +4,8 @@ import {
   DraftApproveInputSchema,
   DraftEditInputSchema,
   DraftGenerateInputSchema,
+  DraftListResponseSchema,
+  DraftSchema,
   OUTREACH_LIMITS,
   OutreachReasonCodeSchema,
   draftTextProblems,
@@ -59,8 +61,40 @@ describe("Spec 0013 outreach schemas (AC-4)", () => {
   });
 });
 
+describe("Spec 0019 proposal-based drafts (AC-8)", () => {
+  test("useProposal is an optional boolean; null and text are rejected", () => {
+    assert.equal(gen({ channel: "email", useProposal: true }), true);
+    assert.equal(gen({ channel: "dm", useProposal: false }), true);
+    assert.equal(gen({ channel: "email", useProposal: null }), false);
+    assert.equal(gen({ channel: "email", useProposal: "true" }), false);
+  });
+
+  test("a draft from before 0019 reads with no proposal; the list says whether the brand has one", () => {
+    const draft = DraftSchema.parse({
+      id: "d1",
+      brandId: "b1",
+      channel: "email",
+      language: "tr",
+      instruction: "",
+      subject: "K",
+      body: "M",
+      status: "draft",
+      version: 1,
+      createdBy: "ayse@ornek.com",
+      createdAt: "2026-12-16T11:12:00Z",
+      updatedAt: "2026-12-16T11:12:00Z",
+      approvedBy: null,
+      approvedAt: null,
+    });
+    assert.equal(draft.basedOnProposalAt, null);
+    const quota = { used: 0, limit: 30, remaining: 30, resetsAt: "2026-12-16T21:00:00Z" };
+    const list = DraftListResponseSchema.parse({ drafts: [], quota, companyDescriptionEmpty: false });
+    assert.equal(list.proposalAt, null);
+  });
+});
+
 // Spec 0017: reply drafts (ADR 0007)
-import { DraftSchema, ReplyDraftInputSchema, ReplyDraftResponseSchema, replyDraftBlocker } from "../src/schemas/outreach.ts";
+import { ReplyDraftInputSchema, ReplyDraftResponseSchema, replyDraftBlocker } from "../src/schemas/outreach.ts";
 import { GmailConnectionSchema } from "../src/schemas/gmail.ts";
 
 describe("Spec 0017 reply draft schemas (AC-7, AC-11, AC-13)", () => {

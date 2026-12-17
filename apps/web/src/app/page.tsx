@@ -8,6 +8,8 @@ import { WorkspacesPanel } from "../components/settings/workspaces-panel";
 import { MembersPanel } from "../components/settings/members-panel";
 import { OrgMembersPanel } from "../components/settings/org-members-panel";
 import { BrandsPanel } from "../components/brands/brands-panel";
+import { CreatorPanel } from "../components/creator/creator-panel";
+import type { BrandDraft } from "../components/creator/category-discovery";
 import { MediaPanel } from "../components/media/media-panel";
 import { Alert, PanelStyles, secondaryButton } from "../components/ui";
 import { fetchWithSession } from "../lib/session-client";
@@ -17,8 +19,9 @@ import {
   rememberedWorkspace,
   workspacesApi,
 } from "../lib/workspaces-client";
-import type { GmailReturn, MeResponse } from "@bdm/shared";
+import type { GmailReturn, InstagramReturn, MeResponse } from "@bdm/shared";
 import { takeGmailReturn } from "../lib/gmail-client";
+import { takeInstagramReturn } from "../lib/creator-client";
 import {
   HealthStatusSchema,
   type HealthStatus,
@@ -36,7 +39,7 @@ import {
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
-type ActiveTab = "brands" | "media" | "story-studio" | "video-editor" | "settings";
+type ActiveTab = "brands" | "creator" | "media" | "story-studio" | "video-editor" | "settings";
 
 const INITIAL_TIMELINE: TimelineState = {
   trackId: "track-main-01",
@@ -134,6 +137,8 @@ export default function HomePage() {
 
   const chooseWorkspace = (id: string) => {
     setWorkspaceId(id);
+    setOpenBrand(null); // spec 0019: a brand of the previous company is not opened in the new one
+    setBrandDraft(null);
     rememberWorkspace(id);
   };
 
@@ -149,6 +154,21 @@ export default function HomePage() {
       setActiveTab("brands");
     }
   }, []);
+  // spec 0018: Instagram's consent came back here (`/?instagram=…&workspace=…`): Creator x Marka opens
+  const [instagramReturn, setInstagramReturn] = useState<InstagramReturn | null>(null);
+  useEffect(() => {
+    const returned = takeInstagramReturn();
+    if (returned) {
+      setInstagramReturn(returned);
+      setActiveTab("creator");
+    }
+  }, []);
+  // review L-2: the panel said it; another visit or another workspace does not say it again
+  const instagramReturnShown = React.useCallback(() => setInstagramReturn(null), []);
+  // spec 0019: a brand opened from the Creator x Marka tab's list opens on the Markalar tab
+  const [openBrand, setOpenBrand] = useState<string | null>(null);
+  // spec 0020: a found brand opens the Markalar tab's add form filled in (once)
+  const [brandDraft, setBrandDraft] = useState<BrandDraft | null>(null);
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [healthData, setHealthData] = useState<HealthStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -412,17 +432,19 @@ CTA: ${generatedStory.callToAction}`;
   // spec 0012 R-1: Markalar exists in a creator workspace only; another workspace falls back to Story
   const showBrands = workspace?.kind === "creator";
   // spec 0010 UX: settings a role does not reach look exactly like "not found" (review M-6)
-  const tab: ActiveTab = activeTab === "brands" && !showBrands ? "story-studio" : activeTab;
+  const tab: ActiveTab = (activeTab === "brands" || activeTab === "creator") && !showBrands ? "story-studio" : activeTab;
   const panelTab: PanelTab =
     tab === "brands"
       ? "markalar"
-      : tab === "media"
-        ? "medya"
-        : tab === "story-studio"
-          ? "story"
-          : tab === "video-editor"
-            ? "editor"
-            : "ayarlar";
+      : tab === "creator"
+        ? "creator"
+        : tab === "media"
+          ? "medya"
+          : tab === "story-studio"
+            ? "story"
+            : tab === "video-editor"
+              ? "editor"
+              : "ayarlar";
 
   // R-7 / G-7: no workspace → the owner creates the first one; a member sees only "no access"
   if (!workspace) {
@@ -455,19 +477,11 @@ CTA: ${generatedStory.callToAction}`;
       <PanelStyles />
       <PanelHeader
         activeTab={panelTab}
-        onTabChange={(t) =>
-          setActiveTab(
-            t === "markalar"
-              ? "brands"
-              : t === "medya"
-                ? "media"
-                : t === "story"
-                  ? "story-studio"
-                  : t === "editor"
-                    ? "video-editor"
-                    : "settings",
-          )
-        }
+        onTabChange={(t) => {
+          setOpenBrand(null); // a tab chosen in the header opens on its own start screen
+          setBrandDraft(null);
+          setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "medya" ? "media" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings");
+        }}
         user={currentUser}
         organization={me.organization?.name}
         workspaces={me.workspaces}
@@ -570,12 +584,43 @@ CTA: ${generatedStory.callToAction}`;
           <BrandsPanel
             key={workspace.id}
             workspace={workspace}
+            initialBrandId={openBrand}
+            initialDraft={brandDraft}
+            onOpenCreator={() => {
+              setBrandDraft(null); // review F-8: a found brand fills the form once
+              setActiveTab("creator");
+            }}
             onDenied={refreshMe}
             onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
             gmailReturn={gmailReturn}
           />
         )}
 
+        {/* CREATOR X MARKA (Spec 0018): Instagram connection and the creator analysis */}
+        {tab === "creator" && (
+          <CreatorPanel
+            key={workspace.id}
+            workspace={workspace}
+            returned={instagramReturn}
+            onReturnShown={instagramReturnShown}
+            onDenied={refreshMe}
+            onOpenBrand={(id) => {
+              setOpenBrand(id);
+              setBrandDraft(null);
+              setActiveTab("brands");
+            }}
+            onAddBrand={() => {
+              setOpenBrand(null);
+              setBrandDraft(null);
+              setActiveTab("brands");
+            }}
+            onAddDiscovered={(draft) => {
+              setOpenBrand(null);
+              setBrandDraft(draft);
+              setActiveTab("brands");
+            }}
+          />
+        )}
         {/* MEDYA (Spec 0017): every company's media library */}
         {tab === "media" && <MediaPanel key={workspace.id} workspace={workspace} onDenied={refreshMe} />}
 

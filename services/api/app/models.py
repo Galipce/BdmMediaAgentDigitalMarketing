@@ -174,6 +174,10 @@ class Brand(Base):
     website: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # spec 0019 R-1: product/service, target audience, tone and values; they feed the proposal only
+    product: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    audience: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    tone: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     stage: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -290,6 +294,9 @@ class OutreachDraft(Base):
     )
     reply_to_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reply_to_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # spec 0019 R-12: the generation time of the proposal this draft was based on; null = not based
+    # on one. A record: a later proposal or its deletion never changes it
+    proposal_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutreachDailyUsage(Base):
@@ -345,7 +352,8 @@ class ReplyCheck(Base):
 
 
 class OAuthState(Base):
-    """One pending Google consent: single use, 10 minutes (ADR 0005). Only the hash of the state is kept."""
+    """One pending consent: single use, 10 minutes (ADR 0005). Only the hash of the state is kept. Spec
+    0018 / ADR 0009: `provider` (gmail | instagram) ties it to one return path; Instagram has no PKCE."""
 
     __tablename__ = "oauth_states"
 
@@ -354,8 +362,9 @@ class OAuthState(Base):
         String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
     )
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    code_verifier: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_verifier: Mapped[str | None] = mapped_column(String(128), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False, default="gmail")
 
 
 # --- Spec 0017 / ADR 0008: a company's media library ---------------------------------------------------
@@ -393,3 +402,165 @@ class MediaItem(Base):
     uploaded_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# --- Spec 0018 / ADR 0009: the creator's Instagram connection and creator analysis -------------------
+
+
+class InstagramConnection(Base):
+    """At most one per creator workspace; it belongs to the workspace (R-1). `token_enc` is Meta's business
+    system-user token (ADR 0011), AES-GCM bound to the workspace (token_crypto, provider "instagram");
+    never logged, never renewed. `token_expires_at` is None when the configuration gives a token that
+    does not end (R-4a)."""
+
+    __tablename__ = "instagram_connections"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    username: Mapped[str] = mapped_column(String(30), nullable=False)
+    token_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    key_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)  # linked | broken
+    linked_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    linked_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CreatorAnalysis(Base):
+    """Only the latest analysis of a workspace (R-10): the model's texts, the panel's numbers and the top
+    5 posts' links, as the shared `CreatorAnalysis` view minus who/when. No caption, no post id."""
+
+    __tablename__ = "creator_analyses"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    body: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    generated_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CreatorAnalysisRun(Base):
+    """The one running analysis of a workspace (R-6); stale after the analysis time limit."""
+
+    __tablename__ = "creator_analysis_runs"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CreatorAnalysisDailyUsage(Base):
+    """Successful analyses per workspace per Turkey-time day (R-6)."""
+
+    __tablename__ = "creator_analysis_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+# --- Spec 0019: the collaboration proposal of a brand ------------------------------------------------
+
+class BrandProposal(Base):
+    """Only the latest proposal of a brand (R-7); goes with the brand. `body` is the four sections as
+    the shared `BrandProposal` view minus who/when. `ig_user_id` and `analysis_generated_at` name the
+    analysis it was built from: a different account deletes it (with the analysis, BR-9), a newer
+    analysis of the same account only marks it "önceki analize dayanıyor" (G-2)."""
+
+    __tablename__ = "brand_proposals"
+
+    brand_id: Mapped[str] = mapped_column(String(36), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    analysis_generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    body: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    generated_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BrandProposalRun(Base):
+    """The one running proposal of a brand (R-8); stale after the proposal time limit."""
+
+    __tablename__ = "brand_proposal_runs"
+
+    brand_id: Mapped[str] = mapped_column(String(36), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ProposalDailyUsage(Base):
+    """Successful proposals per workspace per Turkey-time day (R-8, at most 10)."""
+
+    __tablename__ = "proposal_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class DiscoveryResult(Base):
+    """Spec 0020 R-7: only the last search of a category of a company. `category_key` is the category
+    folded like a brand name (G-1); `brands` is the found brands as the shared `DiscoveredBrand` view
+    minus `existingBrandId` (computed when read, G-6). `ig_user_id` names the account the analysis came
+    from: another account deletes it with the analysis (BR-9)."""
+
+    __tablename__ = "discovery_results"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    category: Mapped[str] = mapped_column(String(40), nullable=False)
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    brands: Mapped[list] = mapped_column(JSONB, nullable=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    generated_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DiscoveryRun(Base):
+    """The one running search of a category of a company (R-4); stale after the search time limit."""
+
+    __tablename__ = "discovery_runs"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DiscoveryDailyUsage(Base):
+    """Successful searches per workspace per Turkey-time day (R-4, at most 10)."""
+
+    __tablename__ = "discovery_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

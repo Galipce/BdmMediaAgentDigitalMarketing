@@ -52,10 +52,11 @@ def _text(body: dict[str, Any], field: str, label: str, errors: list[dict[str, s
     return raw.strip()
 
 
-def validate_generate(body: Any) -> tuple[str, str, str]:
-    """Channel (required), language (default Turkish) and the optional instruction (R-2)."""
+def validate_generate(body: Any) -> tuple[str, str, str, bool]:
+    """Channel (required), language (default Turkish), the optional instruction (R-2) and, spec 0019
+    R-11, whether to base the draft on the brand's proposal (default no)."""
     data = require_object(body)
-    errors = null_and_unknown_details(data, ("channel", "language", "instruction"), BRAND_IGNORED)
+    errors = null_and_unknown_details(data, ("channel", "language", "instruction", "useProposal"), BRAND_IGNORED)
     channel = data.get("channel")
     if "channel" not in data or (channel is not None and channel not in CHANNELS):
         errors.append(detail("channel", "CHANNEL_INVALID", "Kanal seçin: E-posta ya da Instagram DM."))
@@ -67,9 +68,12 @@ def validate_generate(body: Any) -> tuple[str, str, str]:
         errors.append(
             detail("instruction", "INSTRUCTION_LENGTH", f"Ek talimat en fazla 500 karakter olmalı (şu an {len(instruction)}).")
         )
+    use_proposal = data.get("useProposal", False)
+    if use_proposal is not None and not isinstance(use_proposal, bool):
+        errors.append(detail("useProposal", "FIELD_TYPE", "Öneriye dayandır seçeneği doğru ya da yanlış olmalıdır."))
     if errors:
         raise validation_failed(errors)
-    return str(channel), str(language), instruction
+    return str(channel), str(language), instruction, use_proposal is True
 
 
 def validate_reply_draft(body: Any) -> tuple[str, str]:

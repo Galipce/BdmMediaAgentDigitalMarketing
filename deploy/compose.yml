@@ -1,0 +1,128 @@
+# Spec 0021 / ADR 0013: the panel on the home server, one Compose project ("bdm").
+# Run only through deploy/bdm.sh, which passes `--env-file ~/bdm/.env` (the secrets, written by the
+# owner, mode 600) and BDM_TAG (the release). Each service gets only the values it needs; nothing
+# secret is written here. Only web is published (home network, diagnosis only: plan A-1); the
+# database, the API and ai-engine are reachable only on the "bdm" network.
+name: bdm
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    <<: *common
+    image: postgres:17-alpine  # the local data comes from PostgreSQL 17 (spec R-8)
+    environment:
+      POSTGRES_USER: bdm
+      POSTGRES_DB: bdm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD eksik}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bdm -d bdm"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      bdm: {}
+
+  api:
+    <<: *common
+    image: ghcr.io/galipce/bdm-api:${BDM_TAG:?BDM_TAG eksik}
+    environment:
+      DATABASE_URL: postgresql+psycopg2://bdm:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD eksik}@db:5432/bdm
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET eksik}
+      EXTERNAL_TOKEN_KEY: ${EXTERNAL_TOKEN_KEY:?EXTERNAL_TOKEN_KEY eksik}
+      AI_ENGINE_URL: http://ai-engine:8000
+      AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN:?AI_ENGINE_TOKEN eksik}
+      # the panel (web) and ngrok forward the visitor's address (plan R-4)
+      TRUSTED_PROXIES: 172.30.21.10,172.30.21.11
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
+      INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+      INSTAGRAM_CONFIG_ID: ${INSTAGRAM_CONFIG_ID:-}
+      INSTAGRAM_REDIRECT_URI: ${INSTAGRAM_REDIRECT_URI:-}
+      # spec 0017 / ADR 0008: the media store (Cloudflare R2); empty → media is off, the rest works
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-}
+      MEDIA_S3_ACCESS_KEY_ID: ${MEDIA_S3_ACCESS_KEY_ID:-}
+      MEDIA_S3_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-auto}
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    networks:
+      bdm: {}
+
+  ai-engine:
+    <<: *common
+    image: ghcr.io/galipce/bdm-ai-engine:${BDM_TAG:?BDM_TAG eksik}
+    environment:
+      AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN:?AI_ENGINE_TOKEN eksik}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    networks:
+      bdm: {}
+
+  web:
+    <<: *common
+    image: ghcr.io/galipce/bdm-web:${BDM_TAG:?BDM_TAG eksik}
+    ports:
+      - "3100:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 320m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    networks:
+      bdm:
+        ipv4_address: 172.30.21.10
+
+  ngrok:
+    <<: *common
+    image: ngrok/ngrok:3.39.14-alpine
+    command: ["http", "--url=${NGROK_URL:?NGROK_URL eksik}", "web:3000"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?NGROK_AUTHTOKEN eksik}
+    depends_on:
+      web:
+        condition: service_healthy
+    mem_limit: 64m
+    networks:
+      bdm:
+        ipv4_address: 172.30.21.11
+
+networks:
+  bdm:
+    ipam:
+      config:
+        - subnet: 172.30.21.0/24
+
+volumes:
+  db-data:

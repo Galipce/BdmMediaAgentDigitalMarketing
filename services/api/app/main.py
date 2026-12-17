@@ -6,12 +6,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import get_database_url, get_jwt_secret
+from .config import get_app_version, get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
 from .routes_brands import router as brands_router
 from .routes_contacts import router as contacts_router
 from .routes_gmail import router as gmail_router
+from .routes_instagram import router as instagram_router
+from .routes_creator import brands_router as creator_brands_router
+from .routes_creator import router as creator_router
+from .routes_proposal import router as proposal_router
+from .routes_discovery import router as discovery_router
 from .routes_media import router as media_router
 from .routes_replies import router as replies_router
 from .routes_outreach import router as outreach_router
@@ -20,6 +25,10 @@ from .routes_workspaces import router as workspaces_router
 from .schemas import HealthResponse
 
 logger = logging.getLogger("bdm.api")
+# spec 0018 review L-1: httpx logs every request URL at INFO, and Instagram's token and app secret travel
+# in the query; whatever level the root logger is given, these two never log below WARNING
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -100,6 +109,11 @@ def create_app() -> FastAPI:
     app.include_router(outreach_router)
     app.include_router(gmail_router)
     app.include_router(replies_router)
+    app.include_router(instagram_router)
+    app.include_router(creator_router)
+    app.include_router(creator_brands_router)
+    app.include_router(proposal_router)
+    app.include_router(discovery_router)
     app.include_router(media_router)
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
@@ -108,7 +122,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health", response_model=HealthResponse)
     def get_health():
-        return HealthResponse(status="ok", service="bdm-media-api")
+        return HealthResponse(status="ok", service="bdm-media-api", version=get_app_version())
 
     return app
 

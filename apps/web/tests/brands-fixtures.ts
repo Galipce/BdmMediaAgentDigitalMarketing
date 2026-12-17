@@ -14,6 +14,9 @@ export function brand(id: string, name: string, stage: BrandStage, extra: Partia
     lastReplyAt: null, // spec 0016
     website: "",
     note: "",
+    product: "", // spec 0019
+    audience: "",
+    tone: "",
     createdAt: "2026-12-08T09:00:00Z",
     ...extra,
   };

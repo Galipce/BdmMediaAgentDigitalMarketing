@@ -29,7 +29,8 @@ from .config import REPLY_READ_TIMEOUT_SECONDS, get_google_oauth
 from .gmail_client import GmailClient, GmailFailure, get_gmail_client
 from .contact_rules import email_key
 from .mail_rules import MESSAGES, STALE_SENDING_SECONDS, build_message, mail_error, new_message_id, validate_send
-from .models import Brand, GmailConnection, OutreachDailyUsage, OutreachDraft, Workspace, generate_uuid7
+from .models import Brand, BrandProposal, GmailConnection, OutreachDailyUsage, OutreachDraft, Workspace, generate_uuid7
+from .proposal_rules import draft_facts
 from .outreach_rules import (
     DAILY_DRAFTS,
     model_input,
@@ -105,6 +106,8 @@ def draft_view(d: OutreachDraft) -> dict[str, Any]:
         "sentManually": d.sent_manually,
         # spec 0016: replies to the sent e-mail (count, latest sender address and time, flags)
         "reply": reply_view(d, now_utc()),
+        # spec 0019 R-12: the proposal this draft was based on (its time); a record, never updated
+        "basedOnProposalAt": d.proposal_generated_at.isoformat() if d.proposal_generated_at else None,
         # spec 0017 R-10: the sent draft and the reply this draft answers; never the reply's text
         "replyOf": reply_of_view(d),
     }
@@ -200,6 +203,12 @@ def give_slot_back(db: Session, ws_id: str, day: Any) -> None:
     db.commit()
 
 
+def proposal_time(db: Session, brand_id: str) -> str | None:
+    """Spec 0019 R-11: the brand's proposal time, so the form shows "Öneriye dayandır" only when one exists."""
+    row = db.get(BrandProposal, brand_id)
+    return row.generated_at.isoformat() if row else None
+
+
 def ai_error(code: str) -> APIError:
     return APIError(status_code=504 if code == "AI_TIMEOUT" else 503, code=code, message=AI_FAILURE_MESSAGE)
 
@@ -220,6 +229,7 @@ def list_drafts(
         "drafts": [summary_view(d) for d in rows],
         "quota": quota(db, ws),
         "companyDescriptionEmpty": not ws.description.strip(),
+        "proposalAt": proposal_time(db, brand.id),
     }
 
 
@@ -235,9 +245,17 @@ def generate_draft(
     ws, role = brand_workspace(db, member, workspace_id)
     require_writer(role)
     brand = find_brand(db, ws, brand_id)
-    channel, language, instruction = validate_generate(body)
+    channel, language, instruction, use_proposal = validate_generate(body)
     payload = model_input(brand, ws, channel, language, instruction)
-    draft, ws = _create_draft(db, member, workspace_id, ws.id, brand.id, ai, payload, channel, language, instruction)
+    # spec 0019 R-11: the proposal's fit summary and ideas join the 0013 request only when asked for and
+    # when the brand has one; otherwise the request is exactly 0013's (AC-8)
+    proposal = db.get(BrandProposal, brand.id) if use_proposal else None
+    proposal_at = proposal.generated_at if proposal is not None else None
+    if proposal is not None:
+        payload["proposal"] = draft_facts(proposal)
+    draft, ws = _create_draft(
+        db, member, workspace_id, ws.id, brand.id, ai, payload, channel, language, instruction, proposal_at=proposal_at
+    )
     return {"draft": draft_view(draft), "quota": quota(db, ws)}
 
 
@@ -257,10 +275,12 @@ def _create_draft(
     reply_of: OutreachDraft | None = None,
     reply_message_id: str | None = None,
     reply_at: Any = None,
+    proposal_at: Any = None,
 ) -> tuple[OutreachDraft, Workspace]:
     """One model call under a daily slot (0013, R-8): the slot is taken and committed first, the model
     runs outside any lock, and ANY failure gives the slot back and saves nothing (AC-9, review M-1).
-    Spec 0017: a reply draft fixes its subject ("Re: …") and records which reply it answers."""
+    Spec 0017: a reply draft fixes its subject ("Re: …") and records which reply it answers.
+    Spec 0019 R-12: a draft based on the brand's proposal records the proposal's time."""
     day = turkey_day(now_utc())
     take_slot(db, ws_id, day)  # committed: no lock is held during the model call
     # From here on, ANY failure gives the slot back and nothing is saved (AC-9, review M-1); an
@@ -307,6 +327,7 @@ def _create_draft(
             reply_of_draft_id=reply_id,
             reply_to_message_id=reply_message_id,
             reply_to_at=reply_at,
+            proposal_generated_at=proposal_at,
         )
         db.add(draft)
         try:
@@ -440,6 +461,7 @@ def duplicate_draft(
         created_by_email=member.user.email,
         created_at=now,
         updated_at=now,
+        proposal_generated_at=source.proposal_generated_at,  # the same text, the same basis
     )
     db.add(copy)
     db.commit()

@@ -2,11 +2,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { OUTREACH_LIMITS, type DraftGenerateInput, type OutreachChannel, type OutreachLanguage } from "@bdm/shared";
+import { formatDateTime } from "../../lib/brands-client";
 import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 
 /* Spec 0013: a new AI draft (design `DraftForm*`, version 1796768762-02bf). Channel, language and an
    optional instruction; the instruction goes to the AI, so the form says what is sent and what is not
-   (R-3). The title takes the focus when the form opens (0012 verify G-3 pattern). */
+   (R-3). The title takes the focus when the form opens (0012 verify G-3 pattern).
+   Spec 0019 R-11 (design `DraftForm`, version 1797369856-e53c): when the brand has a proposal,
+   "Öneriye dayandır" shows, checked by default; with no proposal it is not there at all. */
 
 export type DraftFormFailure =
   | { kind: "instruction"; message: string }
@@ -25,6 +28,8 @@ interface DraftFormProps {
   onOpenSettings?: () => void;
   onSubmit: (input: DraftGenerateInput) => void;
   onCancel: () => void;
+  /** spec 0019: the brand's proposal time; null or absent = no proposal, no option */
+  proposalAt?: string | null;
 }
 
 const warn = { padding: "14px 16px", borderRadius: 12, background: "#2A1F08", border: "1px solid #92400E", color: "#FDE68A", fontSize: 14, lineHeight: 1.55 } as const;
@@ -49,8 +54,9 @@ function Choice<T extends string>(props: { name: string; legend: string; value: 
   );
 }
 
-export function DraftForm({ submitting, failure, limitReached, companyDescriptionEmpty, onOpenSettings, onSubmit, onCancel }: DraftFormProps) {
+export function DraftForm({ submitting, failure, limitReached, companyDescriptionEmpty, onOpenSettings, onSubmit, onCancel, proposalAt = null }: DraftFormProps) {
   const [channel, setChannel] = useState<OutreachChannel>("email");
+  const [useProposal, setUseProposal] = useState(true);
   const [language, setLanguage] = useState<OutreachLanguage>("tr");
   const [instruction, setInstruction] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -75,7 +81,7 @@ export function DraftForm({ submitting, failure, limitReached, companyDescriptio
       return;
     }
     setLocalError(null);
-    onSubmit({ channel, language, ...(text ? { instruction: text } : {}) });
+    onSubmit({ channel, language, ...(text ? { instruction: text } : {}), ...(proposalAt ? { useProposal } : {}) });
   };
 
   return (
@@ -124,6 +130,26 @@ export function DraftForm({ submitting, failure, limitReached, companyDescriptio
 
       <Choice name="df-channel" legend="Kanal" value={channel} disabled={locked} onChange={setChannel} options={[["email", "E-posta"], ["dm", "Instagram DM"]]} />
       <Choice name="df-lang" legend="Dil" value={language} disabled={locked} onChange={setLanguage} options={[["tr", "Türkçe"], ["en", "İngilizce"]]} />
+
+      {proposalAt && (
+        <div style={{ padding: "14px 16px", borderRadius: 10, border: `1px solid ${ui.inputBorder}`, display: "flex", flexDirection: "column", gap: 6 }}>
+          <label htmlFor="df-proposal" style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 44, fontSize: 15, fontWeight: 600, cursor: "pointer" }}>
+            <input
+              id="df-proposal"
+              type="checkbox"
+              checked={useProposal}
+              disabled={locked}
+              onChange={(e) => setUseProposal(e.target.checked)}
+              aria-describedby="df-proposal-hint"
+              style={{ margin: 0, width: 20, height: 20, accentColor: "#818CF8" }}
+            />
+            Öneriye dayandır
+          </label>
+          <p id="df-proposal-hint" style={{ margin: "0 0 0 32px", fontSize: 13, lineHeight: 1.5, color: ui.muted }}>
+            {formatDateTime(proposalAt)} tarihli iş birliği önerisinin uyum özeti ve içerik fikirleri taslağa eklenir. Öneri yoksa bu seçenek görünmez.
+          </p>
+        </div>
+      )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <label htmlFor="df-note" style={{ fontSize: 14, fontWeight: 600 }}>
