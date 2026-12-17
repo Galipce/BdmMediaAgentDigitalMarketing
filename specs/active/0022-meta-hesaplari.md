@@ -3,7 +3,7 @@
 - Status: Draft
 - Mode: lite
 - Plan: `specs/plans/0022-plan.md`
-- Self-critique: pending (G-1–G-8 insan onayı)
+- Self-critique: done — G-1–G-8, önerilerin aynen kabulü (Galip Badem, 2026-12-18, "onaylıyorum")
 - Source: ADR 0010 yol haritası madde 3 ("Facebook sayfası ve işletme hesaplarının (Badem Kahvaltı) Meta
   bağlantısı"); ürün sahibinin isteği (2026-12-18): "instagram, facebook ve google işletme hesabı".
   CLARIFY kararları S-1–S-7: Galip Badem, 2026-12-18 (önerilerin aynen kabulü — "onaylıyorum"):
@@ -12,7 +12,9 @@
   S-4 tek "Meta hesabını bağla" akışı; S-5 yalnızca Yönetici bağlar/kaldırır; S-6 ad, takipçi, bağlayan,
   zaman, durum, "Kaldır"; S-7 Meta uygulaması geliştirme modunda kalır. Badem Kahvaltı: Instagram
   `@bademkahvaltievi`, profesyonel (işletme) hesap, bir Facebook sayfasına bağlı.
-- Design: [NEEDS CLARIFICATION: tasarım bağlantısı — 0017/0018 gibi claude.ai artifact'inde sabit bir sürüm (G-1)]
+- Design: https://claude.ai/artifact/JMARDuFRduPsKxuvujmYQK — sürüm `1797551831-5679`, 2026-12-18, uygulamanın koyu
+  temasıyla (0018 bileşenleri); artboard'lar `Main` (bağlı değil), `Connected`, `Phone` (390 px), `States`,
+  `Errors` (G-1). 0019 tasarım dosyası bu hesaptan açılamadığı için yeni dosya.
 
 ## Intent
 Ekip, her şirketin (creator TheDidiVibe ve yerel işletme Badem Kahvaltı) Instagram hesabını ve Facebook
@@ -35,38 +37,44 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
 - R-3 — Meta'dan birden fazla Instagram hesabı ya da birden fazla Facebook sayfası gelirse bağlantı
   sabit sebep koduyla reddedilir ve "Meta ekranında yalnızca bir hesap ve bir sayfa seçin" denir (0018
   `many_accounts` kalıbı). Hiç hesap ve sayfa gelmezse de reddedilir.
+- R-3a — Bir Instagram hesabı ya da Facebook sayfası paneldeki yalnızca bir şirkete bağlanabilir; başka
+  şirkete bağlı olan hesap ya da sayfa "Bu hesap başka bir şirkete bağlı" sabit sebebiyle reddedilir ve
+  hangi şirket olduğu söylenmez (G-8).
 - R-4 — Instagram tarafında yalnızca profesyonel hesap bağlanır (0018 R-3 aynen). Facebook sayfası
   Yönetici'nin Meta'da yönettiği bir sayfa olmalıdır.
 - R-5 — İstenen izinler yalnızca okuma içindir: Instagram için 0018'dekiler, Facebook sayfası için
   sayfaları listeleme ve sayfanın temel bilgisini okuma. Yayın, yorum, mesaj ve reklam izinleri
-  istenmez; Meta bunlardan birini verirse saklanmaz ve kullanılmaz [ADR 0011 madde 1; B-068 ile ilişki
-  G-5].
+  istenmez; Meta bunlardan birini (ya da listede olmayan başka bir izni) verirse bağlantı sabit sebep koduyla
+  reddedilir ve erişim bilgisi saklanmaz; izin listesi B-068'i kapatır (G-5).
 - R-6 — Bağlantının durumları: bağlı değil · bağlı (Instagram kullanıcı adı ve/veya sayfa adı, takipçi
   sayıları, bağlayan, zaman) · bağlantı koptu ("yeniden bağlayın") · erişim yakında sona eriyor (0018
-  kuralı: 10 günden az). Kopma ilk kullanımda anlaşılır (0018 R-5).
+  kuralı: 10 günden az; süre dolunca "koptu") (G-6). Kopma ilk kullanımda anlaşılır (0018 R-5).
 - R-7 — Takipçi sayıları ve adlar bağlantı ekranı açıldığında Meta'dan okunur ve gösterilir; sayılar
   saklanmaz. Okunamazsa bağlantı bozulmaz, sayının yerinde "—" ve "Meta'ya şu an ulaşılamıyor" görünür
-  [G-4].
+  (G-4).
 - R-8 — Bağlantı kaldırılınca erişim bilgisi silinir; creator şirketinde 0018'in creator analizi de
   silinir (0018 R-5 aynen). Kaldırma onayı, Meta'daki erişimin Meta işletme ayarlarından ayrıca
-  kaldırılacağını söyler (0018 R-4a aynen).
+  kaldırılacağını söyler (0018 R-4a aynen). Meta'nın istediği "veri silme talimatları" sayfası
+  Facebook sayfasını da anar (G-7).
 
 ### Mevcut davranış
 - R-9 — 0018'in creator Instagram bağlantısı bu bağlantıya dönüşür; mevcut bağlantı yeniden bağlamadan
   çalışmaya devam eder (Instagram tarafı, analiz ve 0019 önerileri). Facebook sayfası eklemek için
-  Yönetici bir kez yeniden bağlar [G-3].
+  Yönetici bir kez yeniden bağlar (G-3).
 - R-10 — Creator analizi (0018) ve marka önerisi (0019) yalnızca creator şirketinde kalır; yerel işletme
   şirketi bağlantıyı görür, analiz görmez.
 
 ### Görünürlük
-- R-11 — Bağlantı ekranını şirketteki her rol görür; Editör ve İzleyici bağlantı düğmelerini görmez,
-  "Yönetici bağlayabilir" açıklamasını görür [yer G-2].
+- R-11 — Bağlantı ekranı "Ayarlar" sekmesinde "Bağlı hesaplar" bölümüdür; Ayarlar'ı yalnızca Yönetici
+  görür (0011). Editör ve İzleyici bağlantı durumunu (bağlı / bağlı değil / koptu ve hesap adı) creator
+  şirketinde bugünkü gibi "Creator x Marka" sekmesinde görür; bağlantı düğmelerini görmez (G-2).
 - R-12 — Hatalar sabit sebep kodu ve Türkçe mesajla: girişten vazgeçildi · profesyonel olmayan Instagram
-  · birden fazla hesap ya da sayfa · hesap ya da sayfa seçilmedi · gerekli izin verilmedi · Meta geçici
+  · birden fazla hesap ya da sayfa · hesap ya da sayfa başka şirkete bağlı · izin listesi
+  dışında izin · hesap ya da sayfa seçilmedi · gerekli izin verilmedi · Meta geçici
   hata · bağlantı koptu. Hiçbirinde yarım bağlantı kalmaz.
 
 ## User experience
-- **Flow:** şirket → [G-2: "Ayarlar" → "Bağlı hesaplar"] → (Yönetici) "Meta hesabını bağla" → Meta'nın
+- **Flow:** şirket → "Ayarlar" → "Bağlı hesaplar" → (Yönetici) "Meta hesabını bağla" → Meta'nın
   birleşik girişi (hesap ve sayfa seçimi) → panele dönüş → bağlı kartı: Instagram (kullanıcı adı,
   takipçi) ve Facebook sayfası (ad, takipçi), bağlayan, zaman → "Kaldır" (onayla).
 - **States:**
@@ -79,7 +87,7 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
   - erişim yakında sona eriyor
   - kaldırma onayı
   - hatalar (R-12), her biri kendi mesajıyla; "Girişten vazgeçildi; hiçbir şey kaydedilmedi." (0018)
-- **Design reference:** [NEEDS CLARIFICATION: tasarım bağlantısı ve sürümü (G-1)]
+- **Design reference:** Design satırındaki sürüm `1797551831-5679`.
 - **Accessibility:** akış yalnızca klavyeyle tamamlanır; dönüş sonucu ve hatalar duyurulur; kaldırma
   onayı odak tuzağı ve Esc ile kapanır; 390 px'te kart tek sütun; otomatik erişilebilirlik denetimi
   ihlal göstermez.
@@ -113,17 +121,18 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
 - [ ] AC-3 — 0018'den kalan creator bağlantısı yeniden bağlamadan çalışır (analiz, öneri); sayfası
   yoktur ve Yönetici'ye "Facebook sayfası eklemek için yeniden bağlayın" görünür.
 - [ ] AC-4 — Birden fazla hesap ya da sayfa, hiç seçim, profesyonel olmayan hesap, verilmeyen izin ve
-  girişten vazgeçme sabit sebep ve Türkçe mesajla reddedilir; hiçbirinde bağlantı kaydı kalmaz.
-- [ ] AC-5 — Bağlantı yalnızca okuma izinleriyle kurulur; fazladan izin (yayın, mesaj, yorum, reklam)
-  saklanan bilgiye ve kullanıma girmez [G-5].
+  girişten vazgeçme sabit sebep ve Türkçe mesajla reddedilir; başka şirkete bağlı hesap ya da sayfa hangi şirket
+  olduğu söylenmeden reddedilir; hiçbirinde bağlantı kaydı kalmaz.
+- [ ] AC-5 — Bağlantı yalnızca izin listesindeki okuma izinleriyle kurulur; listede olmayan bir izin
+  (yayın, mesaj, yorum, reklam ya da başka) gelirse bağlantı reddedilir ve erişim bilgisi saklanmaz.
 - [ ] AC-6 — Takipçi sayıları ekran açılınca okunur, hiçbir yerde saklanmaz; Meta'ya ulaşılamazsa "—" ve
   açıklama görünür, bağlantı durumu değişmez.
-- [ ] AC-7 — Meta erişimi geri alınınca bağlantı ilk kullanımda "koptu" olur; yeniden bağlama aynı
-  kaydı günceller.
+- [ ] AC-7 — Meta erişimi geri alınınca ya da süresi dolunca bağlantı ilk kullanımda "koptu" olur; süre
+  dolmasına 10 günden az kalınca uyarı görünür; yeniden bağlama aynı kaydı günceller.
 - [ ] AC-8 — Kaldırma onayla yapılır; erişim bilgisi ve (creator'da) creator analizi silinir; onay metni
-  Meta tarafındaki erişimin ayrıca kaldırılacağını söyler.
-- [ ] AC-9 — Yalnızca Yönetici bağlar ve kaldırır; Editör ve İzleyici durumu görür, düğmeleri görmez ve
-  istekleri reddedilir; başka şirketin bağlantısı görülmez ve kullanılmaz ("şirket yok" gibi, 0010).
+  Meta tarafındaki erişimin ayrıca kaldırılacağını söyler; veri silme sayfası Facebook sayfasını anar.
+- [ ] AC-9 — Yalnızca Yönetici "Ayarlar → Bağlı hesaplar"da bağlar ve kaldırır; Editör ve İzleyici
+  durumu creator şirketinde "Creator x Marka"da görür, bağlama ve kaldırma istekleri reddedilir; başka şirketin bağlantısı görülmez ve kullanılmaz ("şirket yok" gibi, 0010).
 - [ ] AC-10 — Erişim bilgisi şifreli saklanır, log'a, hata mesajına ve tarayıcıya hiç gitmez.
 - [ ] AC-11 — Ekran durumları tasarımdaki gibi; akış klavyeyle tamamlanır; dönüş sonucu ve hatalar
   duyurulur; 390 px'te tek sütun; otomatik erişilebilirlik denetimi ihlal göstermez. VERIFY'da insan
