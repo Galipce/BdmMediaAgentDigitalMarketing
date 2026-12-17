@@ -28,7 +28,7 @@ KEEP_DAYS=7
 REQUIRED="POSTGRES_PASSWORD JWT_SECRET EXTERNAL_TOKEN_KEY AI_ENGINE_TOKEN ANTHROPIC_API_KEY NGROK_URL NGROK_AUTHTOKEN"
 # a feature's values: the panel runs without them (that feature is off), but an example value left
 # from env.example is named as a warning (VERIFY Q-3)
-OPTIONAL="GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET INSTAGRAM_CONFIG_ID INSTAGRAM_REDIRECT_URI"
+OPTIONAL="GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET INSTAGRAM_CONFIG_ID INSTAGRAM_REDIRECT_URI MEDIA_S3_ENDPOINT MEDIA_S3_BUCKET MEDIA_S3_ACCESS_KEY_ID MEDIA_S3_SECRET_ACCESS_KEY"
 # deploy's answers: 0 installed; 1 refused (migration failed or the release was unhealthy: not tried
 # again until a newer release); 2 could not try (download, backup, database start: tried again on the
 # next run) — review 0021 F1
