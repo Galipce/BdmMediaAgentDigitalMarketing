@@ -140,6 +140,7 @@ def start_connect(
             user_id=member.user.id,
             code_verifier=verifier,
             expires_at=now + timedelta(minutes=OAUTH_STATE_MINUTES),
+            provider=PROVIDER,
         )
     )
     db.commit()
@@ -174,11 +175,15 @@ def oauth_callback(
     gmail: GmailClient = Depends(get_gmail_client),
 ):
     pending = (
-        db.query(OAuthState).filter(OAuthState.state_hash == state_hash(state)).with_for_update().one_or_none()
+        db.query(OAuthState)
+        .filter(OAuthState.state_hash == state_hash(state), OAuthState.provider == PROVIDER)
+        .with_for_update()
+        .one_or_none()
         if state
         else None
     )
-    if pending is None:
+    if pending is None or not pending.code_verifier:
+        # spec 0018 / ADR 0009: an Instagram state is never taken here (nor deleted)
         logger.info("gmail connect outcome=state_invalid")
         return back_to_panel("failed", None)
     ws_id, user_id, verifier, expires = pending.workspace_id, pending.user_id, pending.code_verifier, pending.expires_at

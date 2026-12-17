@@ -335,7 +335,8 @@ class ReplyCheck(Base):
 
 
 class OAuthState(Base):
-    """One pending Google consent: single use, 10 minutes (ADR 0005). Only the hash of the state is kept."""
+    """One pending consent: single use, 10 minutes (ADR 0005). Only the hash of the state is kept. Spec
+    0018 / ADR 0009: `provider` (gmail | instagram) ties it to one return path; Instagram has no PKCE."""
 
     __tablename__ = "oauth_states"
 
@@ -344,5 +345,74 @@ class OAuthState(Base):
         String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
     )
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    code_verifier: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_verifier: Mapped[str | None] = mapped_column(String(128), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False, default="gmail")
+
+
+# --- Spec 0018 / ADR 0009: the creator's Instagram connection and creator analysis -------------------
+
+
+class InstagramConnection(Base):
+    """At most one per creator workspace; it belongs to the workspace (R-1). `token_enc` is Meta's business
+    system-user token (ADR 0011), AES-GCM bound to the workspace (token_crypto, provider "instagram");
+    never logged, never renewed. `token_expires_at` is None when the configuration gives a token that
+    does not end (R-4a)."""
+
+    __tablename__ = "instagram_connections"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    username: Mapped[str] = mapped_column(String(30), nullable=False)
+    token_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    key_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)  # linked | broken
+    linked_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    linked_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CreatorAnalysis(Base):
+    """Only the latest analysis of a workspace (R-10): the model's texts, the panel's numbers and the top
+    5 posts' links, as the shared `CreatorAnalysis` view minus who/when. No caption, no post id."""
+
+    __tablename__ = "creator_analyses"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    body: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    generated_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CreatorAnalysisRun(Base):
+    """The one running analysis of a workspace (R-6); stale after the analysis time limit."""
+
+    __tablename__ = "creator_analysis_runs"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CreatorAnalysisDailyUsage(Base):
+    """Successful analyses per workspace per Turkey-time day (R-6)."""
+
+    __tablename__ = "creator_analysis_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

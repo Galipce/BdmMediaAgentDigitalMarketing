@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import creator
 import outreach
 
 app = FastAPI(title="BDM Media AI Engine", version="0.1.0")
@@ -753,6 +754,29 @@ def outreach_draft(
 ) -> JSONResponse:
     try:
         result = outreach.generate_draft(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0018 / ADR 0009: the creator analysis (internal; services/api is the only caller) -------
+
+
+def creator_client_factory() -> Callable[[], outreach.ModelClient]:
+    """Same pattern as outreach: tests override it, so no test reaches the network."""
+    return creator.default_client
+
+
+@app.post("/internal/v1/creator/analysis", dependencies=[Depends(require_internal_token)])
+def creator_analysis(
+    req: creator.AnalysisRequest,
+    client_factory: Annotated[Callable[[], outreach.ModelClient], Depends(creator_client_factory)],
+) -> JSONResponse:
+    try:
+        result = creator.generate_analysis(req, client_factory())
     except outreach.DraftFailure as failure:
         return JSONResponse(
             status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),

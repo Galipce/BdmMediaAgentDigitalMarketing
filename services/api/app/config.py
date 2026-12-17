@@ -98,6 +98,36 @@ def get_google_oauth() -> GoogleOAuth | None:
     return GoogleOAuth(client_id, client_secret, redirect_uri)
 
 
+# Spec 0018 / ADR 0011: the creator's Instagram connection (Instagram API with Unified Login). The app id
+# and secret are the Meta app's (App settings → Basic), the config id is the Facebook Login for Business
+# configuration. Any value missing or malformed → a connection cannot be made or used
+# (INSTAGRAM_UNAVAILABLE); the rest of the panel works. None of these is ever logged or sent to a client.
+INSTAGRAM_TIMEOUT_SECONDS = 20.0
+INSTAGRAM_GRAPH_VERSION = "v27.0"
+CREATOR_ANALYSIS_DAILY_LIMIT = 3
+CREATOR_ANALYSIS_TIMEOUT_SECONDS = 90.0
+# a run row older than this is a crashed run, not a running one (plan step 6)
+CREATOR_ANALYSIS_STALE_SECONDS = 120
+
+
+class InstagramOAuth:
+    def __init__(self, app_id: str, app_secret: str, redirect_uri: str, config_id: str) -> None:
+        self.app_id = app_id
+        self.app_secret = app_secret
+        self.redirect_uri = redirect_uri
+        self.config_id = config_id
+
+
+def get_instagram_oauth() -> InstagramOAuth | None:
+    app_id = os.environ.get("INSTAGRAM_APP_ID", "").strip()
+    app_secret = os.environ.get("INSTAGRAM_APP_SECRET", "").strip()
+    redirect_uri = os.environ.get("INSTAGRAM_REDIRECT_URI", "").strip()
+    config_id = os.environ.get("INSTAGRAM_CONFIG_ID", "").strip()
+    if not app_id or not app_secret or not config_id or not _redirect_ok(redirect_uri):
+        return None
+    return InstagramOAuth(app_id, app_secret, redirect_uri, config_id)
+
+
 def get_token_key() -> bytes | None:
     """EXTERNAL_TOKEN_KEY: 32 random bytes, base64 (ADR 0005). Anything else counts as not set."""
     import base64

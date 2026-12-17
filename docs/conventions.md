@@ -62,6 +62,9 @@
 - **jsdom ve axe-core renk kontrastı:** jsdom'da axe-core `color-contrast` kuralını değerlendiremez; kontrast kanıtı gerçek tarayıcı ister.
 - **Next rewrite hedefi kapalıysa:** Next rewrite hedefi kapalıysa tarayıcı ağ hatası değil 500 alır.
 - **Üçüncü taraf OAuth dönüşü çerez taşımaz:** `SameSite=Strict` oturum çerezi Google'dan dönen siteler arası istekte gitmez. Web middleware'inden yalnızca tam callback yolu (`/api/oauth/google/callback`) geçirilir, kimlik tek kullanımlık `state` satırından okunur ve rol o anda yeniden kontrol edilir; panele dönüş kendi kökenimizden meta refresh ile yapılır (spec 0014 A-3/A-4).
+- **Next rewrite proxy'si 30 sn'de keser:** Next 15 dış rewrite proxy'sinin varsayılan zaman aşımı 30 sn'dir (`next/dist/server/lib/router-utils/proxy-request.js`, `proxyTimeout || 30000`); daha uzun süren bir API çağrısı için `next.config.js` `experimental.proxyTimeout` ayarlanır, yoksa tarayıcı API'nin yine de tamamladığı işin yanıtını kaybeder (spec 0018 A-5).
+- **Meta dönüşü yalnızca HTTPS:** birleşik girişte (ADR 0011) dönüş adresi `http://localhost` olamaz; yerelde panel sabit adresli bir HTTPS tünelinden açılır ve giriş de o adreste yapılır (oturum çerezi `Secure` + `SameSite=Strict`; dönüş sayfası panele göreli adresle yönlendirir). Tünel adresi değişirse Meta yapılandırmasındaki dönüş adresi ve `INSTAGRAM_REDIRECT_URI` birlikte değişir. Next dev sunucusu başka kökenden `/_next/*` isteğinde yalnızca uyarır (15.5) (spec 0018 Revision 2).
+- **httpx istek URL'sini loglar:** httpx her isteğin tam URL'sini INFO seviyesinde loglar; token ya da uygulama sırrı query'de taşınıyorsa `httpx` ve `httpcore` logger'ları WARNING'e sabitlenir ve bu, `caplog` INFO/DEBUG altında gerçek istemciyle test edilir (spec 0018 A-6).
 
 ## Enforced by tooling
 - Python: `ruff` (linting ve formatting), `mypy` (statik tip kontrolü).
