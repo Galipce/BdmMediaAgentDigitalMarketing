@@ -488,3 +488,18 @@ def test_example_values_left_for_a_feature_are_named_as_a_warning(server: Server
     assert r.returncode == 0
     assert "uyarı: örnek değer duruyor: GOOGLE_CLIENT_ID INSTAGRAM_REDIRECT_URI" in r.stdout
     assert "GOOGLE_CLIENT_SECRET" not in r.stdout and "real-google-secret-0021" not in r.stdout + server.log()
+
+
+def test_media_store_example_values_are_named_as_a_warning(server: Server):
+    """Spec 0017 on the server: the media store's lines are optional like Google's; an example left is named."""
+    env = server.home / ".env"
+    env.write_text(
+        env.read_text(encoding="utf-8")
+        + "MEDIA_S3_ENDPOINT=https://example.r2.cloudflarestorage.com\nMEDIA_S3_BUCKET=bdm-media\n"
+        + "MEDIA_S3_ACCESS_KEY_ID=CHANGE_ME\nMEDIA_S3_SECRET_ACCESS_KEY=real-media-secret-0017\n",
+        encoding="utf-8",
+    )
+    r = server.run("check-env")
+    assert r.returncode == 0
+    assert "uyarı: örnek değer duruyor: MEDIA_S3_ENDPOINT MEDIA_S3_ACCESS_KEY_ID" in r.stdout
+    assert "real-media-secret-0017" not in r.stdout + server.log()
