@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import get_database_url, get_jwt_secret
+from .config import get_app_version, get_database_url, get_jwt_secret
 from .errors import APIError
 from .routes_auth import router as auth_router
 from .routes_brands import router as brands_router
@@ -118,7 +118,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health", response_model=HealthResponse)
     def get_health():
-        return HealthResponse(status="ok", service="bdm-media-api")
+        return HealthResponse(status="ok", service="bdm-media-api", version=get_app_version())
 
     return app
 

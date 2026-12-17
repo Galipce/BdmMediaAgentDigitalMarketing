@@ -1,6 +1,6 @@
 # Spec 0018 — Creator x Marka: Instagram bağlantısı ve creator analizi
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0018-plan.md`
 - Self-critique: done — G-1–G-8, önerilerin aynen kabulü (Galip Badem, 2026-12-15, "onaylıyorum")
@@ -165,56 +165,56 @@ gönderi yayınlamak, DM, görsel/video analizi, yerel işletme hesapları.
   - Meta'nın veri silme geri çağırması (callback) ucu — panel yayına çıkınca (G-2; B-059).
 
 ## Acceptance criteria
-- [ ] AC-1 — Yönetici creator şirketinde profesyonel bir Instagram hesabını Meta'nın birleşik girişiyle
+- [x] AC-1 — Yönetici creator şirketinde profesyonel bir Instagram hesabını Meta'nın birleşik girişiyle
   bağlar; bağlantı kullanıcı adı, bağlayan ve zamanla "bağlı" görünür; giriş isteği izin listesi değil
   yapılandırma kimliği taşır ve panel verilen izinleri Meta'ya sorarak R-2'deki izinlerle karşılaştırır.
   Kişisel hesap, eksik izin, birden fazla seçilen hesap ya da vazgeçilen giriş sabit sebep koduyla
   reddedilir ve hiçbir şey saklanmaz.
-- [ ] AC-2 — Editör ve İzleyici bağlayamaz ve kaldıramaz (kontrol yok, istek reddedilir); yerel işletme
+- [x] AC-2 — Editör ve İzleyici bağlayamaz ve kaldıramaz (kontrol yok, istek reddedilir); yerel işletme
   şirketinde sayfa ve bağlantı yoktur. Yönetici bağlantıyı onayla kaldırır; erişim bilgisi ve analiz
   birlikte silinir.
-- [ ] AC-3 — Erişim bilgisi yalnızca şifreli saklanır ve şirkete bağlıdır; yanıtlarda, loglarda, hata
+- [x] AC-3 — Erişim bilgisi yalnızca şifreli saklanır ve şirkete bağlıdır; yanıtlarda, loglarda, hata
   mesajlarında ve web paketinde bulunmaz; bir şirketin bağlantısı başka şirketin hiçbir işinde kullanılmaz.
   Süresi dolan ya da Instagram'ın reddettiği bağlantı "koptu" olur ve "yeniden bağlayın" görünür; erişim
   bilgisi hiç yenilenmez; sona ermeye 10 günden az kalınca uyarı görünür, süresiz erişimde görünmez (G-3,
   R-4a). Farklı hesapla yeniden bağlamada eski analiz silinir,
   aynı hesapta kalır; analiz sürerken kaldırılan bağlantıda sonuç saklanmaz (G-8).
-- [ ] AC-4 — Editör ve Yönetici analiz başlatır; analiz R-9'daki bölümleri, tür başına panelin hesapladığı
+- [x] AC-4 — Editör ve Yönetici analiz başlatır; analiz R-9'daki bölümleri, tür başına panelin hesapladığı
   sayıları, en iyi 5 gönderinin bağlantısını (beğeni + yorum sırasıyla, G-5), üreteni, zamanı ve dönemi
   gösterir. Yenilenen analiz öncekinin yerini alır. 1–4 gönderide "az gönderi" notu görünür, 0 gönderide
   hata (G-6).
-- [ ] AC-5 — Instagram'dan yalnızca R-7'deki alanlar okunur (en son 50 gönderi, 30 günlük istatistik);
+- [x] AC-5 — Instagram'dan yalnızca R-7'deki alanlar okunur (en son 50 gönderi, 30 günlük istatistik);
   100 takipçi altında kitle bölümü olmadan analiz üretilir ve not görünür; yorum metinleri, takipçi
   adları, mesajlar ve medya dosyaları istenmez. Instagram açıklamaları, Reels ayrımını ya da kitle
   dağılımını vermezse analiz yine üretilir: açıklama yoksa "açıklamalar okunamadı" notu görünür ve AI'a
   açıklama gitmez, Reels ayrımı yoksa reels "Video" sayılır, kitle yoksa kitle notu görünür (R-7a).
-- [ ] AC-6 — AI'a giden istek yalnızca R-8'deki alanları taşır; erişim bilgisi, gönderi bağlantıları ve
+- [x] AC-6 — AI'a giden istek yalnızca R-8'deki alanları taşır; erişim bilgisi, gönderi bağlantıları ve
   kimlikleri, medya, açıklamalardaki `@` adları (maskelenmiş) ve şirket/marka verisi taşımaz; her
   açıklama en fazla 500 karakterdir (G-7).
-- [ ] AC-7 — Ham profil, açıklama ve istatistik verisi veritabanına yazılmaz, loglanmaz, hata mesajına
+- [x] AC-7 — Ham profil, açıklama ve istatistik verisi veritabanına yazılmaz, loglanmaz, hata mesajına
   girmez; yalnızca R-10'daki alanlar saklanır.
-- [ ] AC-8 — Şirket başına günde 3 analiz (Türkiye saati); 4. istek reddedilir ve kalan hak görünür;
+- [x] AC-8 — Şirket başına günde 3 analiz (Türkiye saati); 4. istek reddedilir ve kalan hak görünür;
   başarısız analiz hak düşürmez; aynı anda iki analiz başlatılamaz; 90 saniyeyi aşan analiz zaman aşımıdır
   (G-4). Hata durumları (R-11) sabit sebep ve
   Türkçe mesajla görünür; hiçbirinde eski analiz bozulmaz.
-- [ ] AC-9 — İzleyici analizi görür, başlatamaz (kontrol yok, istek reddedilir); başka şirketin bağlantısı
+- [x] AC-9 — İzleyici analizi görür, başlatamaz (kontrol yok, istek reddedilir); başka şirketin bağlantısı
   ve analizi hiçbir istekte görünmez; görülemeyen şirket "şirket yok" gibi yanıtlanır.
-- [ ] AC-10 — Ekranlar bağlantı ve analiz durumlarını tasarımdaki gibi gösterir; akış klavyeyle
+- [x] AC-10 — Ekranlar bağlantı ve analiz durumlarını tasarımdaki gibi gösterir; akış klavyeyle
   tamamlanır; "hazırlanıyor" ve sonuç duyurulur; otomatik erişilebilirlik denetimi ihlal göstermez;
   telefonda tek sütun. VERIFY'da insan gerçek hesabı bağlar, gerçek analiz üretir ve bağlantıyı kaldırır.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 2 (Revision 1 medya alanları R-7a; Revision 2 Meta birleşik girişi, ADR 0011; plan amendment'ları A-1…A-9) |
+| Fix rounds | 5 (review 1 → fix-1, review 2 → fix-2, VERIFY 1 → fix-3, review 4 → fix-4, VERIFY 2 → fix-5) |
+| Review findings: real / noise / deferred | 19 / 1 / 5 (review 1–7 + VERIFY 1–2; investigate 1 → SHIP'te insan gözlemi; B-061, B-062, B-063, B-068, B-072) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (ev sunucusunda 0020 dal derlemesiyle çalışıyor) |

@@ -6,6 +6,14 @@
 - **Sıfır Sızıntı İlkesi:** API anahtarları (Claude, OpenAI, Gemini), veritabanı şifreleri ve depolama anahtarları asla koda, promptlara, commitlere veya chat oturumlarına giremez.
 - `.env` dosyası `.gitignore` altındadır; ortam değişkenleri `.env.example` üzerinden belgelenir.
 - Ajanlar veya loglar hata ayıklama sırasında dahi gizli anahtarları asla ekrana basamaz (maskeleme zorunludur).
+- **Sunucu (spec 0021, ADR 0013):** gizli değerler yalnızca sunucudaki `~/bdm/.env`'de (izin 600, sahibi
+  yazar); kalıplara gömülmez, CI'a ve depoya girmez (`deploy/env.example` yalnızca adlar). Compose her
+  servise yalnızca kendi değerlerini adıyla verir (`ANTHROPIC_API_KEY` yalnızca ai-engine'e); `bdm.sh`
+  eksik değeri adıyla söyler, değer yazmaz. Sunucunun GHCR erişimi yalnızca `read:packages` yetkili,
+  süreli bir token'la; CI kalıp yazmak için yalnızca kendi `GITHUB_TOKEN`'ını (`packages: write`) kullanır.
+  Sunucu dışarıya yönetim kapısı açmaz (SSH/webhook/runner yok); main'in korunması dağıtımın güvencesidir.
+  Kalıplar kök olmayan kullanıcıyla çalışır. Yedekler ve taşınan döküm şifreli token'lar içerir: sunucuda
+  kalır, döküm dosyası yüklendikten sonra silinir.
 
 ## 2. OWASP Top 10 (API & Web Güvenliği)
 - **A01 — Broken Access Control (Kırık Erişim Kontrolü):**

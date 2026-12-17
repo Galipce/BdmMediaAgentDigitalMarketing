@@ -1,7 +1,8 @@
 # Backlog — deferred findings
 
-Findings a human triaged as **defer**: real, but fixed later by decision (`workflows/feature-development.md`,
-step 7). Nothing lands here without that decision; noise is rejected in the triage record, not parked here.
+Findings triaged as **defer**: real, but fixed later by decision (`workflows/feature-development.md`,
+step 7) — a human's, or `auto` by the Approvals rule (a Low/Info finding still reported after
+fix-2 lands here with `Deferred by: auto`). Nothing lands here without that decision; noise is rejected in the triage record, not parked here.
 
 - A criterion moved out at the ship gate (R-08, `→ moved to B-<n>`) lands here too, by the
   human's ship decision; the entry names the spec and criterion.
@@ -10,7 +11,7 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
 
 <!-- Format (labels stay English):
 - **B-<n>** — <finding, one line> — Source: spec <NNNN>, review round <n> (<file:line>) — Severity: <…>
-  — Recommendation: <the reviewer's action> — Deferred by: <name>, <YYYY-MM-DD>, <why>
+  — Recommendation: <the reviewer's action> — Deferred by: <name, or auto>, <YYYY-MM-DD>, <why>
   A decision deferred at bootstrap (its REPORT) uses Source: bootstrap <YYYY-MM-DD>.
 -->
 
@@ -68,3 +69,7 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
 - **B-066** — `apps/web/tsconfig.tsbuildinfo` git'te izleniyor ve her yerel derlemede değişiyor — Source: spec 0019, review round 1 (N-1) — Severity: Info — Recommendation: izlemeden çıkarılıp `.gitignore`'a eklenir — Deferred by: Galip Badem, 2026-12-16, 0019 kapsamı dışı
 - **B-067** — `test_proposal_isolation` yerel işletme senaryosu var olmayan bir marka id'siyle (`x`) soruyor; `BRAND_NOT_FOUND` tür korumasından değil markanın yokluğundan geliyor, `brand_workspace` tür koruması kaldırılınca test yeşil kalıyor — Source: spec 0019, verify round 1 (F-1, services/api/tests/test_proposal_isolation.py:36-43) — Severity: Low — Recommendation: senaryo, creator şirketindeki gerçek bir marka id'siyle yerel işletme şirketi yolundan sorulur ya da `POST /brands` 404'ü de assert edilir; tür koruması bozulunca kırmızı olduğu doğrulanır — Deferred by: Galip Badem, 2026-12-16, koruma `test_brand_fields::test_local_business_has_no_brands` ile tutuluyor
 - **B-068** — Instagram bağlantısı yalnızca gerekli izinlerin VAR olduğunu denetler; Meta yapılandırması fazladan izin (mesaj, yorum, yayın, reklam) verirse token yazma yetkisiyle saklanır ve fark edilmez — Source: spec 0018 Revision 2, review round 4 (NIT-5, services/api/app/routes_instagram.py `REQUIRED_PERMISSIONS <= grant.permissions`) — Severity: Low — Recommendation: izin verilen küme (allow-list: `instagram_basic`, `instagram_manage_insights`, `business_management`) dışında izin varsa bağlantı reddedilir ya da uyarı gösterilir; O-1 (mesaj izni çıkarılabiliyor mu) sonucu belli olunca karar verilir — Deferred by: Galip Badem, 2026-12-16, spec "eksik izin"i reddediyor; fazlası gerçek kurulumda elle denetlenir (O-7)
+- **B-069** — `deploy/bdm.sh` kilidi: dizin `mkdir` ile alınıp PID sonra yazıldığı için, aradaki mikrosaniyelik pencerede gelen ikinci çalışma boş PID'i bayat sayıp kilidi alabilir — Source: spec 0021, review round 2 (R2-2, deploy/bdm.sh `lock`) — Severity: Low — Recommendation: boş PID "yeni alındı" sayılır (kısa bekleyip yeniden okunur) + test — Deferred by: Galip Badem, 2026-12-17, cron tek satırdan 5 dakikada bir çalışıyor; pratikte oluşmaz
+- **B-070** — `deploy/bdm.sh`: canlı ama takılı bir çalışma (ör. ev bağlantısında donan `docker pull`) kilidi bırakmaz, sonraki güncellemeler bekler; çöken bir çalışmanın PID'i başka sürece geçerse kilit canlı görünür — Source: spec 0021, review round 2 (R2-3) — Severity: Low — Recommendation: `pull` ve `compose` adımlarına `timeout`; `docs/deploy.md`'ye "güncellemeler durursa `~/bdm/lock/pid`'e bakın" — Deferred by: Galip Badem, 2026-12-17, durum `deploy.log`'da ve `bdm.sh status`'ta görünür; F8'in bilinçli takası
+- **B-071** — `deploy/bdm.sh` `healthy()` ngrok'u yalnızca "running" durumuyla kabul ediyor; sürekli çöküp yeniden başlayan ngrok (ör. ERR_NGROK_334, aynı adres başka yerde açık) sağlıklı sayılıyor, panel dışarıdan açılmadığı halde sürüm kuruldu görünüyor — Source: spec 0021, sunucu kurulumu (HP-1, deploy/bdm.sh `healthy`) — Severity: Low — Recommendation: ngrok için `RestartCount` kurulum boyunca artmamalı ya da `State.StartedAt` en az ~20 sn önce olmalı; ngrok yerel API'sinden (`/api/tunnels`) tünel varlığı da bakılabilir; sahte docker ile test — Deferred by: Galip Badem, 2026-12-17, durum `docker ps` ve ngrok logunda görünüyor; yerel ngrok kapatılınca düzeldi
+- **B-072** — Instagram bağlantısının olumsuz yolları gerçek Meta ortamında denenmedi: kişisel (profesyonel olmayan) hesap → `not_professional`, birden fazla hesap → `many_accounts`, reddedilen izin, bağlantıyı kaldırma ve `/veri-silme` sayfası — Source: spec 0018, HUMAN-PENDING H-1 (SHIP) — Severity: Low — Recommendation: ikinci bir test hesabı (kişisel + ikinci profesyonel) Meta uygulamasına tester olarak eklenince beşi sunucuda denenir, sonuç plan 0018'e değil yeni bir doğrulama notuna yazılır — Deferred by: Galip Badem, 2026-12-17, yollar otomatik testli; gerçek bağlama ve analiz çalıştı
