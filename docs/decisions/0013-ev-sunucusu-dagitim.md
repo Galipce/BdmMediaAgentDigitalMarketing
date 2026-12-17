@@ -21,7 +21,9 @@ main'e giren her değişikliğin kendiliğinden sunucuya gelmesini istiyor (spec
    üç kalıbı derler ve `ghcr.io/galipce/bdm-<servis>:<commit>` ile `:main` etiketleriyle koyar. Bir dalın
    derlemesi aynı iş akışıyla elle istenir (`workflow_dispatch`, dal etiketi). Sunucu kalıp derlemez.
 3. **Sunucu yeni sürümü kendisi çeker.** Sunucudaki `bdm` betiği kullanıcı crontab'ından birkaç dakikada
-   bir `:main` etiketinin özetini (digest) denetler. Yeni sürüm varsa: kilit alır, veritabanını yedekler,
+   bir `:main` etiketinin işaret ettiği sürümü (kalıptaki commit, `APP_VERSION`) denetler; `:main`
+   yalnızca üç kalıp da hazır olunca taşınır. Sürümler hep commit'iyle kurulur (geri dönüş tam olarak
+   önceki commit'in kalıplarını başlatır). Yeni sürüm varsa: kilit alır, veritabanını yedekler,
    yeni API kalıbıyla göçleri çalıştırır, servisleri yeniler, sağlık denetimini bekler; başaramazsa
    önceki sürüme döner. Elle kurulan bir sürüm sabitlenir; sabitken otomatik dağıtım bekler. Dışarıdan
    sunucuya bağlantı (SSH, webhook, runner) yoktur.

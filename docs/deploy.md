@@ -45,10 +45,19 @@ sh ~/bdm/bin/bdm.sh status
 crontab: `update` 5 dakikada bir, `backup` her gece 03:17 (`crontab -l` ile görülür).
 
 ## 4. Otomatik güncelleme
-main'e bir merge → `check` yeşil → `images` iş akışı `:<commit>` ve `:main` kalıplarını koyar → sunucu
-en geç 5 dakika içinde görür ve sırayla: kalıpları indirir, veritabanını yedekler, göçleri çalıştırır,
-servisleri yeniler, sağlık denetimini bekler. Göç başarısız olursa servisler hiç değişmez; yeni sürüm
-sağlıksızsa önceki sürüme dönülür. Reddedilen sürüm yeniden denenmez; neden `deploy.log`'dadır.
+main'e bir merge → `check` yeşil → `images` iş akışı üç kalıbı `:<commit>` olarak koyar, üçü de
+hazır olunca `:main`'i o commit'e taşır → sunucu en geç 5 dakika içinde görür ve sırayla: kalıpları
+indirir, veritabanını yedekler, göçleri çalıştırır, servisleri yeniler, sağlık denetimini bekler
+(her servis yeni kalıpla sağlıklı, ngrok çalışıyor). Sürümler hep commit'iyle kurulur; geri dönüş tam
+olarak önceki commit'in kalıplarını başlatır. Çalışan ve önceki sürüm dışındaki eski kalıplar ve
+klasörler silinir (yalnızca bu uygulamanınkiler).
+
+- Kalıp indirilemezse, yedek alınamazsa ya da veritabanı başlamazsa sürüm bir sonraki çalışmada yeniden
+  denenir.
+- Göç başarısız olursa servisler hiç değişmez; yeni sürüm başlamaz ya da sağlıksızsa önceki sürüme
+  dönülür. Bu iki durumda sürüm **reddedilir** ve main'de daha yeni bir sürüm çıkana kadar denenmez;
+  neden `deploy.log`'da, sürüm `bdm.sh status`'ta ("reddedilen") görünür. Sorunu giderdikten sonra
+  aynı sürümü yeniden denemek için: `rm ~/bdm/failed && sh ~/bdm/bin/bdm.sh update`.
 Çalışan sürüm `bdm.sh status`'ta ve servislerin `/health` yanıtındaki `version`'da (commit) görünür.
 
 ## 5. Bir dalı denemek (sabitleme)
@@ -60,13 +69,16 @@ sağlıksızsa önceki sürüme dönülür. Reddedilen sürüm yeniden denenmez;
    veritabanı şemasını henüz bilmiyorsa göç başarısız olur ve sabit sürüm çalışmaya devam eder.
 
 ## 6. Yereldeki veriyi taşıma (bir kez, spec R-8)
-Önce verinin şemasını bilen sürüm kurulu olmalı (bugün: 0020 dalı, bölüm 5). Bilgisayarınızda:
+Önce verinin şemasını bilen sürüm kurulu olmalı (bugün: 0020 dalı, bölüm 5). Bilgisayarınızda
+(`bdm-dev-pg` bu bilgisayardaki yerel Postgres kapsayıcısının adı, `bdm_media_0018` gerçek denemelerin
+veritabanı; anahtar, sunucuya giriş için oluşturulan `bdm_server_ed25519`):
 ```sh
 docker exec bdm-dev-pg pg_dump -U bdm -d bdm_media_0018 --no-owner -Fc > bdm_media_0018.dump
 scp -i ~/.ssh/bdm_server_ed25519 bdm_media_0018.dump galipce@192.168.1.111:~/bdm/
 ```
 Sunucuda: `sh ~/bdm/bin/bdm.sh restore ~/bdm/bdm_media_0018.dump --yes` — önce mevcut veritabanının
-yedeğini alır, veritabanını yeniden kurar, dökümü yükler, göçleri çalıştırır, servisleri başlatır.
+yedeğini alır (alamazsa hiçbir şeye dokunmadan durur), veritabanını yeniden kurar, dökümü yükler,
+göçleri çalıştırır, servisleri başlatır.
 Sonra döküm dosyasını silin (`rm ~/bdm/bdm_media_0018.dump`): şifreli token'lar içerir.
 
 ## 7. Yedekten dönüş

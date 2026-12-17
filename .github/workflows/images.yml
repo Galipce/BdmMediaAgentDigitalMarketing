@@ -1,10 +1,13 @@
 # Spec 0021 / ADR 0013: the three images, built in CI and kept in GHCR; the server only pulls them.
-# - After `check` passes on a push to main: :<commit> and :main (the server's automatic update).
+# - After `check` passes on a push to main: each image as :<commit>; then, only once all three exist,
+#   :main moves to that commit in one step (the server's automatic update; review 0021 F1). Runs for
+#   main are queued one at a time, so :main never moves back to an older commit (F7).
 # - By hand (workflow_dispatch) for a chosen branch or commit: :<commit> and :branch-<name>, so a
-#   branch can be pinned on the server for human checks (spec R-6).
-# - On a pull request that touches the image files: built, never pushed (the Dockerfiles are proved
-#   before they reach main; plan 0021 A-2). Nothing here holds a secret
-#   besides the job's own GITHUB_TOKEN (packages: write).
+#   branch can be pinned on the server for human checks (spec R-6). The Dockerfiles, compose and
+#   bdm.sh always come from this workflow's commit (plan 0021 A-3).
+# - On a pull request that touches the images: built and started together (migrations, health, the
+#   panel answering), never pushed (plan 0021 A-2, review F10).
+# Nothing here holds a secret besides the job's own GITHUB_TOKEN (packages: write).
 name: images
 on:
   workflow_run:
@@ -13,9 +16,12 @@ on:
     branches: [main]
   pull_request:
     paths:
-      - deploy/docker/**
+      - deploy/**
       - .dockerignore
       - .github/workflows/images.yml
+      - package-lock.json
+      - services/api/requirements.txt
+      - services/ai-engine/requirements.txt
   workflow_dispatch:
     inputs:
       ref:
@@ -27,16 +33,19 @@ permissions:
   packages: write
 
 concurrency:
-  group: images-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || inputs.ref || github.ref }}
+  # main: one fixed queue; a branch build or a pull request: per ref
+  group: images-${{ github.event_name == 'workflow_run' && 'main' || format('{0}-{1}', github.event_name, inputs.ref || github.ref) }}
   cancel-in-progress: false
 
 jobs:
   build:
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.tags.outputs.sha }}
     strategy:
       fail-fast: true
       matrix:
@@ -44,11 +53,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - name: Deployment files from this workflow's commit
-        # a branch made before spec 0021 has no deploy/ (plan 0021 A-3): the Dockerfiles, compose and
-        # bdm.sh always come from the commit that holds this workflow
         env:
           WF_SHA: ${{ github.sha }}
         run: git checkout "$WF_SHA" -- deploy .dockerignore
@@ -64,19 +71,14 @@ jobs:
           image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/bdm-$SERVICE"
           sha="$(git rev-parse --short=12 HEAD)"
           tags="$image:$sha"
-          if [ "$EVENT" = "pull_request" ]; then
-            tags="$image:pr-check"
-          elif [ "$EVENT" = "workflow_dispatch" ]; then
+          if [ "$EVENT" = "workflow_dispatch" ]; then
             slug="$(printf '%s' "$REF_INPUT" | tr -c 'A-Za-z0-9._-' '-' | cut -c1-100)"
             tags="$tags,$image:branch-$slug"
-          else
-            tags="$tags,$image:main"
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -85,8 +87,65 @@ jobs:
         with:
           context: .
           file: deploy/docker/${{ matrix.service }}.Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.tags.outputs.tags }}
           build-args: APP_VERSION=${{ steps.tags.outputs.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  publish-main:
+    # :main moves only after all three :<commit> images exist (review F1)
+    needs: build
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move :main to this commit
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -eu
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          for svc in web api ai-engine; do
+            docker buildx imagetools create -t "ghcr.io/$owner/bdm-$svc:main" "ghcr.io/$owner/bdm-$svc:$SHA"
+          done
+
+  smoke:
+    # a pull request: the three images built and started together, nothing pushed (review F10)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        run: |
+          set -eu
+          for svc in api ai-engine web; do
+            docker buildx build --load -f "deploy/docker/$svc.Dockerfile" \
+              --build-arg APP_VERSION=pr-check -t "ghcr.io/galipce/bdm-$svc:pr-check" .
+          done
+      - name: Start (placeholder values; no real secret exists in CI)
+        run: |
+          set -eu
+          sed 's/=CHANGE_ME$/=ci-placeholder-0123456789abcdef0123456789abcdef/' deploy/env.example > "$RUNNER_TEMP/ci.env"
+          c() { BDM_TAG=pr-check docker compose -p bdm -f deploy/compose.yml --env-file "$RUNNER_TEMP/ci.env" "$@"; }
+          c up -d --wait db
+          c run --rm --no-deps api alembic upgrade head
+          c up -d --wait api ai-engine web
+          test "$(docker exec bdm-api-1 python -c "import json,urllib.request;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health'))['version'])")" = pr-check
+          test "$(docker exec bdm-ai-engine-1 python -c "import json,urllib.request;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health'))['version'])")" = pr-check
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/)"
+          echo "web: $code"
+          case "$code" in 2*|3*) ;; *) exit 1 ;; esac
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -p bdm logs --tail 50 || true

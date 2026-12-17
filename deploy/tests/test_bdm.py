@@ -45,7 +45,7 @@ class Server:
             "FAKE": str(self.fake),
             "BDM_HEALTH_WAIT": "0",
         }
-        return subprocess.run([SH, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, check=False)
+        return subprocess.run([SH, str(SCRIPT), *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
 
     def file(self, name: str) -> str:
         p = self.home / name
@@ -85,11 +85,12 @@ def installed(s: Server, tag: str = "main") -> None:
 # --- install and the automatic update (AC-5) -----------------------------------------------------
 
 
-def test_install_runs_the_release_and_adds_the_crontab_lines(server: Server):
+def test_install_runs_the_release_by_its_commit_and_adds_the_crontab_lines(server: Server):
+    """Review F2: main is resolved to its commit; current is never a moving name."""
     installed(server)
-    assert server.file("current") == "main"
-    assert server.file("releases/main/compose.yml") == "compose of main"
-    assert server.file("bin/bdm.sh").endswith("# bdm of main")
+    assert server.file("current") == "aaa111"
+    assert server.file("releases/aaa111/compose.yml") == "compose of aaa111"
+    assert server.file("bin/bdm.sh").endswith("# bdm of aaa111")
     cron = server.file("../fake/crontab").splitlines()
     assert any(line.startswith("*/5 * * * * sh ") and line.endswith("update >/dev/null 2>&1 # bdm") for line in cron)
     assert any(line.startswith("17 3 * * * sh ") and line.endswith("backup >/dev/null 2>&1 # bdm") for line in cron)
@@ -98,13 +99,13 @@ def test_install_runs_the_release_and_adds_the_crontab_lines(server: Server):
     assert len([x for x in server.file("../fake/crontab").splitlines() if x.endswith("# bdm")]) == 2
 
 
-def test_update_installs_new_main_digest(server: Server):
+def test_update_installs_a_new_main_version(server: Server):
     installed(server)
     server.switch("main_version", "bbb222")
     r = server.run("update")
     assert r.returncode == 0, r.stderr
     assert server.file("current") == "bbb222"
-    assert server.file("previous") == "main"
+    assert server.file("previous") == "aaa111"
     calls = server.calls()
     order = [i for i, c in enumerate(calls) if "pg_dump" in c or "alembic upgrade head" in c or " up -d --remove-orphans" in c]
     kinds = ["pg_dump" if "pg_dump" in calls[i] else "alembic" if "alembic" in calls[i] else "up" for i in order]
@@ -112,7 +113,7 @@ def test_update_installs_new_main_digest(server: Server):
     assert "kuruldu: bbb222" in server.log()
 
 
-def test_update_skips_when_digest_unchanged(server: Server):
+def test_update_skips_when_the_version_is_unchanged(server: Server):
     installed(server)
     server.switch("main_version", "bbb222")
     server.run("update")
@@ -122,18 +123,49 @@ def test_update_skips_when_digest_unchanged(server: Server):
     assert all("compose" not in c and "pg_dump" not in c for c in new)
 
 
+def test_a_release_whose_images_are_not_all_there_yet_is_tried_again(server: Server):
+    """Review F1: a download failure is not a refusal; the next run installs the same release."""
+    installed(server)
+    server.switch("main_version", "hhh888")
+    server.switch("missing", "ghcr.io/galipce/bdm-web:hhh888")
+    server.run("update")
+    assert server.file("current") == "aaa111" and server.file("failed") == ""
+    assert "kalıp indirilemedi: bdm-web:hhh888" in server.log()
+    server.switch("missing")
+    server.run("update")
+    assert server.file("current") == "hhh888"
+
+
+def test_old_releases_are_removed_keeping_current_and_previous(server: Server):
+    """Review F3: only this app's images (by tag and label) and release folders; never `prune -a`."""
+    installed(server)
+    for version in ("bbb222", "ccc333", "ddd444"):
+        server.switch("main_version", version)
+        server.run("update")
+    assert sorted(p.name for p in (server.home / "releases").iterdir()) == ["ccc333", "ddd444"]
+    calls = server.calls()
+    for svc in ("api", "ai-engine", "web"):
+        assert any(f"image rm ghcr.io/galipce/bdm-{svc}:aaa111" in c for c in calls), svc
+        assert any(f"image rm ghcr.io/galipce/bdm-{svc}:bbb222" in c for c in calls), svc
+        assert not any(f"image rm ghcr.io/galipce/bdm-{svc}:ccc333" in c for c in calls), svc
+    prunes = [c for c in calls if "image prune" in c]
+    assert prunes and all("--filter label=org.bdm.app=bdm" in c and " -a" not in c for c in prunes)
+
+
 # --- pin (AC-6) -------------------------------------------------------------------------------------
 
 
 def test_pinned_tag_blocks_automatic_update(server: Server):
     installed(server)
+    server.switch("branch_version", "b0020aa")
     r = server.run("pin", "branch-feature-0020-marka-kesfi")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert server.file("current") == server.file("pinned") == "branch-feature-0020-marka-kesfi"
+    assert server.file("current") == "b0020aa"
+    assert server.file("pinned") == "branch-feature-0020-marka-kesfi"
     server.switch("main_version", "ccc333")
     server.run("update")
     server.run("update")
-    assert server.file("current") == "branch-feature-0020-marka-kesfi"
+    assert server.file("current") == "b0020aa"
     waits = [line for line in server.log().splitlines() if "bekliyor: sabit sürüm" in line]
     assert len(waits) == 1 and "ccc333" in waits[0]  # said once per new main release
 
@@ -150,9 +182,18 @@ def test_unpin_installs_latest_main(server: Server):
 
 def test_a_failed_pin_does_not_pin(server: Server):
     installed(server)
-    server.switch("migrate_fail", "branch-bad")
+    server.switch("branch_version", "bad0001")
+    server.switch("migrate_fail", "bad0001")
     assert server.run("pin", "branch-bad").returncode == 1
-    assert server.file("pinned") == "" and server.file("current") == "main"
+    assert server.file("pinned") == "" and server.file("current") == "aaa111"
+
+
+def test_a_tag_that_is_not_a_plain_name_is_refused(server: Server):
+    """Review F12: a tag becomes a path and an image name."""
+    for bad in ("../x", "a b", "-x", "x;rm"):
+        r = server.run("pin", bad)
+        assert r.returncode == 1 and "geçersiz etiket" in r.stdout, bad
+    assert not (server.home / "x").exists()
 
 
 # --- a release that fails stays out (AC-7) ----------------------------------------------------------
@@ -163,23 +204,52 @@ def test_failed_migration_keeps_previous(server: Server):
     server.switch("main_version", "eee555")
     server.switch("migrate_fail", "eee555")
     assert server.run("update").returncode == 0  # cron: the failure is logged, not raised
-    assert server.file("current") == "main"
-    assert server.file("../fake/running") == "main"  # the services were never switched
-    assert "kurulmadı (eee555): veritabanı güncellemesi başarısız; çalışan sürüm: main" in server.log()
+    assert server.file("current") == "aaa111"
+    assert server.file("../fake/running") == "aaa111"  # the services were never switched
+    assert "kurulmadı (eee555): veritabanı güncellemesi başarısız; çalışan sürüm: aaa111" in server.log()
     # the refused release is not retried every five minutes
     before = len(server.calls())
     server.run("update")
     assert not any("alembic" in c for c in server.calls()[before:])
 
 
-def test_unhealthy_release_rolls_back(server: Server):
+def test_unhealthy_release_rolls_back_to_the_installed_commit(server: Server):
+    """Review F2: the first release after install rolls back to the install's commit, not to :main."""
     installed(server)
     server.switch("main_version", "fff666")
     server.switch("unhealthy", "fff666")
     server.run("update")
-    assert server.file("current") == "main"
-    assert server.file("../fake/running") == "main"
-    assert "geri dönüldü: fff666 sağlıksız; çalışan sürüm: main" in server.log()
+    assert server.file("current") == "aaa111"
+    assert server.file("../fake/running") == "aaa111"
+    assert "geri dönüldü: fff666 sağlıksız; çalışan sürüm: aaa111" in server.log()
+    rollback = [c for c in server.calls() if " up -d --remove-orphans" in c][-1]
+    assert "releases/aaa111/compose.yml" in rollback and rollback.endswith("BDM_TAG=aaa111")
+
+
+def test_a_release_whose_services_did_not_start_is_not_installed(server: Server):
+    """Review F4: the old containers are still running and healthy — that is not "installed"."""
+    installed(server)
+    server.switch("main_version", "jjj000")
+    server.switch("up_fail", "jjj000")
+    server.run("update")
+    assert server.file("current") == "aaa111"
+    assert "kurulmadı (jjj000): servisler başlatılamadı" in server.log()
+    # `up` says ok but recreates nothing: the running images are the old release's
+    server.switch("main_version", "jjj001")
+    server.switch("up_noop", "jjj001")
+    server.run("update")
+    assert server.file("current") == "aaa111"
+    assert "sağlıksız (jjj001): api=eski-kalıp ai-engine=eski-kalıp web=eski-kalıp" in server.log()
+
+
+def test_ngrok_down_is_not_healthy(server: Server):
+    """Review F4: the HTTPS address is part of a healthy release (AC-1)."""
+    installed(server)
+    server.switch("main_version", "kkk111")
+    server.switch("ngrok_down")
+    server.run("update")
+    assert server.file("current") == "aaa111"
+    assert "ngrok=exited" in server.log()
 
 
 def test_backup_before_migration(server: Server):
@@ -187,18 +257,68 @@ def test_backup_before_migration(server: Server):
     server.switch("main_version", "ggg777")
     server.switch("dump_fail")
     server.run("update")
-    assert server.file("current") == "main"
+    assert server.file("current") == "aaa111"
     assert "kurulmadı (ggg777): yedek alınamadı" in server.log()
     assert not any("alembic" in c and "ggg777" in c for c in server.calls())
+    assert server.file("failed") == ""  # tried again on the next run (F1)
 
 
-def test_a_missing_image_is_not_installed(server: Server):
+def test_a_stopped_database_is_started_and_backed_up_before_migrating(server: Server):
+    """Review F5: the backup is never skipped because the database happened to be down."""
     installed(server)
-    server.switch("main_version", "hhh888")
-    server.switch("missing", "ghcr.io/galipce/bdm-web:hhh888")
+    server.switch("main_version", "lll222")
+    server.switch("db_down")
     server.run("update")
-    assert server.file("current") == "main"
-    assert "kalıp indirilemedi: bdm-web:hhh888" in server.log()
+    assert server.file("current") == "lll222"
+    calls = server.calls()
+    start = next(i for i, c in enumerate(calls) if "up -d --wait db" in c and c.endswith("BDM_TAG=aaa111"))
+    dumped = next(i for i, c in enumerate(calls) if "pg_dump" in c and i > start)
+    migrated = next(i for i, c in enumerate(calls) if "alembic" in c and c.endswith("BDM_TAG=lll222"))
+    assert start < dumped < migrated
+
+
+def test_a_database_that_will_not_start_stops_the_release(server: Server):
+    installed(server)
+    server.switch("main_version", "mmm333")
+    server.switch("db_down")
+    server.switch("db_wont_start")
+    server.run("update")
+    assert server.file("current") == "aaa111"
+    assert not any("alembic" in c and "mmm333" in c for c in server.calls())
+
+
+# --- one run at a time (review F8) -----------------------------------------------------------------
+
+
+def test_a_lock_of_a_live_run_is_respected(server: Server):
+    installed(server)
+    lock = server.home / "lock"
+    lock.mkdir()
+    pid_file = server.fake / "live_pid"
+    live = subprocess.Popen([SH, "-c", f"echo $$ > '{pid_file.as_posix()}'; exec sleep 60"])
+    try:
+        for _ in range(100):
+            if pid_file.exists() and pid_file.read_text().strip():
+                break
+            time.sleep(0.05)
+        (lock / "pid").write_text(pid_file.read_text())  # a run that is still working
+        server.switch("main_version", "nnn444")
+        assert server.run("update").returncode == 0
+        assert server.file("current") == "aaa111"
+        assert lock.exists()
+    finally:
+        live.kill()
+
+
+def test_a_lock_of_a_dead_run_is_taken_over(server: Server):
+    installed(server)
+    lock = server.home / "lock"
+    lock.mkdir()
+    (lock / "pid").write_text("999999\n")  # no such process
+    server.switch("main_version", "ooo555")
+    server.run("update")
+    assert server.file("current") == "ooo555"
+    assert not lock.exists()
 
 
 # --- secrets (AC-4) ---------------------------------------------------------------------------------
@@ -213,6 +333,18 @@ def test_check_env_names_missing_without_values(server: Server):
     assert "JWT_SECRET" in out and "ANTHROPIC_API_KEY" in out and "NGROK_AUTHTOKEN" in out
     assert "POSTGRES_PASSWORD" not in out.split("eksik değer:")[1]  # the set one is not named
     assert SECRETS["POSTGRES_PASSWORD"] not in out
+
+
+def test_an_empty_quoted_value_is_missing_and_mode_400_is_accepted(server: Server):
+    """Review F12."""
+    env = server.home / ".env"
+    text = env.read_text(encoding="utf-8").replace(f"JWT_SECRET={SECRETS['JWT_SECRET']}", 'JWT_SECRET=""')
+    env.write_text(text, encoding="utf-8")
+    r = server.run("check-env")
+    assert r.returncode == 1 and "JWT_SECRET" in r.stdout
+    env.write_text(text.replace('JWT_SECRET=""', f"JWT_SECRET={SECRETS['JWT_SECRET']}"), encoding="utf-8")
+    server.switch("mode", "400")
+    assert server.run("check-env").returncode == 0
 
 
 def test_env_file_must_be_owner_only(server: Server):
@@ -310,3 +442,23 @@ def test_each_service_gets_only_its_secrets():
     assert "ANTHROPIC_API_KEY" not in _service_block("api") and "ANTHROPIC_API_KEY" not in _service_block("web")
     assert "environment" not in _service_block("web")
     assert "env_file" not in COMPOSE  # values are picked by name, never the whole file
+
+
+def test_restore_stops_when_the_current_database_cannot_be_backed_up(server: Server):
+    """Review F6: no copy of the database as it is, no overwrite."""
+    installed(server)
+    dump = server.home / "local.dump"
+    dump.write_text("PGDMP")
+    server.switch("dump_fail")
+    r = server.run("restore", str(dump), "--yes")
+    assert r.returncode == 1 and "yedeği alınamadı" in r.stdout
+    assert not any("dropdb" in c or "pg_restore" in c for c in server.calls())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX")
+def test_backups_are_the_owners_only(server: Server):
+    """Review F12: umask 077."""
+    installed(server)
+    server.run("backup")
+    for f in (server.home / "backups").iterdir():
+        assert f.stat().st_mode & 0o077 == 0, f.name

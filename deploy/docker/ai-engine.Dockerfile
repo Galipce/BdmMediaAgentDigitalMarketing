@@ -1,6 +1,7 @@
 # Spec 0021 / ADR 0013: services/ai-engine. Built in CI; the Anthropic key comes only from the
 # server's env file and is never baked into the image.
 FROM python:3.12-slim
+LABEL org.bdm.app=bdm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv
 COPY services/ai-engine/requirements.txt .

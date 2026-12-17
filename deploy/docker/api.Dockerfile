@@ -1,6 +1,7 @@
 # Spec 0021 / ADR 0013: services/api. Built in CI; migrations run with this image
 # (`alembic upgrade head`) before a release starts. Secrets come only from the server's env file.
 FROM python:3.12-slim
+LABEL org.bdm.app=bdm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv
 COPY services/api/requirements.txt .

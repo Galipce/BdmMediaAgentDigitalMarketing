@@ -1,7 +1,7 @@
 #!/bin/sh
 # Spec 0021 / ADR 0013: the panel on the home server. POSIX sh, no sudo.
 #
-#   bdm.sh install [tag]   first install (default tag: main); adds the crontab lines
+#   bdm.sh install [tag]   first install (default: main); adds the crontab lines
 #   bdm.sh update          crontab, every 5 min: a new :main release → backup, migrate, start, health;
 #                          an unhealthy release goes back to the previous one; a pinned tag waits
 #   bdm.sh pin <tag>       install a branch build (e.g. branch-feature-0020-marka-kesfi) and hold it
@@ -12,10 +12,13 @@
 #                          data, spec R-8); the panel stops while it runs, then migrates and starts
 #   bdm.sh check-env       names a missing value in ~/bdm/.env; never prints a value
 #
-# Files (BDM_HOME, default ~/bdm): .env (the owner's secrets, mode 600), current, previous, pinned,
-# releases/<tag>/compose.yml (taken from the release's api image), backups/, deploy.log, bin/bdm.sh.
-# Nothing here prints or logs a value of .env.
+# A release is always installed by its commit (the image's APP_VERSION), never by a moving name such
+# as main or branch-…: current and previous are immutable and a rollback starts exactly the images
+# that ran before. Files (BDM_HOME, default ~/bdm): .env (the owner's secrets, mode 600 or 400),
+# current, previous, pinned, failed, releases/<commit>/ (compose.yml and bdm.sh from the release's api
+# image), backups/, deploy.log, bin/bdm.sh. Nothing here prints or logs a value of .env.
 set -eu
+umask 077  # dumps and release files are the owner's only (review 0021 F12)
 
 BDM_HOME="${BDM_HOME:-$HOME/bdm}"
 REGISTRY="${BDM_REGISTRY:-ghcr.io/galipce}"
@@ -23,6 +26,11 @@ SERVICES="api ai-engine web"
 HEALTH_WAIT="${BDM_HEALTH_WAIT:-180}"
 KEEP_DAYS=7
 REQUIRED="POSTGRES_PASSWORD JWT_SECRET EXTERNAL_TOKEN_KEY AI_ENGINE_TOKEN ANTHROPIC_API_KEY NGROK_URL NGROK_AUTHTOKEN"
+# deploy's answers: 0 installed; 1 refused (migration failed or the release was unhealthy: not tried
+# again until a newer release); 2 could not try (download, backup, database start: tried again on the
+# next run) — review 0021 F1
+REFUSED=1
+RETRY=2
 
 log() {
   mkdir -p "$BDM_HOME"
@@ -32,18 +40,23 @@ say() { printf '%s\n' "$*"; log "$*"; }
 die() { say "HATA: $*"; exit 1; }
 read_file() { [ -f "$1" ] && cat "$1" || true; }
 
+valid_tag() {
+  # a tag goes into file paths and image names: letters, digits, . _ - only (review 0021 F12)
+  printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+}
+
 # --- the env file: names only -------------------------------------------------------------------
 check_env() {
   env_file="$BDM_HOME/.env"
   [ -f "$env_file" ] || die ".env yok: $env_file (deploy/env.example'dan kopyalayın)"
   missing=""
   for name in $REQUIRED; do
-    value=$(sed -n "s/^$name=//p" "$env_file" | tail -n 1)
+    value=$(sed -n "s/^$name=//p" "$env_file" | tail -n 1 | tr -d "\"' ")
     case "$value" in ""|CHANGE_ME) missing="$missing $name" ;; esac
   done
   [ -z "$missing" ] || die "eksik değer:$missing"
   mode=$(stat -c %a "$env_file" 2>/dev/null || echo 600)
-  [ "$mode" = 600 ] || die ".env izni $mode; 'chmod 600 $env_file' gerekli"
+  case "$mode" in 600|400) ;; *) die ".env izni $mode; 'chmod 600 $env_file' gerekli" ;; esac
 }
 
 # --- compose for one release ---------------------------------------------------------------------
@@ -55,6 +68,16 @@ compose() {
 
 image_version() {
   docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>/dev/null | sed -n 's/^APP_VERSION=//p' | head -n 1
+}
+
+resolve() {
+  # a name (main, branch-…) → the commit it points at now; prints nothing when it cannot be read
+  r_name=$1
+  docker pull -q "$REGISTRY/bdm-api:$r_name" >/dev/null 2>&1 || return 0
+  r_version=$(image_version "$REGISTRY/bdm-api:$r_name")
+  valid_tag "$r_version" && printf '%s\n' "$r_version"
+  # a branch name's local tag is not kept (the commit tag is); :main stays as the update's probe
+  [ "$r_name" = main ] || docker image rm "$REGISTRY/bdm-api:$r_name" >/dev/null 2>&1 || true
 }
 
 fetch_release() {
@@ -70,13 +93,22 @@ fetch_release() {
 }
 
 healthy() {
+  # every app service runs THIS release's image and is healthy, and ngrok runs (review 0021 F4)
   h_tag=$1
   h_end=$(( $(date +%s) + HEALTH_WAIT ))
   while :; do
     h_bad=""
-    for h_svc in $SERVICES; do
-      h_state=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "bdm-$h_svc-1" 2>/dev/null || echo missing)
-      [ "$h_state" = healthy ] || h_bad="$h_bad $h_svc=$h_state"
+    for h_svc in $SERVICES ngrok; do
+      h_seen=$(docker inspect -f '{{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "bdm-$h_svc-1" 2>/dev/null || echo "- missing")
+      h_image=${h_seen% *}
+      h_state=${h_seen##* }
+      if [ "$h_svc" = ngrok ]; then
+        [ "$h_state" = running ] || h_bad="$h_bad ngrok=$h_state"
+      elif [ "$h_image" != "$REGISTRY/bdm-$h_svc:$h_tag" ]; then
+        h_bad="$h_bad $h_svc=eski-kalıp"
+      else
+        [ "$h_state" = healthy ] || h_bad="$h_bad $h_svc=$h_state"
+      fi
     done
     [ -z "$h_bad" ] && return 0
     [ "$(date +%s)" -ge "$h_end" ] && { log "sağlıksız ($h_tag):$h_bad"; return 1; }
@@ -84,10 +116,12 @@ healthy() {
   done
 }
 
+db_running() { [ "$(docker inspect -f '{{.State.Status}}' bdm-db-1 2>/dev/null || true)" = running ]; }
+
 dump() {
-  # $1: file name prefix. Only when the database is running. Custom format (compressed, no pipe:
-  # a failing pg_dump fails the backup).
-  [ "$(docker inspect -f '{{.State.Status}}' bdm-db-1 2>/dev/null || true)" = running ] || return 0
+  # $1: file name prefix. The database must be running: a backup is never skipped silently (F5).
+  # Custom format (compressed, no pipe: a failing pg_dump fails the backup).
+  db_running || { log "yedek alınamadı: veritabanı çalışmıyor"; return 1; }
   mkdir -p "$BDM_HOME/backups"
   d_file="$BDM_HOME/backups/$1-$(date -u +%Y%m%dT%H%M%SZ).dump"
   if docker exec bdm-db-1 pg_dump -U bdm -d bdm --no-owner -Fc > "$d_file.part"; then
@@ -100,56 +134,83 @@ dump() {
   fi
 }
 
-# --- one release: fetch, backup, migrate, start, health; otherwise the previous one stays -------
+cleanup() {
+  # keep the running and the previous release; the others' images and files go (F3). Only images of
+  # this app are touched (their label), never another application's on this shared server.
+  for k_dir in "$BDM_HOME"/releases/*; do
+    [ -d "$k_dir" ] || continue
+    k_tag=$(basename "$k_dir")
+    [ "$k_tag" = "$(read_file "$BDM_HOME/current")" ] && continue
+    [ "$k_tag" = "$(read_file "$BDM_HOME/previous")" ] && continue
+    for k_svc in $SERVICES; do
+      docker image rm "$REGISTRY/bdm-$k_svc:$k_tag" >/dev/null 2>&1 || true
+    done
+    rm -rf "$k_dir"
+  done
+  docker image prune -f --filter label=org.bdm.app=bdm >/dev/null 2>&1 || true
+}
+
+# --- one release (a commit): fetch, backup, migrate, start, health; otherwise the previous stays ---
 deploy() {
   tag=$1
   current=$(read_file "$BDM_HOME/current")
-  fetch_release "$tag" || return 1
-  dump "pre-$tag" || { log "kurulmadı ($tag): yedek alınamadı"; return 1; }
-  compose "$tag" up -d --wait db >/dev/null 2>&1 || { log "kurulmadı ($tag): veritabanı başlamadı"; return 1; }
+  fetch_release "$tag" || return $RETRY
+  if [ -n "$current" ]; then
+    # the database of the running release, started if it was down, then backed up (F5)
+    db_running || compose "$current" up -d --wait db >/dev/null 2>&1 || { log "kurulmadı ($tag): veritabanı başlamadı"; return $RETRY; }
+    dump "pre-$tag" || { log "kurulmadı ($tag): yedek alınamadı"; return $RETRY; }
+  fi
+  compose "$tag" up -d --wait db >/dev/null 2>&1 || { log "kurulmadı ($tag): veritabanı başlamadı"; return $RETRY; }
   if ! compose "$tag" run --rm --no-deps api alembic upgrade head >> "$BDM_HOME/deploy.log" 2>&1; then
     log "kurulmadı ($tag): veritabanı güncellemesi başarısız; çalışan sürüm: ${current:-yok}"
-    return 1
+    return $REFUSED
   fi
-  compose "$tag" up -d --remove-orphans >/dev/null 2>&1 || true
-  if healthy "$tag"; then
+  d_ok=no
+  if compose "$tag" up -d --remove-orphans >/dev/null 2>&1; then
+    healthy "$tag" && d_ok=yes
+  else
+    log "kurulmadı ($tag): servisler başlatılamadı"
+  fi
+  if [ "$d_ok" = yes ]; then
     [ -n "$current" ] && [ "$current" != "$tag" ] && printf '%s\n' "$current" > "$BDM_HOME/previous"
     printf '%s\n' "$tag" > "$BDM_HOME/current"
     mkdir -p "$BDM_HOME/bin"
     cp "$BDM_HOME/releases/$tag/bdm.sh" "$BDM_HOME/bin/bdm.sh.new" && mv "$BDM_HOME/bin/bdm.sh.new" "$BDM_HOME/bin/bdm.sh"
-    say "kuruldu: $tag ($(image_version "$REGISTRY/bdm-api:$tag"))"
-    docker image prune -f >/dev/null 2>&1 || true
+    say "kuruldu: $tag"
+    cleanup
     return 0
   fi
   if [ -n "$current" ] && [ "$current" != "$tag" ]; then
     compose "$current" up -d --remove-orphans >/dev/null 2>&1 || true
     say "geri dönüldü: $tag sağlıksız; çalışan sürüm: $current"
   else
-    say "kurulmadı ($tag): sağlık denetimi başarısız; önceki sürüm yok"
+    say "kurulmadı ($tag): servisler başlamadı ya da sağlık denetimi başarısız; önceki sürüm yok"
   fi
-  return 1
+  return $REFUSED
 }
 
 # --- one run at a time ---------------------------------------------------------------------------
 lock() {
+  # the lock holds its owner's PID; it is stale only when that process is gone (F8)
   mkdir -p "$BDM_HOME"
   if ! mkdir "$BDM_HOME/lock" 2>/dev/null; then
-    # a lock older than 30 minutes is a crashed run
-    if [ -n "$(find "$BDM_HOME/lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
-      rm -rf "$BDM_HOME/lock" && mkdir "$BDM_HOME/lock" || exit 0
-    else
-      exit 0
+    l_pid=$(read_file "$BDM_HOME/lock/pid")
+    if [ -n "$l_pid" ] && kill -0 "$l_pid" 2>/dev/null; then
+      exit 0  # another run is working
     fi
+    rm -rf "$BDM_HOME/lock"
+    mkdir "$BDM_HOME/lock" 2>/dev/null || exit 0
   fi
-  trap 'rm -rf "$BDM_HOME/lock"' EXIT INT TERM
+  printf '%s\n' "$$" > "$BDM_HOME/lock/pid"
+  trap 'rm -rf "$BDM_HOME/lock"' EXIT
+  trap 'exit 1' INT TERM
 }
 
 update() {
   lock
   check_env
-  docker pull -q "$REGISTRY/bdm-api:main" >/dev/null 2>&1 || { log "main denetlenemedi (GHCR)"; exit 0; }
-  latest=$(image_version "$REGISTRY/bdm-api:main")
-  [ -n "$latest" ] || { log "main sürümü okunamadı"; exit 0; }
+  latest=$(resolve main)
+  [ -n "$latest" ] || { log "main denetlenemedi (GHCR)"; exit 0; }
   pinned=$(read_file "$BDM_HOME/pinned")
   if [ -n "$pinned" ]; then
     if [ "$(read_file "$BDM_HOME/waiting")" != "$latest" ]; then
@@ -159,8 +220,14 @@ update() {
     exit 0
   fi
   [ "$latest" = "$(read_file "$BDM_HOME/current")" ] && exit 0
-  [ "$latest" = "$(read_file "$BDM_HOME/failed")" ] && exit 0   # tried and refused: wait for the next one
-  if deploy "$latest"; then rm -f "$BDM_HOME/failed"; else printf '%s\n' "$latest" > "$BDM_HOME/failed"; fi
+  [ "$latest" = "$(read_file "$BDM_HOME/failed")" ] && exit 0   # refused: wait for a newer release
+  u_rc=0
+  deploy "$latest" || u_rc=$?
+  case $u_rc in
+    0) rm -f "$BDM_HOME/failed" ;;
+    "$REFUSED") printf '%s\n' "$latest" > "$BDM_HOME/failed" ;;
+    *) log "yeniden denenecek: $latest" ;;
+  esac
 }
 
 install_cron() {
@@ -182,7 +249,9 @@ restore() {
   current=$(read_file "$BDM_HOME/current")
   [ -n "$current" ] || die "kurulu sürüm yok"
   lock
-  dump "pre-restore" || true
+  db_running || compose "$current" up -d --wait db >/dev/null 2>&1 || die "veritabanı başlamadı"
+  # no copy of the database as it is now, no overwrite (review 0021 F6)
+  dump "pre-restore" || die "şimdiki veritabanının yedeği alınamadı; geri yükleme yapılmadı"
   compose "$current" stop web api >/dev/null 2>&1 || true
   docker exec bdm-db-1 dropdb -U bdm --force bdm && docker exec bdm-db-1 createdb -U bdm bdm \
     || die "veritabanı yeniden oluşturulamadı (önceki hali: backups/pre-restore-*)"
@@ -198,33 +267,44 @@ status() {
   printf 'çalışan: %s\n' "$(read_file "$BDM_HOME/current" | tr -d '\n')"
   printf 'sabit: %s\n' "$(read_file "$BDM_HOME/pinned" | tr -d '\n')"
   printf 'önceki: %s\n' "$(read_file "$BDM_HOME/previous" | tr -d '\n')"
+  printf 'reddedilen: %s\n' "$(read_file "$BDM_HOME/failed" | tr -d '\n')"
   for svc in db $SERVICES ngrok; do
     printf '%s: %s\n' "$svc" "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "bdm-$svc-1" 2>/dev/null || echo yok)"
   done
   tail -n 10 "$BDM_HOME/deploy.log" 2>/dev/null || true
 }
 
+install_or_pin() {
+  # $1: install | pin; $2: a name (main, branch-…) or a commit
+  i_cmd=$1; i_name=$2
+  valid_tag "$i_name" || die "geçersiz etiket: $i_name"
+  check_env
+  lock
+  mkdir -p "$BDM_HOME/bin" "$BDM_HOME/backups" "$BDM_HOME/releases"
+  i_tag=$(resolve "$i_name")
+  [ -n "$i_tag" ] || die "kalıp bulunamadı: bdm-api:$i_name (GHCR girişi ve etiket doğru mu?)"
+  i_rc=0
+  deploy "$i_tag" || i_rc=$?
+  [ "$i_rc" = 0 ] || exit 1
+  if [ "$i_cmd" = pin ]; then
+    printf '%s\n' "$i_name" > "$BDM_HOME/pinned"
+    rm -f "$BDM_HOME/waiting"
+    say "sabitlendi: $i_name ($i_tag); otomatik güncelleme 'bdm.sh unpin'e kadar bekler"
+  else
+    install_cron
+    say "crontab: güncelleme 5 dakikada bir, yedek her gece 03:17"
+  fi
+}
+
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case "$cmd" in
   check-env) check_env; say "ortam dosyası tamam" ;;
-  install)
-    check_env
-    lock
-    mkdir -p "$BDM_HOME/bin" "$BDM_HOME/backups" "$BDM_HOME/releases"
-    deploy "${1:-main}" || exit 1
-    install_cron
-    say "crontab: güncelleme 5 dakikada bir, yedek her gece 03:17"
-    ;;
+  install) install_or_pin install "${1:-main}" ;;
   update) update ;;
   pin)
     [ -n "${1:-}" ] || die "kullanım: bdm.sh pin <etiket>"
-    check_env
-    lock
-    deploy "$1" || exit 1
-    printf '%s\n' "$1" > "$BDM_HOME/pinned"
-    rm -f "$BDM_HOME/waiting"
-    say "sabitlendi: $1 (otomatik güncelleme 'bdm.sh unpin'e kadar bekler)"
+    install_or_pin pin "$1"
     ;;
   unpin)
     rm -f "$BDM_HOME/pinned" "$BDM_HOME/waiting" "$BDM_HOME/failed"
@@ -234,5 +314,5 @@ case "$cmd" in
   status) status ;;
   backup) backup ;;
   restore) restore "${1:-}" "${2:-}" ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,13p' "$0"; exit 2 ;;
 esac

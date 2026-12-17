@@ -12,6 +12,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 API_URL=http://api:8000
 RUN npm run build -w @bdm/web && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-bookworm-slim
+LABEL org.bdm.app=bdm
 ARG APP_VERSION=dev
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 API_URL=http://api:8000 APP_VERSION=$APP_VERSION
 WORKDIR /app/apps/web
