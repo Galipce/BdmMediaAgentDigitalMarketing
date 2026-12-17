@@ -166,6 +166,8 @@ def test_a_good_answer_is_kept_trimmed_and_deduplicated():
         # review F-4..F-6: a user part, an IP address, a bad port, a control character
         {"name": "A", "website": "https://paypal.example@evil.example", "why": "x", "sources": ["https://a.example"]},
         {"name": "A", "website": "https://203.0.113.7", "why": "x", "sources": ["https://a.example"]},
+        {"name": "A", "website": "https://127.1", "why": "x", "sources": ["https://a.example"]},
+        {"name": "A", "website": "https://a.example", "why": "x", "sources": ["https://0x7f.1/x"]},
         {"name": "A", "website": "https://a.example:abc", "why": "x", "sources": ["https://a.example"]},
         {"name": "A", "website": "https://a.example", "why": "x", "sources": ["https://a.example:99999/x"]},
         {"name": "A\nB", "website": "https://a.example", "why": "x", "sources": ["https://a.example"]},

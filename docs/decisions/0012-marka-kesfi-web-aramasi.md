@@ -44,6 +44,9 @@ katmanını insan kararına bağlar; ADR 0009/0011 analiz verisinin neye gidebil
   kategorilerde aynı anda başlayan aramaların hepsi modeli çağırır; yalnızca biri kaydedilir, diğerleri
   `DISCOVERY_LIMIT` alır. Fazladan maliyet aynı anda aranabilen kategori sayısıyla sınırlıdır; kabul
   edildi (review 0020 F-9).
+- Arama en fazla 5 sorguyla sınırlıdır; yarıda kalan (`pause_turn`) bir arama 5 sorguyu bitirmişse
+  devam ettirilmez ve "arama yapılamadı" ile biter (hak düşmez). Sınırı aşmamak bilerek seçildi;
+  VERIFY'da sıklığı izlenir (re-review 0020 R2-3).
 
 ## Alternatives considered
 - **Yalnızca modelin bilgisi:** ucuz ve hızlı; marka ve Instagram adları eski ya da uydurma olabilir —

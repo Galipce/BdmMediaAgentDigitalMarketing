@@ -125,6 +125,11 @@ def _control(value: str) -> bool:
 
 
 def _ip(host: str) -> bool:
+    """An IP address, also in a short or numeric form a browser accepts (`127.1`, `0x7f.1`): a site
+    name never ends in a label of digits or `0x…` (re-review R2-1)."""
+    last = host.rstrip(".").rsplit(".", 1)[-1].lower()
+    if last.isdigit() or last.startswith("0x"):
+        return True
     try:
         ipaddress.ip_address(host)
     except ValueError:

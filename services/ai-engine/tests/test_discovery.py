@@ -397,6 +397,8 @@ def test_the_structuring_call_has_no_tools_and_twenty_seconds():
     [
         "https://paypal.example@evil.example/giris",  # a user part hides the real host (F-4)
         "https://203.0.113.7/magaza",  # an IP address, not a site name (F-4)
+        "https://127.1/",  # short and numeric IP forms a browser accepts (R2-1)
+        "https://0x7f.1/",
         "https://a.example:abc/",  # a port that is not a number (F-5)
         "https://a.example:99999/",
         "https://a.example/\x07",  # a control character (F-6)
