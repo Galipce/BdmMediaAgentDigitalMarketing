@@ -31,6 +31,20 @@ olarak yapılandırılmıştır. Önizlemeler istemci tarafında sıfır gecikme
 - `services/ai-engine`, istemcilerden gelen ham metinleri doğrudan işletim sistemi komut satırına parametresiz iletemez; tüm FFmpeg komutları doğrulanmış argüman listeleriyle çalıştırılır.
 - Modüller arası veri transferinde doğrulanmamış ham JSON kullanılamaz; TypeScript tarafında Zod, Python tarafında Pydantic modelleri zorunludur.
 
+## Deployment (spec 0021, ADR 0013)
+- Panel ev sunucusunda (192.168.1.111) Compose projesi `bdm` olarak çalışır: `db` (PostgreSQL 17),
+  `api`, `ai-engine`, `web`, `ngrok`; her birinin bellek üst sınırı vardır, sunucu açılınca kendiliğinden
+  döner. Ev ağına yalnızca `web` açılır (`3100`, tanı için); HTTPS adresi `ngrok` kapsayıcısıdır.
+  Veritabanı, API ve ai-engine yalnızca Compose ağında görünür. API, istemci adresini yalnızca `web` ve
+  `ngrok`'un sabit adreslerinden gelen `X-Forwarded-For` ile okur (`TRUSTED_PROXIES`).
+- Kalıplar CI'da derlenir (`.github/workflows/images.yml`, `deploy/docker/*.Dockerfile`) ve GHCR'da durur;
+  sunucu derlemez. Sunucu `deploy/bdm.sh` ile yeni `:main` sürümünü kendisi çeker (crontab): yedek →
+  göç → yenileme → sağlık; olmazsa önceki sürüm. Dışarıdan sunucuya yönetim bağlantısı yoktur. Bir
+  sürümün `compose.yml` ve `bdm.sh` dosyaları o sürümün API kalıbındadır (`/deploy/`). Adımlar:
+  `docs/deploy.md`.
+- Göçler ileri gider, geri alınmaz; bu yüzden her göç bir önceki sürümün koduyla çalışabilecek şekilde
+  (geriye uyumlu) yazılır.
+
 ## Deliberately out of scope
 - Canlı yayın (live streaming) anlık video kurgusu (v1 kapsamı dışıdır; yüklenen veya çekilen videolar işlenir).
 - Otomatik reklam bütçesi harcama/kart çekimi (bütçe onayları her zaman marka tarafından manuel onaylanır).
