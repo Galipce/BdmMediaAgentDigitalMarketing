@@ -29,4 +29,6 @@ Hard rules:
   full ./scripts/check when the plan's build evidence already records it green at the reviewed
   commit; cite that line instead.
 Your final message is the review report, in the chat language of AGENTS.md; end with the segment
-handoff and stop. The human triages.
+handoff and stop. Triage follows the Approvals rule (AGENTS.md): start each finding with its severity and give
+it a verdict recommendation (real / noise / defer / investigate). For a plan check, follow
+prompts/review.md §Plan check.

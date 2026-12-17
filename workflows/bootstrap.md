@@ -10,7 +10,10 @@ LANGUAGE → INSPECT → INTERVIEW → GENERATE → VERIFY → REPORT
 0. **LANGUAGE.** The first question, asked in the language the human used to start the session:
    in which language to run the interview, and in which language to write the project documents
    (docs/, specs, plans, ADRs, reports). Two settings, because international teams often talk in
-   one language and document in another. The agent recommends (proposal rule); the answer is
+   one language and document in another. Answers given with the command (`/bootstrap chat=tr
+   docs=en mode=lite trivial=1`, e.g. from the VS Code extension) are taken at their gates
+   (`prompts/bootstrap.md`, "ANSWERS GIVEN WITH THE COMMAND").
+   The agent recommends (proposal rule); the answer is
    permanent — recorded in `AGENTS.md` (`Language:` line) and `docs/conventions.md` ("Language").
    The ANEW core and every protocol field (`Status:` values, `Approved by / on:`, `Source:`,
    template headings) stay English so the gates and `scripts/doctor` keep working.
@@ -32,9 +35,9 @@ LANGUAGE → INSPECT → INTERVIEW → GENERATE → VERIFY → REPORT
    **[GATE: human]** — your answers are the input; nothing is assumed.
 
 3. **GENERATE.** The agent fills `docs/*.md` from the interview, writes `scripts/check.conf`
-   (build/test/lint commands for your stack), sets the Mode and Language lines in `AGENTS.md`, and rewrites
+   (build/test/lint commands for your stack), sets the Mode, Approvals (default `auto`, ANEW-0013) and Language lines in `AGENTS.md`, and rewrites
    `AGENTS.md`'s project summary — **keeping the invariant rules block verbatim**, keeping the
-   "Start work" and "Language" sentences of the Operating mode section (values filled in), and
+   "Approvals", "Start work" and "Language" sentences of the Operating mode section (values filled in), and
    keeping the file ≤ 40 lines. For existing repos it may also propose toolchain steps for `.github/workflows/check.yml`.
    **Greenfield:** the commands need code, which rule 1 forbids here, so `check.conf` holds the
    planned steps and their `requires` lines as comments; the walking skeleton (step 5)
@@ -67,5 +70,5 @@ LANGUAGE → INSPECT → INTERVIEW → GENERATE → VERIFY → REPORT
    **[GATE: human]** — you approve the workspace before the first feature starts.
    The report ends with a handoff line that matches the chosen mode — never a generic pointer
    to the segment commands: **lite** → `Next: /new-feature "<feature>"` (it chains the segments
-   and asks at each gate); **strict** → `Next: /analyze "<feature>"` in an Analyst session.
+   and asks at each human gate); **strict** → `Next: /analyze "<feature>"` in an Analyst session.
    Changing an existing behavior → `/change "<request> <work item>"` in either mode.

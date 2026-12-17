@@ -3,6 +3,15 @@
 ```
 Read AGENTS.md and workflows/bootstrap.md. We are adapting this workspace to a real project.
 
+ANSWERS GIVEN WITH THE COMMAND (e.g. /bootstrap chat=tr docs=en mode=lite trivial=1, as the VS
+Code extension's Start screen builds it): each one is my decision at its gate — chat= and docs=
+answer LANGUAGE (a) and (b), mode= the operating mode (lite or strict), trivial= the
+trivial-change policy (1, 2 or 3, as numbered in 2.). Confirm them in one line, in the chat
+language, and do not ask them again. If what you find argues against a given answer (INSPECT shows
+a regulated domain, a mode that does not fit), say so once with your recommendation; the given
+answer stands unless I change it. One that is missing, unknown or malformed is asked as usual;
+every other question is asked as below.
+
 0. LANGUAGE — before anything else, in the language I used to start this session (English if
    unclear, with a note that any language is fine): ask (a) which language to conduct the
    interview in, (b) which language to write the project documents in (docs/, specs, plans,
@@ -28,16 +37,18 @@ Read AGENTS.md and workflows/bootstrap.md. We are adapting this workspace to a r
    trivial-change policy ("what do label/typo-level changes require?" —
    (1) PR + one reviewer, no spec [recommend this: cheap safety net]; (2) direct commit allowed on a trivial branch; (3) everything goes through a mini-spec
    [strictest]; write the answer to docs/git.md "Trivial changes") · operating mode (lite or
-   strict — recommend one based on team size and risk).
+   strict — recommend one based on team size and risk) · Approvals (auto: plan approval and
+   triage follow the independent reviewer's recommendation [recommend this]; human: four human
+   gates — ANEW-0013).
 3. GENERATE from my answers: fill every template in docs/ (architecture, domain, conventions,
    testing, security, git); write scripts/check.conf with real build/test/lint commands for this
-   stack; set the Mode and Language lines in AGENTS.md; rewrite the AGENTS.md project summary.
+   stack; set the Mode, Approvals and Language lines in AGENTS.md; rewrite the AGENTS.md project summary.
    Greenfield: those commands need code that does not exist yet (rule 1: no spec, no code), so
    write the planned steps and their requires lines as comments; the walking skeleton (5.)
    activates them. Commit the bootstrap output on branch chore/bootstrap (docs/git.md), never on
    the default branch.
    HARD RULES: the "Invariant rules" block in AGENTS.md is kept verbatim; the "Operating mode"
-   section keeps its "Start work" and "Language" lines (fill the values, keep the sentences);
+   section keeps its "Approvals", "Start work" and "Language" lines (fill the values, keep the sentences);
    AGENTS.md stays a signpost ≤ 40 lines — it POINTS to docs, it never copies them.
    RESOURCE HYGIENE for check.conf (docs/testing.md, Resource hygiene):
    a. Inventory — for each command, name every process it can leave behind (the categories in
@@ -79,7 +90,7 @@ Read AGENTS.md and workflows/bootstrap.md. We are adapting this workspace to a r
    creates the toolchain and activates the check.conf steps; its PLAN gate carries doctor's
    per-profile verdict (R-13) and its BUILD runs the residue test.
    End with the first command for the mode you set:
-   lite → Next: /new-feature "<feature>" (it chains the segments and asks at each gate);
+   lite → Next: /new-feature "<feature>" (it chains the segments and asks at each human gate);
    strict → Next: /analyze "<feature>" in an Analyst session. Do not recommend the segment
    commands in lite mode — /new-feature calls them.
 ```

@@ -1,6 +1,6 @@
 # Spec 0019 — Creator x Marka: marka alanları, iş birliği önerisi ve öneriye dayalı taslaklar
 
-- Status: Approved
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0019-plan.md`
 - Self-critique: done — G-1–G-8 önerilerin aynen kabulü (Galip Badem, 2026-12-16, "devam"); spec ve tasarım onayı: Galip Badem, 2026-12-16 ("onaylıyorum")
@@ -121,54 +121,54 @@ geçmişi.
   - Yerel işletme türündeki şirketler.
 
 ## Acceptance criteria
-- [ ] AC-1 — Editör ve Yönetici markaya ürün/hizmet, hedef kitle ve marka tonu girer, düzenler ve
+- [x] AC-1 — Editör ve Yönetici markaya ürün/hizmet, hedef kitle ve marka tonu girer, düzenler ve
   temizler; değerler baştaki/sondaki boşluklardan arındırılır; 300 karakter kabul, 301 karakter alan adıyla
   reddedilir ve marka değişmez; İzleyici alanları görür ama değiştiremez (istek reddedilir).
-- [ ] AC-2 — Analizi olan creator şirketinde Editör ya da Yönetici öneri hazırlar; öneri tam dört bölümle
+- [x] AC-2 — Analizi olan creator şirketinde Editör ya da Yönetici öneri hazırlar; öneri tam dört bölümle
   (uyum özetinde en az bir sayı, tam 3 içerik fikri, format ve sıklık, 2–4 ölçüt), analiz tarihi, üreten
   ve zamanla görünür; her rol okur; fiyat/bütçe alanı yoktur.
-- [ ] AC-3 — Analizi olmayan şirkette öneri istenince "Önce creator analizini başlatın" görünür, AI
+- [x] AC-3 — Analizi olmayan şirkette öneri istenince "Önce creator analizini başlatın" görünür, AI
   çağrılmaz, hak düşmez. Kullanılan analiz 30 günden eskiyse uyarı görünür ve öneri yine üretilir
   (29 gün: uyarı yok, 31 gün: uyarı var).
-- [ ] AC-4 — Yeniden üretilen öneri öncekinin yerini alır (markada tek öneri); marka silinince önerisi de
+- [x] AC-4 — Yeniden üretilen öneri öncekinin yerini alır (markada tek öneri); marka silinince önerisi de
   silinir; Instagram bağlantısı kaldırılınca ya da farklı hesapla yeniden bağlanınca şirketin bütün
   önerileri silinir; analiz aynı hesapla yenilenince öneriler kalır ve "önceki analize dayanıyor" notu
   görünür.
-- [ ] AC-5 — Şirket başına günde 10 öneri: 11. istek reddedilir ve kalan hak 0 görünür; gün Türkiye
+- [x] AC-5 — Şirket başına günde 10 öneri: 11. istek reddedilir ve kalan hak 0 görünür; gün Türkiye
   saatine göre döner; 60 saniyeyi aşan üretim zaman aşımıdır; başarısız üretim (zaman aşımı, servis
   hatası, ret, biçim dışı çıktı) hak düşürmez,
   sabit mesaj gösterir, önceki öneriyi bozmaz; AI'ın ham çıktısı ne ekranda ne logda görünür.
-- [ ] AC-6 — Aynı marka için aynı anda ikinci öneri isteği "Bu marka için öneri hazırlanıyor" ile
+- [x] AC-6 — Aynı marka için aynı anda ikinci öneri isteği "Bu marka için öneri hazırlanıyor" ile
   reddedilir; farklı markalar için eşzamanlı istekler birbirini engellemez. Üretim sürerken marka silinir
   ya da Instagram bağlantısı kaldırılır/başka hesaba bağlanırsa sonuç kaydedilmez ve hak düşmez.
-- [ ] AC-7 — AI'a giden öneri isteği yalnızca R-9'daki alanları taşır: markanın notu, iletişim kişileri,
+- [x] AC-7 — AI'a giden öneri isteği yalnızca R-9'daki alanları taşır: markanın notu, iletişim kişileri,
   e-posta adresleri, Instagram erişim bilgisi, ham gönderi ve gönderi açıklaması yoktur; fazla alan AI
   tarafında reddedilir.
-- [ ] AC-8 — Öneri varken taslak formunda "Öneriye dayandır" işaretli gelir; işaretliyken AI'a önerinin
+- [x] AC-8 — Öneri varken taslak formunda "Öneriye dayandır" işaretli gelir; işaretliyken AI'a önerinin
   uyum özeti ve içerik fikirleri de gider ve taslakta dayandığı öneri zamanı görünür; işaretsizken ve öneri
   yokken (seçenek görünmez) AI isteği 0013'tekiyle aynıdır (yeni marka alanları dahil değil). Öneri
   sonradan yenilenince var olan taslak değişmez. Öneri yalnızca Türkçedir; taslak dili TR/EN kalır.
-- [ ] AC-9 — Öneriye dayalı taslak 0013–0016'daki gibi Taslak durumunda doğar; yalnızca Yönetici onaylar;
+- [x] AC-9 — Öneriye dayalı taslak 0013–0016'daki gibi Taslak durumunda doğar; yalnızca Yönetici onaylar;
   günlük 30 taslak sınırı ortaktır; hiçbir şey kendiliğinden gönderilmez.
-- [ ] AC-10 — İzleyici öneri hazırlayamaz (kontrol yok, istek reddedilir); başka şirketin markası ve
+- [x] AC-10 — İzleyici öneri hazırlayamaz (kontrol yok, istek reddedilir); başka şirketin markası ve
   önerisi "şirket yok" ile reddedilir; yerel işletme şirketinde yeni alanlar, öneri ve "Öneriye dayandır"
   yoktur.
-- [ ] AC-11 — Ekran durumları (marka formu, öneri, taslak formu, Creator x Marka sekmesindeki marka
+- [x] AC-11 — Ekran durumları (marka formu, öneri, taslak formu, Creator x Marka sekmesindeki marka
   listesi) tasarımdaki metinlerle görünür; akış klavyeyle tamamlanır, "hazırlanıyor" ve sonuç duyurulur,
   telefonda tek sütun, otomatik erişilebilirlik taramasında ihlal yoktur.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 1 (review 1 → fix-1) |
+| Review findings: real / noise / deferred | 4 / 2 / 4 (review 1–2 + VERIFY 1; investigate 3 → SHIP'te insan gözlemi; B-064, B-065, B-066, B-067) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (ev sunucusunda 0020 dal derlemesiyle çalışıyor) |
