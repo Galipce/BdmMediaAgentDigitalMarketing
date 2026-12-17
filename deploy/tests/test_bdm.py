@@ -1,0 +1,312 @@
+"""Spec 0021 (plan step 4): deploy/bdm.sh against a fake `docker` (deploy/tests/fakes). No network, no
+real Docker: each test builds a server home (BDM_HOME) and reads what the script did (AC-4..AC-7, AC-9)
+and checks the compose file's rules (AC-2, AC-3)."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+DEPLOY = Path(__file__).resolve().parents[1]
+SCRIPT = DEPLOY / "bdm.sh"
+FAKES = DEPLOY / "tests" / "fakes"
+COMPOSE = (DEPLOY / "compose.yml").read_text(encoding="utf-8")
+SH = shutil.which("sh") or "sh"
+
+SECRETS = {
+    "POSTGRES_PASSWORD": "pg-secret-0021-xyz",
+    "JWT_SECRET": "jwt-secret-0021-xyz-long-enough-for-tests",
+    "EXTERNAL_TOKEN_KEY": "token-key-0021-xyz",
+    "AI_ENGINE_TOKEN": "ai-token-0021-xyz-long-enough-32-chars",
+    "ANTHROPIC_API_KEY": "sk-ant-0021-xyz",
+    "NGROK_URL": "example.ngrok-free.dev",
+    "NGROK_AUTHTOKEN": "ngrok-token-0021-xyz",
+}
+
+
+@dataclass
+class Server:
+    home: Path
+    fake: Path
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            **os.environ,
+            "PATH": f"{FAKES}{os.pathsep}{os.environ['PATH']}",
+            "BDM_HOME": str(self.home),
+            "HOME": str(self.home.parent),
+            "FAKE": str(self.fake),
+            "BDM_HEALTH_WAIT": "0",
+        }
+        return subprocess.run([SH, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
+
+    def file(self, name: str) -> str:
+        p = self.home / name
+        return p.read_text(encoding="utf-8").strip() if p.exists() else ""
+
+    def calls(self) -> list[str]:
+        p = self.fake / "calls"
+        return p.read_text(encoding="utf-8").splitlines() if p.exists() else []
+
+    def switch(self, name: str, *lines: str) -> None:
+        (self.fake / name).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+    def log(self) -> str:
+        return self.file("deploy.log")
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> Server:
+    for f in FAKES.iterdir():
+        f.chmod(0o755)
+    home, fake = tmp_path / "bdm", tmp_path / "fake"
+    home.mkdir()
+    fake.mkdir()
+    env = home / ".env"
+    env.write_text("".join(f"{k}={v}\n" for k, v in SECRETS.items()), encoding="utf-8")
+    env.chmod(0o600)
+    s = Server(home, fake)
+    s.switch("main_version", "aaa111")
+    return s
+
+
+def installed(s: Server, tag: str = "main") -> None:
+    r = s.run("install", tag)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+# --- install and the automatic update (AC-5) -----------------------------------------------------
+
+
+def test_install_runs_the_release_and_adds_the_crontab_lines(server: Server):
+    installed(server)
+    assert server.file("current") == "main"
+    assert server.file("releases/main/compose.yml") == "compose of main"
+    assert server.file("bin/bdm.sh").endswith("# bdm of main")
+    cron = server.file("../fake/crontab").splitlines()
+    assert any(line.startswith("*/5 * * * * sh ") and line.endswith("update >/dev/null 2>&1 # bdm") for line in cron)
+    assert any(line.startswith("17 3 * * * sh ") and line.endswith("backup >/dev/null 2>&1 # bdm") for line in cron)
+    # installing again keeps one copy of the lines
+    installed(server)
+    assert len([x for x in server.file("../fake/crontab").splitlines() if x.endswith("# bdm")]) == 2
+
+
+def test_update_installs_new_main_digest(server: Server):
+    installed(server)
+    server.switch("main_version", "bbb222")
+    r = server.run("update")
+    assert r.returncode == 0, r.stderr
+    assert server.file("current") == "bbb222"
+    assert server.file("previous") == "main"
+    calls = server.calls()
+    order = [i for i, c in enumerate(calls) if "pg_dump" in c or "alembic upgrade head" in c or " up -d --remove-orphans" in c]
+    kinds = ["pg_dump" if "pg_dump" in calls[i] else "alembic" if "alembic" in calls[i] else "up" for i in order]
+    assert kinds[-3:] == ["pg_dump", "alembic", "up"]  # backup before migration, migration before start (G-3)
+    assert "kuruldu: bbb222" in server.log()
+
+
+def test_update_skips_when_digest_unchanged(server: Server):
+    installed(server)
+    server.switch("main_version", "bbb222")
+    server.run("update")
+    before = len(server.calls())
+    assert server.run("update").returncode == 0
+    new = server.calls()[before:]
+    assert all("compose" not in c and "pg_dump" not in c for c in new)
+
+
+# --- pin (AC-6) -------------------------------------------------------------------------------------
+
+
+def test_pinned_tag_blocks_automatic_update(server: Server):
+    installed(server)
+    r = server.run("pin", "branch-feature-0020-marka-kesfi")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert server.file("current") == server.file("pinned") == "branch-feature-0020-marka-kesfi"
+    server.switch("main_version", "ccc333")
+    server.run("update")
+    server.run("update")
+    assert server.file("current") == "branch-feature-0020-marka-kesfi"
+    waits = [line for line in server.log().splitlines() if "bekliyor: sabit sürüm" in line]
+    assert len(waits) == 1 and "ccc333" in waits[0]  # said once per new main release
+
+
+def test_unpin_installs_latest_main(server: Server):
+    installed(server)
+    server.run("pin", "branch-x")
+    server.switch("main_version", "ddd444")
+    r = server.run("unpin")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert server.file("pinned") == ""
+    assert server.file("current") == "ddd444"
+
+
+def test_a_failed_pin_does_not_pin(server: Server):
+    installed(server)
+    server.switch("migrate_fail", "branch-bad")
+    assert server.run("pin", "branch-bad").returncode == 1
+    assert server.file("pinned") == "" and server.file("current") == "main"
+
+
+# --- a release that fails stays out (AC-7) ----------------------------------------------------------
+
+
+def test_failed_migration_keeps_previous(server: Server):
+    installed(server)
+    server.switch("main_version", "eee555")
+    server.switch("migrate_fail", "eee555")
+    assert server.run("update").returncode == 0  # cron: the failure is logged, not raised
+    assert server.file("current") == "main"
+    assert server.file("../fake/running") == "main"  # the services were never switched
+    assert "kurulmadı (eee555): veritabanı güncellemesi başarısız; çalışan sürüm: main" in server.log()
+    # the refused release is not retried every five minutes
+    before = len(server.calls())
+    server.run("update")
+    assert not any("alembic" in c for c in server.calls()[before:])
+
+
+def test_unhealthy_release_rolls_back(server: Server):
+    installed(server)
+    server.switch("main_version", "fff666")
+    server.switch("unhealthy", "fff666")
+    server.run("update")
+    assert server.file("current") == "main"
+    assert server.file("../fake/running") == "main"
+    assert "geri dönüldü: fff666 sağlıksız; çalışan sürüm: main" in server.log()
+
+
+def test_backup_before_migration(server: Server):
+    installed(server)
+    server.switch("main_version", "ggg777")
+    server.switch("dump_fail")
+    server.run("update")
+    assert server.file("current") == "main"
+    assert "kurulmadı (ggg777): yedek alınamadı" in server.log()
+    assert not any("alembic" in c and "ggg777" in c for c in server.calls())
+
+
+def test_a_missing_image_is_not_installed(server: Server):
+    installed(server)
+    server.switch("main_version", "hhh888")
+    server.switch("missing", "ghcr.io/galipce/bdm-web:hhh888")
+    server.run("update")
+    assert server.file("current") == "main"
+    assert "kalıp indirilemedi: bdm-web:hhh888" in server.log()
+
+
+# --- secrets (AC-4) ---------------------------------------------------------------------------------
+
+
+def test_check_env_names_missing_without_values(server: Server):
+    env = server.home / ".env"
+    env.write_text(f"POSTGRES_PASSWORD={SECRETS['POSTGRES_PASSWORD']}\nJWT_SECRET=CHANGE_ME\n", encoding="utf-8")
+    r = server.run("check-env")
+    assert r.returncode == 1
+    out = r.stdout + r.stderr + server.log()
+    assert "JWT_SECRET" in out and "ANTHROPIC_API_KEY" in out and "NGROK_AUTHTOKEN" in out
+    assert "POSTGRES_PASSWORD" not in out.split("eksik değer:")[1]  # the set one is not named
+    assert SECRETS["POSTGRES_PASSWORD"] not in out
+
+
+def test_env_file_must_be_owner_only(server: Server):
+    server.switch("mode", "644")
+    r = server.run("check-env")
+    assert r.returncode == 1 and "chmod 600" in r.stdout
+
+
+def test_no_secret_values_in_logs_or_calls(server: Server):
+    installed(server)
+    server.switch("main_version", "iii999")
+    server.run("update")
+    server.run("backup")
+    seen = server.log() + "\n".join(server.calls())
+    for value in SECRETS.values():
+        if value != SECRETS["NGROK_URL"]:
+            assert value not in seen
+
+
+def test_no_secret_values_in_deploy_files():
+    """Only names reach the repo: env.example holds placeholders; compose takes values from the env file."""
+    example = (DEPLOY / "env.example").read_text(encoding="utf-8")
+    for line in example.splitlines():
+        if line and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            assert value in {"CHANGE_ME"} or "example" in value, name
+    assert not re.search(r"(sk-ant-|ghp_|github_pat_|AKIA)[A-Za-z0-9]", COMPOSE)
+    for dockerfile in (DEPLOY / "docker").iterdir():
+        text = dockerfile.read_text(encoding="utf-8")
+        assert "ANTHROPIC_API_KEY" not in text and "SECRET" not in text and ".env" not in text, dockerfile.name
+
+
+# --- backups (AC-9) ---------------------------------------------------------------------------------
+
+
+def test_backup_keeps_seven_days(server: Server):
+    installed(server)
+    backups = server.home / "backups"
+    old, recent = backups / "daily-old.dump", backups / "daily-recent.dump"
+    old.write_text("x")
+    recent.write_text("x")
+    now = time.time()
+    os.utime(old, (now - 8 * 86400, now - 8 * 86400))
+    os.utime(recent, (now - 5 * 86400, now - 5 * 86400))
+    assert server.run("backup").returncode == 0
+    names = sorted(p.name for p in backups.iterdir())
+    assert "daily-old.dump" not in names and "daily-recent.dump" in names
+    assert any(n.startswith("daily-") and n != "daily-recent.dump" for n in names)
+
+
+def test_restore_asks_for_yes_then_migrates_and_starts(server: Server):
+    installed(server)
+    dump = server.home / "local.dump"
+    dump.write_text("PGDMP")
+    assert server.run("restore", str(dump)).returncode == 1  # no --yes, nothing happens
+    assert not any("pg_restore" in c for c in server.calls())
+    r = server.run("restore", str(dump), "--yes")
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = server.calls()
+    steps = [c for c in calls if any(k in c for k in ("pre-restore", "pg_dump", "dropdb", "createdb", "pg_restore", "alembic", " up -d"))]
+    joined = " ".join(steps)
+    assert joined.index("dropdb") < joined.index("pg_restore") < joined.rindex("alembic") < joined.rindex(" up -d")
+    assert any(p.name.startswith("pre-restore-") for p in (server.home / "backups").iterdir())
+    # the given file is what goes back, not the backup taken just before
+    assert (server.fake / "restored").read_text(encoding="utf-8").strip() == "PGDMP"
+
+
+# --- the compose file (AC-2, AC-3) -----------------------------------------------------------------
+
+
+def _service_block(name: str) -> str:
+    m = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z-]+:\n|^[a-z]+:)", COMPOSE, re.DOTALL | re.MULTILINE)
+    assert m, name
+    return m.group(1)
+
+
+def test_compose_publishes_only_web():
+    assert COMPOSE.count("ports:") == 1
+    assert '"3100:3000"' in _service_block("web")
+    for svc in ("db", "api", "ai-engine", "ngrok"):
+        assert "ports:" not in _service_block(svc), svc
+
+
+def test_compose_has_memory_limits():
+    limits = {svc: re.search(r"mem_limit: (\d+)m", _service_block(svc)) for svc in ("db", "api", "ai-engine", "web", "ngrok")}
+    assert all(limits.values()), limits
+    assert sum(int(m.group(1)) for m in limits.values() if m) <= 1200
+    for svc in ("db", "api", "ai-engine", "web", "ngrok"):
+        assert "<<: *common" in _service_block(svc)  # restart: unless-stopped (AC-1)
+    assert "restart: unless-stopped" in COMPOSE
+
+
+def test_each_service_gets_only_its_secrets():
+    assert "ANTHROPIC_API_KEY" in _service_block("ai-engine")
+    assert "ANTHROPIC_API_KEY" not in _service_block("api") and "ANTHROPIC_API_KEY" not in _service_block("web")
+    assert "environment" not in _service_block("web")
+    assert "env_file" not in COMPOSE  # values are picked by name, never the whole file

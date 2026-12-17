@@ -1,0 +1,51 @@
+#!/bin/sh
+# Spec 0021 tests: a fake `docker` for deploy/bdm.sh. Records every call in $FAKE/calls and answers
+# from files in $FAKE (scenario switches). No network, no real Docker.
+printf 'docker %s | BDM_TAG=%s\n' "$*" "${BDM_TAG:-}" >> "$FAKE/calls"
+has() { [ -f "$FAKE/$1" ] && grep -qxF "$2" "$FAKE/$1"; }
+tag_of() { printf '%s' "${1##*:}"; }
+case "$1" in
+  pull)
+    image=$3
+    has missing "$image" && exit 1
+    exit 0 ;;
+  image)
+    if [ "$2" = inspect ]; then
+      image=$5; tag=$(tag_of "$image")
+      if [ "$tag" = main ]; then v=$(cat "$FAKE/main_version" 2>/dev/null); else v=$tag; fi
+      [ -n "$v" ] && printf 'PATH=/usr/bin\nAPP_VERSION=%s\n' "$v"
+      exit 0
+    fi
+    exit 0 ;;  # image prune
+  run)
+    image=$5; file=$6; tag=$(tag_of "$image")
+    if [ "$file" = /deploy/compose.yml ]; then printf 'compose of %s\n' "$tag"; else printf '#!/bin/sh\n# bdm of %s\n' "$tag"; fi
+    exit 0 ;;
+  inspect)
+    name=$4
+    if [ "$name" = bdm-db-1 ]; then [ -f "$FAKE/no_db" ] && exit 1; echo running; exit 0; fi
+    running=$(cat "$FAKE/running" 2>/dev/null)
+    if has unhealthy "$running"; then echo unhealthy; else echo healthy; fi
+    exit 0 ;;
+  exec)
+    shift
+    stdin=no
+    [ "$1" = -i ] && { shift; stdin=yes; }
+    case "$2" in
+      pg_dump) [ -f "$FAKE/dump_fail" ] && exit 1; printf 'PGDMP-%s\n' "$(cat "$FAKE/running" 2>/dev/null)"; exit 0 ;;
+      pg_restore) [ -f "$FAKE/restore_fail" ] && exit 1; cat > "$FAKE/restored"; exit 0 ;;
+      *) [ "$stdin" = yes ] && cat > /dev/null; exit 0 ;;
+    esac ;;
+  compose)
+    for a in "$@"; do
+      case "$a" in
+        run) has migrate_fail "${BDM_TAG:-}" && exit 1; exit 0 ;;
+        up)
+          case " $* " in *" db "*) exit 0 ;; esac
+          printf '%s\n' "${BDM_TAG:-}" > "$FAKE/running"; exit 0 ;;
+        stop) exit 0 ;;
+      esac
+    done
+    exit 0 ;;
+esac
+exit 0

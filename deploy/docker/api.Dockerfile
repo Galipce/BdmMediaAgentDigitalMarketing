@@ -6,6 +6,8 @@ WORKDIR /srv
 COPY services/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --no-create-home app
 COPY services/api/ .
+# the release's own compose file and server script (bdm.sh reads them from this image)
+COPY deploy/compose.yml deploy/bdm.sh /deploy/
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 USER app

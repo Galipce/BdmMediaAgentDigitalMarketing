@@ -19,7 +19,9 @@ docs
 workflows
 prompts
 adapters
-deploy
+deploy/*
+!deploy/compose.yml
+!deploy/bdm.sh
 scripts
 LICENSES
 *.md
