@@ -9,7 +9,9 @@ Nothing here logs a category, an analysis text or a found brand.
 
 from __future__ import annotations
 
+import ipaddress
 import re
+import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -88,41 +90,77 @@ def body_categories(body: Any) -> list[str]:
     return out
 
 
-def model_input(category: str, analysis: CreatorAnalysis) -> dict[str, Any]:
+def model_input(category: str, analysis: CreatorAnalysis) -> dict[str, Any] | None:
     """R-5, ADR 0012 madde 2: the category, the analysis's niche, topics and audience summary, the
-    market. Named field by field: nothing else of the analysis (captions, numbers, posts) can pass."""
-    text = analysis.body.get("text", {}) if isinstance(analysis.body, dict) else {}
-    topics = [t for t in text.get("topics", []) if isinstance(t, str) and t.strip()][:6]
+    market. Named field by field: nothing else of the analysis (captions, numbers, posts) can pass.
+    None when the stored analysis has no niche or no topic: the caller answers ANALYSIS_MISSING before
+    the model is asked (review F-10)."""
+    text = analysis.body.get("text") if isinstance(analysis.body, dict) else None
+    text = text if isinstance(text, dict) else {}
+    raw_topics = text.get("topics")
+    topics = [t for t in (raw_topics if isinstance(raw_topics, list) else []) if isinstance(t, str) and t.strip()][:6]
+    niche = text.get("niche")
     audience = text.get("audience")
+    if not isinstance(niche, str) or not niche.strip() or not topics:
+        return None
     return {
         "category": category,
         "market": "TR",
         "analysis": {
-            "niche": str(text.get("niche", "")),
+            "niche": niche,
             "topics": topics,
             "audience": audience if isinstance(audience, str) and audience.strip() else None,
         },
     }
 
 
+def u16_len(value: str) -> int:
+    """The length the web counts (JavaScript strings are UTF-16), so a stored text passes its schema
+    (review F-5)."""
+    return len(value.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def _control(value: str) -> bool:
+    return any(unicodedata.category(c) == "Cc" for c in value)
+
+
+def _ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def _https(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     url = value.strip()
-    if not url.startswith("https://") or len(url) > URL_MAX or unstorable(url) or any(c.isspace() for c in url):
+    if not url.startswith("https://") or u16_len(url) > URL_MAX or unstorable(url) or _control(url):
+        return None
+    if any(c.isspace() for c in url):
         return None
     try:
-        host = urlsplit(url).hostname
+        parts = urlsplit(url)
+        host = parts.hostname
+        parts.port  # noqa: B018 - raises ValueError on a port that is not a number in range
     except ValueError:
         return None
-    return url if host and "." in host else None
+    # a host name with a dot; no user part (`https://a.example@b.example`), no IP address (review F-4)
+    if not host or "." not in host or "@" in parts.netloc or _ip(host):
+        return None
+    return url
 
 
-def _text(value: Any, limit: int) -> str | None:
+def _text(value: Any, limit: int, *, collapse: bool = False) -> str | None:
+    """Trimmed text within `limit` UTF-16 units and without control characters; a reason's line
+    breaks and tabs become single spaces, a name keeps none (review F-5, F-6)."""
     if not isinstance(value, str):
         return None
-    value = value.strip()
-    return value if value and len(value) <= limit and not unstorable(value) else None
+    value = " ".join(value.split()) if collapse else value.strip()
+    if not value or unstorable(value) or u16_len(value) > limit or _control(value):
+        return None
+    return value
 
 
 def model_output(answer: Any) -> list[dict[str, Any]] | None:
@@ -137,7 +175,7 @@ def model_output(answer: Any) -> list[dict[str, Any]] | None:
         if not isinstance(item, dict):
             continue
         name = _text(item.get("name"), NAME_MAX)
-        why = _text(item.get("why"), WHY_MAX)
+        why = _text(item.get("why"), WHY_MAX, collapse=True)
         website = _https(item.get("website"))
         raw_sources = item.get("sources")
         sources: list[str] = []

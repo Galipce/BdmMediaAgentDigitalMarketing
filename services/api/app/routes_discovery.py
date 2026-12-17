@@ -198,6 +198,8 @@ def search_brands(
     linked_at = conn.linked_at if conn else None
     ig_user_id = analysis.ig_user_id
     payload = model_input(category, analysis)
+    if payload is None:
+        raise discovery_error("ANALYSIS_MISSING")  # an unusable stored analysis asks nothing (review F-10)
     started = claim_run(db, ws_id, key)  # committed: no lock is held during the AI call
     deadline = _Deadline(TIMEOUT_SECONDS - SAVE_MARGIN_SECONDS)
     outcome = "error"

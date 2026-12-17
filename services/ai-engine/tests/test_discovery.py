@@ -293,6 +293,8 @@ def test_real_search_request_shape_pause_turn_and_returned_urls():
     assert "format" not in calls[0]["output_config"]  # citations cannot go with structured output (A-1)
     assert calls[0]["model"] == "claude-opus-5-5"
     assert calls[1]["messages"][1] == {"role": "assistant", "content": first}  # sent back unchanged
+    assert calls[1]["tools"][0]["max_uses"] == 4  # one query was used before the pause (review F-2)
+    assert all(0 < c["timeout"] <= 55.0 for c in calls)
     assert reply.stop_reason == "end_turn" and reply.searches == 2
     assert reply.urls == ["https://atlasaktif.example/hakkimizda", "https://lumitayt.example"]
     assert reply.text and reply.text.startswith("Atlas Aktif")
@@ -317,3 +319,110 @@ class _Stub:
 
     def complete(self, *, system: str, user: str, schema: dict[str, Any]) -> outreach.ModelReply:
         raise AssertionError("not reached")
+
+
+# --- review F-2..F-7: the query cap across pauses, the time budget, links and texts ----------------
+
+
+def _searches(n: int) -> list[dict[str, Any]]:
+    return [{"type": "server_tool_use", "name": "web_search", "id": f"s{i}", "input": {"query": "q"}} for i in range(n)]
+
+
+def test_the_five_queries_hold_across_paused_turns():
+    """F-2: each continuation asks only for the queries left; with none left the turn is not continued."""
+    sdk = _sdk([_msg("pause_turn", _searches(3)), _msg("pause_turn", _searches(2)), _msg("end_turn", [])])
+    reply = discovery.AnthropicDiscoveryClient(sdk=sdk).search(system="S", user="U")
+    calls = sdk.beta.messages.calls
+    assert [c["tools"][0]["max_uses"] for c in calls] == [5, 2]
+    assert reply.searches == 5 and reply.stop_reason == "pause_turn"
+    with pytest.raises(outreach.DraftFailure) as e:
+        discovery.discover(discovery.DiscoveryRequest.model_validate(REQUEST), _Stub(reply))
+    assert e.value.code == "AI_BAD_OUTPUT"
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_each_search_call_gets_only_the_time_left(monkeypatch: pytest.MonkeyPatch):
+    """F-3: the 55 s are for all search calls together; a continuation is clamped, and one with under
+    5 s left is not started (AI_TIMEOUT), so ai-engine does not work on after the API's 88 s."""
+    clock = _Clock()
+    monkeypatch.setattr(discovery.time, "monotonic", clock)
+
+    class Slow(FakeMessages):
+        def create(self, **kw: Any) -> SimpleNamespace:
+            clock.now += 30.0
+            return super().create(**kw)
+
+    messages = Slow([_msg("pause_turn", []), _msg("pause_turn", []), _msg("end_turn", [])])
+    sdk = SimpleNamespace(beta=SimpleNamespace(messages=messages))
+    with pytest.raises(outreach.DraftFailure) as e:
+        discovery.AnthropicDiscoveryClient(sdk=sdk).search(system="S", user="U")
+    assert e.value.code == "AI_TIMEOUT"
+    assert [c["timeout"] for c in messages.calls] == [55.0, 25.0]  # the third would have had no time left
+
+
+def test_the_structuring_call_has_no_tools_and_twenty_seconds():
+    """F-7: the real structuring call: structured output, no tools, the SDK with a 20 s timeout."""
+    reply = SimpleNamespace(
+        stop_reason="end_turn",
+        content=[],
+        usage=SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0),
+    )
+    messages = FakeMessages([reply])
+    options: list[dict[str, Any]] = []
+    inner = SimpleNamespace(beta=SimpleNamespace(messages=messages))
+
+    class Sdk:
+        beta = SimpleNamespace(messages=FakeMessages([]))
+
+        def with_options(self, **kw: Any) -> SimpleNamespace:
+            options.append(kw)
+            return inner
+
+    discovery.AnthropicDiscoveryClient(sdk=Sdk()).complete(system="S", user="U", schema=discovery.OUTPUT_SCHEMA)
+    assert options == [{"timeout": 20.0}]
+    (call,) = messages.calls
+    assert "tools" not in call
+    assert call["output_config"]["format"] == {"type": "json_schema", "schema": discovery.OUTPUT_SCHEMA}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://paypal.example@evil.example/giris",  # a user part hides the real host (F-4)
+        "https://203.0.113.7/magaza",  # an IP address, not a site name (F-4)
+        "https://a.example:abc/",  # a port that is not a number (F-5)
+        "https://a.example:99999/",
+        "https://a.example/\x07",  # a control character (F-6)
+    ],
+)
+def test_a_link_with_a_user_part_an_ip_or_a_bad_port_is_refused(url: str):
+    assert discovery.normalize_url(url) is None
+
+
+def test_names_and_reasons_without_control_characters_counted_as_the_web_counts():
+    """F-5, F-6: a name with a line break is dropped; a reason's line breaks become spaces; lengths are
+    UTF-16 units (an emoji counts two), so a stored text always passes the web schema."""
+    returned = {"https://atlasaktif.example/hakkimizda"}
+
+    def out(**over: Any) -> list[str]:
+        item = brand(sources=["https://atlasaktif.example/hakkimizda"], **over)
+        reply = outreach.ModelReply("end_turn", json.dumps({"brands": [item]}), {})
+        return [b.name for b in discovery.validate_output(reply, returned).brands]
+
+    assert out(name="Atlas\nAktif") == []
+    assert out(name="Atlas\u0085Aktif") == []
+    why = "Tayt  üretiyor.\n\tİş birliği yapıyor."
+    reply = outreach.ModelReply(
+        "end_turn", json.dumps({"brands": [brand(why=why, sources=["https://atlasaktif.example/hakkimizda"])]}), {}
+    )
+    assert discovery.validate_output(reply, returned).brands[0].why == "Tayt üretiyor. İş birliği yapıyor."
+    emoji = "\U0001f600"
+    assert out(name=emoji * 40) == [emoji * 40]  # 80 UTF-16 units
+    assert out(name=emoji * 41) == []

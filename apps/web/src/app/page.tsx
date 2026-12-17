@@ -575,7 +575,10 @@ CTA: ${generatedStory.callToAction}`;
             workspace={workspace}
             initialBrandId={openBrand}
             initialDraft={brandDraft}
-            onOpenCreator={() => setActiveTab("creator")}
+            onOpenCreator={() => {
+              setBrandDraft(null); // review F-8: a found brand fills the form once
+              setActiveTab("creator");
+            }}
             onDenied={refreshMe}
             onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
             gmailReturn={gmailReturn}

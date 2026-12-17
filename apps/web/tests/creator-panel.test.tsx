@@ -251,7 +251,7 @@ describe("Creator x Marka — brand discovery in the analysis (spec 0020)", () =
     const analysis = await findByTestId(v.container, "creator-analysis");
     const section = await findByTestId(analysis, "category-discovery");
     await tick();
-    const rows = [...section.querySelectorAll("[data-testid='discovery-category'] h3")].map((h) => h.textContent);
+    const rows = [...section.querySelectorAll("[data-testid='discovery-category'] h4")].map((h) => h.textContent);
     assert.deepEqual(rows, ["Kahvaltılık ürünler", "Kahve"]);
     fireEvent.click([...section.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Marka bul"))!);
     await tick();

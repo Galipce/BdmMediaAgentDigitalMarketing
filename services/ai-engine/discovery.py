@@ -20,11 +20,13 @@ answer; only the outcome, token counts and the number of searches.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
 import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
@@ -37,9 +39,10 @@ from outreach import DraftFailure, ModelReply, classify_error, unstorable
 logger = logging.getLogger("ai_engine.discovery")
 
 MODEL = outreach.MODEL
-SEARCH_TIMEOUT_SECONDS = 55.0  # the search has a 90 s budget in services/api (R-4, plan R-6)
-STRUCTURE_TIMEOUT_SECONDS = 20.0
-MAX_SEARCHES = 5  # G-7
+SEARCH_TIMEOUT_SECONDS = 55.0  # all search calls together; the API gives the model 88 s (R-4, plan R-6)
+STRUCTURE_TIMEOUT_SECONDS = 20.0  # 55 + 20 = 75 s < 88 s
+MIN_CALL_SECONDS = 5.0  # a continuation with less time left than this is not started (review F-3)
+MAX_SEARCHES = 5  # G-7: for the whole search, across paused turns (review F-2)
 MAX_CONTINUES = 2  # pause_turn: the paused turn is sent back unchanged at most this often
 SEARCH_MAX_TOKENS = 6000
 BRANDS_MAX = 5
@@ -182,24 +185,49 @@ class DiscoveryClient(Protocol):
     def complete(self, *, system: str, user: str, schema: dict[str, Any]) -> ModelReply: ...
 
 
+def u16_len(value: str) -> int:
+    """The length the web counts (JavaScript strings are UTF-16), so a stored text passes its schema."""
+    return len(value.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def _control(value: str) -> bool:
+    return any(unicodedata.category(c) == "Cc" for c in value)
+
+
+def _ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def normalize_url(url: str) -> str | None:
-    """An https URL as compared and stored: no fragment, no trailing slash on the path."""
+    """An https URL as compared and stored: no fragment, no trailing slash on the path. A host name
+    with a dot; no user part (`https://a.example@b.example`), no IP address, a valid port, no control
+    character (review F-4, F-5, F-6)."""
     url = url.strip()
-    if not url.startswith("https://") or len(url) > URL_MAX or unstorable(url) or any(c.isspace() for c in url):
+    if not url.startswith("https://") or u16_len(url) > URL_MAX or unstorable(url) or _control(url):
+        return None
+    if any(c.isspace() for c in url):
         return None
     try:
         parts = urlsplit(url)
+        host = parts.hostname
+        parts.port  # noqa: B018 - raises ValueError on a port that is not a number in range
     except ValueError:
         return None
-    if not parts.hostname or "." not in parts.hostname:
+    if not host or "." not in host or "@" in parts.netloc or _ip(host):
         return None
     path = parts.path.rstrip("/")
     return f"https://{parts.netloc}{path}" + (f"?{parts.query}" if parts.query else "")
 
 
-def _ok(value: str, limit: int) -> str | None:
-    value = value.strip()
-    if not value or len(value) > limit or unstorable(value):
+def _ok(value: str, limit: int, *, collapse: bool = False) -> str | None:
+    """Trimmed text within `limit` UTF-16 units and without control characters; a reason's line
+    breaks and tabs become single spaces, a name keeps none (review F-5, F-6)."""
+    value = " ".join(value.split()) if collapse else value.strip()
+    if not value or unstorable(value) or u16_len(value) > limit or _control(value):
         return None
     return value
 
@@ -231,7 +259,7 @@ def validate_output(reply: ModelReply, returned: set[str]) -> DiscoveryResult:
     handles: set[str] = set()
     for item in structured.brands:
         name = _ok(item.name, NAME_MAX)
-        why = _ok(item.why, WHY_MAX)
+        why = _ok(item.why, WHY_MAX, collapse=True)
         website = normalize_url(item.website)
         sources: list[str] = []
         for raw in item.sources:
@@ -316,8 +344,11 @@ class AnthropicDiscoveryClient:
         end = time.monotonic() + SEARCH_TIMEOUT_SECONDS
         stop: str | None = None
         for _ in range(MAX_CONTINUES + 1):
-            if time.monotonic() >= end:
+            left = end - time.monotonic()
+            if left < MIN_CALL_SECONDS:
                 raise DraftFailure("AI_TIMEOUT")
+            if searches >= MAX_SEARCHES:
+                break  # a paused turn with no query left is not continued; it ends as AI_BAD_OUTPUT
             try:
                 response = self.sdk.beta.messages.create(
                     model=MODEL,
@@ -331,11 +362,12 @@ class AnthropicDiscoveryClient:
                         {
                             "type": "web_search_20250305",
                             "name": "web_search",
-                            "max_uses": MAX_SEARCHES,
+                            "max_uses": MAX_SEARCHES - searches,
                             "user_location": {"type": "approximate", "country": "TR"},
                         }
                     ],
                     messages=messages,
+                    timeout=min(left, SEARCH_TIMEOUT_SECONDS),
                 )
             except DraftFailure:
                 raise

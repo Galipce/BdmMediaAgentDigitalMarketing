@@ -34,6 +34,16 @@ katmanını insan kararına bağlar; ADR 0009/0011 analiz verisinin neye gidebil
 - Yanıt süresi uzar (arama + yazım); 90 sn sınırı, aşınca hak düşmez.
 - Alkol, tütün, kumar/bahis, kripto yatırım ve reçeteli ilaç dışlaması istemle sağlanır; panel bunu
   ayrıca doğrulayamaz (VERIFY gözlemi).
+- Kaynak kuralı yalnızca kaynak adreslerini bağlar; markanın web sitesi adresi modelin yazdığıdır. Bir
+  web sayfası sahte bir "resmi site" yazdırabilir (LLM01 kalıntı riski). Bunu iki katman daraltır:
+  yalnızca https, ana makine adında nokta, kullanıcı bölümü (`https://a.example@b.example`) ve IP adresi
+  yok; bağlantı yalnızca yeni sekmede açılır, panel adrese istek atmaz (SSRF yok). Sitenin kaynaklardan
+  biriyle aynı alan adında olması şart koşulmadı: gerçek markaları da elerdi. Son kontrol "Marka olarak
+  ekle"deki insandır (review 0020 F-4).
+- Günlük sınır AI çağrısından önce denetlenir, başarıdan sonra sayılır. Son hak için farklı
+  kategorilerde aynı anda başlayan aramaların hepsi modeli çağırır; yalnızca biri kaydedilir, diğerleri
+  `DISCOVERY_LIMIT` alır. Fazladan maliyet aynı anda aranabilen kategori sayısıyla sınırlıdır; kabul
+  edildi (review 0020 F-9).
 
 ## Alternatives considered
 - **Yalnızca modelin bilgisi:** ucuz ve hızlı; marka ve Instagram adları eski ya da uydurma olabilir —

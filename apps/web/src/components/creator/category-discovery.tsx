@@ -181,7 +181,7 @@ export function CategoryDiscovery({ workspaceId, writer, api = discoveryApi, onD
     return (
       <div key={c.category} style={row} data-testid="discovery-category">
         <div style={head}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{c.category}</h3>
+          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{c.category}</h4>
           {mine ? (
             <button type="button" aria-disabled="true" style={smallButton(busyButton)}>Aranıyor…</button>
           ) : (

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import routes_discovery
 from app.clock import now_utc, set_clock
 from app.discovery_rules import model_output
-from app.models import DiscoveryDailyUsage, DiscoveryResult, DiscoveryRun
+from app.models import CreatorAnalysis, DiscoveryDailyUsage, DiscoveryResult, DiscoveryRun
 from app.outreach_rules import turkey_day
 from tests.discovery_flow import FOUND, discovery_world
 
@@ -163,8 +163,49 @@ def test_a_good_answer_is_kept_trimmed_and_deduplicated():
         {"name": "A", "website": "https://localhost", "why": "x", "sources": ["https://a.example"]},
         {"name": "A", "website": "https://a.example", "why": "x", "sources": ["https://a .example"]},
         {"name": "A", "website": "https://a.example", "why": "x", "sources": "https://a.example"},
+        # review F-4..F-6: a user part, an IP address, a bad port, a control character
+        {"name": "A", "website": "https://paypal.example@evil.example", "why": "x", "sources": ["https://a.example"]},
+        {"name": "A", "website": "https://203.0.113.7", "why": "x", "sources": ["https://a.example"]},
+        {"name": "A", "website": "https://a.example:abc", "why": "x", "sources": ["https://a.example"]},
+        {"name": "A", "website": "https://a.example", "why": "x", "sources": ["https://a.example:99999/x"]},
+        {"name": "A\nB", "website": "https://a.example", "why": "x", "sources": ["https://a.example"]},
+        {"name": "A\u0085B", "website": "https://a.example", "why": "x", "sources": ["https://a.example"]},
+        {"name": "\U0001f600" * 41, "website": "https://a.example", "why": "x", "sources": ["https://a.example"]},
         "metin",
     ],
 )
 def test_an_item_breaking_a_rule_is_dropped(item):
     assert model_output({"brands": [item]}) == []
+
+
+def test_a_reason_s_line_breaks_become_spaces_and_lengths_count_as_the_web_counts():
+    """Review F-5, F-6: 80 UTF-16 units is the most a name may have (an emoji counts two)."""
+    item = {**FOUND["brands"][0], "name": "\U0001f600" * 40, "why": "Filtre  kahve.\n\tİş birliği yapıyor."}
+    (out,) = model_output({"brands": [item]})
+    assert out["name"] == "\U0001f600" * 40
+    assert out["why"] == "Filtre kahve. İş birliği yapıyor."
+
+
+def test_an_unusable_stored_analysis_asks_nothing(api_client: TestClient, db_session: Session, fixed_now):
+    """Review F-10: an analysis without a niche or topics is refused as missing; no model, no slot."""
+    with discovery_world() as d:
+        row = db_session.get(CreatorAnalysis, d.ws_id)
+        body = dict(row.body)
+        for broken in ({**body["text"], "topics": "Kahvaltı"}, {**body["text"], "niche": " "}):
+            row.body = {**body, "text": broken}
+            db_session.commit()
+            r = d.search()
+            assert r.status_code == 409 and r.json()["error"]["code"] == "ANALYSIS_MISSING"
+        assert d.ai.payloads == []
+        db_session.expire_all()
+        assert db_session.query(DiscoveryDailyUsage).count() == 0
+        assert db_session.query(DiscoveryRun).count() == 0
+
+
+def test_a_body_that_is_not_json_is_the_general_validation_error(api_client: TestClient, db_session: Session, fixed_now):
+    """Review F-12 (plan A-2): a body that is not JSON at all gets the API's general 422 before the
+    route runs; JSON of the wrong shape is CATEGORY_NOT_FOUND (above). Either way the model is not asked."""
+    with discovery_world() as d:
+        r = d.w.s.editor.post(d.url, content=b"{kategori", headers={"Content-Type": "application/json"})
+        assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_FAILED"
+        assert d.ai.payloads == []
