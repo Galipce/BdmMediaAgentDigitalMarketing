@@ -1,4 +1,5 @@
 import hmac
+import logging
 import os
 import re
 import uuid
@@ -17,6 +18,21 @@ import creator
 import discovery
 import outreach
 import proposal
+
+
+def configure_logging() -> None:
+    """The model outcome lines (outcome, token and search counts; never prompt or answer text) reach the
+    container log. Without a handler Python drops INFO records, so cost could not be measured (plan 0020 H1)."""
+    log = logging.getLogger("ai_engine")
+    if not any(getattr(h, "_bdm", False) for h in log.handlers):
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+        handler._bdm = True  # type: ignore[attr-defined]
+        log.addHandler(handler)
+    log.setLevel(logging.INFO)
+
+
+configure_logging()
 
 app = FastAPI(title="BDM Media AI Engine", version="0.1.0")
 
