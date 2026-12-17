@@ -1,6 +1,6 @@
 # Spec 0020 — Creator x Marka: kategoriye göre marka keşfi
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0020-plan.md`
 - Self-critique: done — G-1–G-9 önerilerin aynen kabulü; spec onayı: Galip Badem, 2026-12-17 ("onaylıyorum")
@@ -102,43 +102,43 @@ hesabını Meta üzerinden okumak, otomatik marka oluşturma ya da gönderim.
   - Önerideki video fikirlerini zenginleştirmek (seçenek B) — gerçek önerilerden sonra ayrı karar.
 
 ## Acceptance criteria
-- [ ] AC-1 — Editör ve Yönetici bir kategoride "Marka bul" der; en fazla 5 marka ad, Instagram adı (varsa),
+- [x] AC-1 — Editör ve Yönetici bir kategoride "Marka bul" der; en fazla 5 marka ad, Instagram adı (varsa),
   https web sitesi, "neden uygun" ve en az bir https kaynakla gelir; kaynağı olmayan öneri gösterilmez.
-- [ ] AC-2 — AI'a giden istek yalnızca R-5'teki alanları taşır; açıklamalar, istatistikler, erişim bilgisi,
+- [x] AC-2 — AI'a giden istek yalnızca R-5'teki alanları taşır; açıklamalar, istatistikler, erişim bilgisi,
   marka notları, iletişim kişileri ve üye e-postaları taşınmaz.
-- [ ] AC-3 — Şirket başına günde 10 arama (Türkiye saati); 11. istek reddedilir ve kalan hak görünür;
+- [x] AC-3 — Şirket başına günde 10 arama (Türkiye saati); 11. istek reddedilir ve kalan hak görünür;
   başarısız arama hak düşürmez; aynı kategoride aynı anda ikinci arama reddedilir; 90 saniyeyi aşan arama
   zaman aşımıdır.
-- [ ] AC-4 — Hatalar (R-6) sabit sebep ve Türkçe mesajla görünür; hiçbirinde önceki sonuç bozulmaz.
+- [x] AC-4 — Hatalar (R-6) sabit sebep ve Türkçe mesajla görünür; hiçbirinde önceki sonuç bozulmaz.
   Sonuç bulunamazsa "sonuç bulunamadı" durumu görünür.
-- [ ] AC-5 — Kategori başına yalnızca son sonuç saklanır, arayanı ve zamanı gösterir; Instagram bağlantısı
+- [x] AC-5 — Kategori başına yalnızca son sonuç saklanır, arayanı ve zamanı gösterir; Instagram bağlantısı
   kaldırılınca ya da başka hesaba bağlanınca sonuçlar silinir; yenilenen analizde olmayan kategorinin
   sonucu silinir.
-- [ ] AC-6 — Panelde aynı ad ya da Instagram adıyla olan marka "Markalarda var" görünür ve markanın
+- [x] AC-6 — Panelde aynı ad ya da Instagram adıyla olan marka "Markalarda var" görünür ve markanın
   sayfasına götürür; eklenemez.
-- [ ] AC-7 — "Marka olarak ekle" formu ad, Instagram adı, web sitesi ve kategoriyle dolu açar; kaydedince
+- [x] AC-7 — "Marka olarak ekle" formu ad, Instagram adı, web sitesi ve kategoriyle dolu açar; kaydedince
   marka oluşur (0012/0019 kuralları, BR-1) ve sayfası açılır; vazgeçilirse hiçbir şey oluşmaz; sonuç
   "Markalarda var" olur.
-- [ ] AC-8 — İzleyici sonuçları görür, arayamaz ve marka ekleyemez (kontrol yok, istek reddedilir); başka
+- [x] AC-8 — İzleyici sonuçları görür, arayamaz ve marka ekleyemez (kontrol yok, istek reddedilir); başka
   şirketin sonuçları hiçbir istekte görünmez; görülemeyen şirket "şirket yok" gibi yanıtlanır.
-- [ ] AC-9 — Web'den gelen içerikteki yönergeler çıktıyı değiştirmez; biçime uymayan ya da https olmayan
+- [x] AC-9 — Web'den gelen içerikteki yönergeler çıktıyı değiştirmez; biçime uymayan ya da https olmayan
   bağlantı taşıyan öneri atılır; model cevabı ve web içeriği loglanmaz.
-- [ ] AC-10 — Ekranlar durumları tasarımdaki gibi gösterir; akış klavyeyle tamamlanır; "aranıyor" ve sonuç
+- [x] AC-10 — Ekranlar durumları tasarımdaki gibi gösterir; akış klavyeyle tamamlanır; "aranıyor" ve sonuç
   duyurulur; otomatik erişilebilirlik denetimi ihlal göstermez; telefonda tek sütun. VERIFY'da insan gerçek
   bir arama yapar ve bir markayı ekler.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 3 (review 1 → fix-1, review 2 → fix-2, sunucu gözlemi S-1 → fix-3) |
+| Review findings: real / noise / deferred | 13 / 5 / 0 (review 1–3 + VERIFY; investigate 1 (R2-3) → SHIP'te insan gözlemi; review 3 iki notu noise) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 1 (S-1: sonuç satırları log'a düşmüyordu; ev sunucusunda bulundu, fix-3) |
