@@ -25,4 +25,5 @@ Hard rules:
 - Output: the criterion ↔ evidence table, gaps listed explicitly, each with severity and a
   recommended action. A claim without evidence is a gap.
 Your final message is the VERIFY report, in the chat language of AGENTS.md; end with the segment
-handoff and stop. You never ship, merge, or move a spec. The human decides.
+handoff and stop. You never ship, merge, or move a spec. Triage follows the Approvals rule (AGENTS.md): give each finding a
+severity and a verdict recommendation; ship is the human's.

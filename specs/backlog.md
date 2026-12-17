@@ -1,7 +1,8 @@
 # Backlog — deferred findings
 
-Findings a human triaged as **defer**: real, but fixed later by decision (`workflows/feature-development.md`,
-step 7). Nothing lands here without that decision; noise is rejected in the triage record, not parked here.
+Findings triaged as **defer**: real, but fixed later by decision (`workflows/feature-development.md`,
+step 7) — a human's, or `auto` by the Approvals rule (a Low/Info finding still reported after
+fix-2 lands here with `Deferred by: auto`). Nothing lands here without that decision; noise is rejected in the triage record, not parked here.
 
 - A criterion moved out at the ship gate (R-08, `→ moved to B-<n>`) lands here too, by the
   human's ship decision; the entry names the spec and criterion.
@@ -10,7 +11,7 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
 
 <!-- Format (labels stay English):
 - **B-<n>** — <finding, one line> — Source: spec <NNNN>, review round <n> (<file:line>) — Severity: <…>
-  — Recommendation: <the reviewer's action> — Deferred by: <name>, <YYYY-MM-DD>, <why>
+  — Recommendation: <the reviewer's action> — Deferred by: <name, or auto>, <YYYY-MM-DD>, <why>
   A decision deferred at bootstrap (its REPORT) uses Source: bootstrap <YYYY-MM-DD>.
 -->
 
@@ -64,3 +65,5 @@ step 7). Nothing lands here without that decision; noise is rejected in the tria
 - **B-062** — `apps/web/scripts/secret-scan.mjs` Instagram sırlarını kapsamıyor: `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` değeri enjekte edilip web paketinde aranmıyor; AC-3 "web paketinde bulunmaz" kanıtı yalnızca kaynak taramasına dayanıyor (sızıntı yok) — Source: spec 0018, verify round 1 (G-3) — Severity: Low — Recommendation: 0014'teki Google kalıbıyla Instagram değişkenleri secret-scan'e eklenir; enjekte edilen değer paket çıktısında aranır — Deferred by: Galip Badem, 2026-12-15, kodda sızıntı yok, kanıt eksik
 - **B-063** — Instagram erişim süresi uyarısının tam 10 gün sınırı test edilmiyor (web testi 8,98 günle, paylaşılan sabit `INSTAGRAM_EXPIRY_WARNING_DAYS = 10` ayrıca) — Source: spec 0018, verify round 1 (G-5) — Severity: Info — Recommendation: `instagram-connection.test.tsx`'e 10,0 ve 9,99 gün kenar durumları — Deferred by: Galip Badem, 2026-12-15, yalnızca ekran uyarısı, güvenlik etkisi yok
 - **B-068** — Instagram bağlantısı yalnızca gerekli izinlerin VAR olduğunu denetler; Meta yapılandırması fazladan izin (mesaj, yorum, yayın, reklam) verirse token yazma yetkisiyle saklanır ve fark edilmez — Source: spec 0018 Revision 2, review round 4 (NIT-5, services/api/app/routes_instagram.py `REQUIRED_PERMISSIONS <= grant.permissions`) — Severity: Low — Recommendation: izin verilen küme (allow-list: `instagram_basic`, `instagram_manage_insights`, `business_management`) dışında izin varsa bağlantı reddedilir ya da uyarı gösterilir; O-1 (mesaj izni çıkarılabiliyor mu) sonucu belli olunca karar verilir — Deferred by: Galip Badem, 2026-12-16, spec "eksik izin"i reddediyor; fazlası gerçek kurulumda elle denetlenir (O-7)
+- **B-069** — `deploy/bdm.sh` kilidi: dizin `mkdir` ile alınıp PID sonra yazıldığı için, aradaki mikrosaniyelik pencerede gelen ikinci çalışma boş PID'i bayat sayıp kilidi alabilir — Source: spec 0021, review round 2 (R2-2, deploy/bdm.sh `lock`) — Severity: Low — Recommendation: boş PID "yeni alındı" sayılır (kısa bekleyip yeniden okunur) + test — Deferred by: Galip Badem, 2026-12-17, cron tek satırdan 5 dakikada bir çalışıyor; pratikte oluşmaz
+- **B-070** — `deploy/bdm.sh`: canlı ama takılı bir çalışma (ör. ev bağlantısında donan `docker pull`) kilidi bırakmaz, sonraki güncellemeler bekler; çöken bir çalışmanın PID'i başka sürece geçerse kilit canlı görünür — Source: spec 0021, review round 2 (R2-3) — Severity: Low — Recommendation: `pull` ve `compose` adımlarına `timeout`; `docs/deploy.md`'ye "güncellemeler durursa `~/bdm/lock/pid`'e bakın" — Deferred by: Galip Badem, 2026-12-17, durum `deploy.log`'da ve `bdm.sh status`'ta görünür; F8'in bilinçli takası

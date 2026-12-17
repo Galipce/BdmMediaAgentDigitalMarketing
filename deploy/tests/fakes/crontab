@@ -1,0 +1,3 @@
+#!/bin/sh
+# Spec 0021 tests: a fake `crontab` (-l prints, - replaces) kept in $FAKE/crontab.
+if [ "$1" = -l ]; then cat "$FAKE/crontab" 2>/dev/null || exit 1; else cat > "$FAKE/crontab"; fi

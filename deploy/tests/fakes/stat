@@ -1,0 +1,4 @@
+#!/bin/sh
+# Spec 0021 tests: `stat -c %a <file>` answers $FAKE/mode (default 600), so the file-mode rule is
+# testable on any machine.
+cat "$FAKE/mode" 2>/dev/null || echo 600
