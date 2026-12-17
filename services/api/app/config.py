@@ -1,4 +1,5 @@
 import os
+import re
 
 
 def get_database_url() -> str:
@@ -110,3 +111,13 @@ def get_token_key() -> bytes | None:
     except (binascii.Error, ValueError):
         return None
     return key if len(key) == 32 else None
+
+
+_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def get_app_version() -> str:
+    """Spec 0021 G-1: the running release (the image's commit), shown by /health. A value that is
+    not a plain tag reads as the default, so nothing else can reach the response."""
+    value = os.environ.get("APP_VERSION", "").strip()
+    return value if _VERSION_RE.match(value) else "0.1.0"

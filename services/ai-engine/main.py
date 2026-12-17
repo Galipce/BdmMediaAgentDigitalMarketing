@@ -25,12 +25,22 @@ class HealthResponse(BaseModel):
     timestamp: str
 
 
+_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def app_version() -> str:
+    """Spec 0021 G-1: the running release (the image's commit); anything but a plain tag reads as the
+    default."""
+    value = os.environ.get("APP_VERSION", "").strip()
+    return value if _VERSION_RE.match(value) else "0.1.0"
+
+
 @app.get("/health", response_model=HealthResponse)
 def health_check() -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="ai-engine",
-        version="0.1.0",
+        version=app_version(),
         timestamp=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
 
