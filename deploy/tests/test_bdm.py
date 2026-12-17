@@ -45,7 +45,7 @@ class Server:
             "FAKE": str(self.fake),
             "BDM_HEALTH_WAIT": "0",
         }
-        return subprocess.run([SH, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run([SH, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, check=False)
 
     def file(self, name: str) -> str:
         p = self.home / name
