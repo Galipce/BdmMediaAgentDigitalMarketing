@@ -226,3 +226,58 @@ describe("Brand detail (spec 0012)", () => {
     unmount();
   });
 });
+
+describe("Brand detail — proposal fields (spec 0019 AC-1)", () => {
+  it("'Bilgiler' shows product/service, target audience and tone to every role; empty ones read as empty", () => {
+    const lumen = brand("b2", "Lumen", "negotiating", {
+      product: "Vegan cilt bakım serisi; serum ve nemlendirici",
+      audience: "25–34 yaş, şehirde yaşayan, sade rutin arayan kadınlar",
+      tone: "",
+    });
+    for (const canWrite of [true, false]) {
+      const { container, unmount } = renderDetail({ brand: lumen, canWrite, canDelete: false });
+      const info = container.querySelector("section[aria-labelledby='bd-info']")!;
+      const pairs = [...info.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+      const byLabel = Object.fromEntries(pairs);
+      assert.equal(byLabel["Ürün/hizmet"], "Vegan cilt bakım serisi; serum ve nemlendirici");
+      assert.equal(byLabel["Hedef kitle"], "25–34 yaş, şehirde yaşayan, sade rutin arayan kadınlar");
+      assert.equal(byLabel["Marka tonu ve değerleri"], "—"); // an empty field reads as the other empty fields
+      assert.equal(Boolean(byText(container, "Düzenle")), canWrite);
+      unmount();
+    }
+  });
+});
+
+describe("Brand page — the collaboration proposal section (spec 0019 AC-11)", () => {
+  it("opened from the Creator x Marka list: the brand's page first, the proposal under 'Bilgiler'", async () => {
+    const { fakeProposal, proposalOf, proposalState } = await import("./creator-fixtures.ts");
+    const p = fakeProposal(proposalState({ proposal: proposalOf() }));
+    const { api } = fakeApi([LAVANTA]);
+    const toCreator: string[] = [];
+    const v = render(
+      React.createElement(BrandsPanel, { workspace: wsOf("viewer"), api, proposals: p.api, initialBrandId: "b1", onOpenCreator: () => toCreator.push("x") }),
+    );
+    const detail = await findByTestId(v.container, "brand-detail");
+    const card = await findByTestId(detail, "proposal-card");
+    await tick();
+    const info = detail.querySelector("section[aria-labelledby='bd-info']")!;
+    assert.ok(info.compareDocumentPosition(card) & 4); // the proposal comes after "Bilgiler"
+    assert.match(card.textContent!, /Kitlenin %46'sı/);
+    assert.deepEqual(p.log, ["get"]);
+    v.unmount();
+  });
+
+  it("no analysis yet: the proposal section points to the Creator x Marka tab", async () => {
+    const { fakeProposal, proposalState } = await import("./creator-fixtures.ts");
+    const p = fakeProposal(proposalState({ analysisGeneratedAt: null }));
+    const toCreator: string[] = [];
+    const v = render(
+      React.createElement(BrandsPanel, { workspace: wsOf("editor"), api: fakeApi([LAVANTA]).api, proposals: p.api, initialBrandId: "b1", onOpenCreator: () => toCreator.push("x") }),
+    );
+    const card = await findByTestId(v.container, "proposal-card");
+    await tick();
+    fireEvent.click(byText(card, "Creator x Marka sekmesine git")!);
+    assert.deepEqual(toCreator, ["x"]);
+    v.unmount();
+  });
+});

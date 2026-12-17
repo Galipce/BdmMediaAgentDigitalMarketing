@@ -8,6 +8,7 @@ Instagram's return carries no session cookie (`SameSite=Strict`): who started th
 single-use, 10-minute `oauth_states` row of provider "instagram", and the role is read again then. A
 personal account or a missing permission stores nothing (R-3). Reconnecting with another account deletes
 the old analysis; the same account keeps it (G-8). Removing deletes the token and the analysis (R-5).
+Spec 0019 R-7: the company's brand proposals go with the analysis in both cases.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ from .creator_rules import REQUIRED_PERMISSIONS, creator_error
 from .db import get_db
 from .instagram_client import NOT_PROFESSIONAL_CODE, InstagramClient, InstagramFailure, get_instagram_client
 from .models import (
+    BrandProposal,
+    BrandProposalRun,
     CreatorAnalysis,
     CreatorAnalysisRun,
     InstagramConnection,
@@ -53,6 +56,13 @@ def creator_workspace(db: Session, member: Member, workspace_id: str) -> tuple[W
     if ws.kind != "creator":
         raise workspace_not_found()  # R-1: a local business has no Instagram connection here
     return ws, role
+
+
+def drop_proposals(db: Session, ws_id: str) -> None:
+    """Spec 0019 R-7, G-7: the proposals are built on the analysis; they go with it. A running proposal
+    loses its run row and finds the connection changed when it tries to save."""
+    db.query(BrandProposal).filter(BrandProposal.workspace_id == ws_id).delete(synchronize_session=False)
+    db.query(BrandProposalRun).filter(BrandProposalRun.workspace_id == ws_id).delete(synchronize_session=False)
 
 
 def linked_by_active(db: Session, conn: InstagramConnection) -> bool:
@@ -245,6 +255,7 @@ def oauth_callback(
         if old.ig_user_id != account_id:
             # G-8: another account: the old analysis belongs to the old account
             db.query(CreatorAnalysis).filter(CreatorAnalysis.workspace_id == ws.id).delete(synchronize_session=False)
+            drop_proposals(db, ws.id)
         db.delete(old)
         db.flush()
     db.add(
@@ -281,6 +292,7 @@ def remove_connection(workspace_id: str, member: Member = Depends(current_member
     # R-5: the token and the analysis go together; a running analysis finds its connection gone (G-8)
     db.query(CreatorAnalysis).filter(CreatorAnalysis.workspace_id == ws.id).delete(synchronize_session=False)
     db.query(CreatorAnalysisRun).filter(CreatorAnalysisRun.workspace_id == ws.id).delete(synchronize_session=False)
+    drop_proposals(db, ws.id)
     db.commit()
     logger.info("instagram remove outcome=ok")
     return {"connection": connection_view(db, None)}

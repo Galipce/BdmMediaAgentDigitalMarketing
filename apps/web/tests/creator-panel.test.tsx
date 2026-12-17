@@ -223,3 +223,20 @@ describe("Creator analysis screen (spec 0018)", () => {
     v.unmount();
   });
 });
+
+describe("Creator x Marka — the brands below the analysis (spec 0019)", () => {
+  it("the brand list sits under the analysis; a brand opens on the Markalar tab", async () => {
+    const f = fakeCreator(igConnection(), READY, {}, [{ id: "b1", name: "Lumen Kozmetik", proposalAt: null, basedOnPreviousAnalysis: false }]);
+    const opened: string[] = [];
+    const v = render(
+      React.createElement(CreatorPanel, { workspace: wsOf("viewer"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, navigate: noop, now: NOW, onOpenBrand: (id: string) => opened.push(id) }),
+    );
+    const list = await findByTestId(v.container, "creator-brands");
+    const analysis = await findByTestId(v.container, "creator-analysis");
+    assert.ok(analysis.compareDocumentPosition(list) & 4); // DOCUMENT_POSITION_FOLLOWING: the list comes after
+    await tick();
+    fireEvent.click(button(list, "Lumen Kozmetik")!);
+    assert.deepEqual(opened, ["b1"]);
+    v.unmount();
+  });
+});

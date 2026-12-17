@@ -258,3 +258,39 @@ def test_unavailable_without_configuration(api_client: TestClient, db_session: S
         monkeypatch.setenv("INSTAGRAM_CONFIG_ID", CONFIG_ID)
         monkeypatch.setenv("EXTERNAL_TOKEN_KEY", "kisa")
         assert s.manager.post(f"{ig_url(s.ws['id'])}/connect").status_code == 503
+
+
+def test_proposals_go_with_the_analysis(api_client: TestClient, db_session: Session, fixed_now):
+    """Spec 0019 R-7, AC-4: removing Instagram or reconnecting another account deletes every proposal of
+    the company (and any running one's claim); the same account keeps them."""
+    from app.models import BrandProposal, BrandProposalRun
+    from tests.proposal_flow import world
+
+    def seed(w) -> None:
+        assert w.prepare().status_code == 200
+        db_session.add(BrandProposalRun(brand_id=w.add_brand("Kahve Durağı"), workspace_id=w.ws_id, started_at=fixed_now))
+        db_session.commit()
+
+    def counts() -> tuple[int, int]:
+        db_session.expire_all()
+        return db_session.query(BrandProposal).count(), db_session.query(BrandProposalRun).count()
+
+    with world() as w:
+        seed(w)
+        assert "instagram=connected" in connect(w.s.manager, w.ws_id).text  # the same account
+        assert counts() == (1, 1)
+        w.ig.account_id, w.ig.username = "17841400000000999", "baska.hesap"
+        assert "instagram=connected" in connect(w.s.manager, w.ws_id).text
+        assert counts() == (0, 0)
+
+
+def test_removing_instagram_deletes_proposals(api_client: TestClient, db_session: Session, fixed_now):
+    from app.models import BrandProposal
+    from tests.proposal_flow import world
+
+    with world() as w:
+        assert w.prepare().status_code == 200
+        assert w.s.manager.delete(ig_url(w.ws_id)).status_code == 200
+        db_session.expire_all()
+        assert db_session.query(BrandProposal).count() == 0
+        assert w.read()["proposal"] is None

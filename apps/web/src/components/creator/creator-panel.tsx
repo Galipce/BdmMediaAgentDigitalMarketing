@@ -13,12 +13,13 @@ import {
 import { isDenied } from "../../lib/workspaces-client";
 import { Alert, secondaryButton, ui } from "../ui";
 import { AnalysisView, type AnalysisError } from "./analysis-view";
+import { CreatorBrands } from "./creator-brands";
 import { DisconnectDialog } from "./disconnect-dialog";
 import { InstagramConnectionCard } from "./instagram-connection";
 
 /* Spec 0018: the "Creator x Marka" tab of a creator workspace. The Instagram connection on top, the
-   creator analysis under it; 0019 adds the brands and their proposals below. The server decides every
-   rule; the screen only shows its answers. */
+   creator analysis under it; spec 0019 adds "Markalar ve öneriler" below (design `CxmBrands`). The
+   server decides every rule; the screen only shows its answers. */
 
 interface CreatorPanelProps {
   workspace: Workspace;
@@ -31,6 +32,9 @@ interface CreatorPanelProps {
   analysisApi?: CreatorApi;
   navigate?: (url: string) => void;
   now?: () => Date;
+  /** spec 0019: a brand's page on the Markalar tab; adding a brand there */
+  onOpenBrand?: (brandId: string) => void;
+  onAddBrand?: () => void;
 }
 
 type Load<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; value: T };
@@ -44,6 +48,8 @@ export function CreatorPanel({
   analysisApi = creatorApi,
   navigate = goToInstagram,
   now = () => new Date(),
+  onOpenBrand,
+  onAddBrand,
 }: CreatorPanelProps) {
   const ws = workspace.id;
   const manager = workspace.role === "manager";
@@ -223,6 +229,8 @@ export function CreatorPanel({
           )}
         </>
       )}
+
+      {connection && <CreatorBrands workspaceId={ws} api={analysisApi} onDenied={onDenied} onOpenBrand={onOpenBrand} onAddBrand={onAddBrand} />}
 
       {confirming && connection?.username && (
         <DisconnectDialog

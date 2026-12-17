@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 import creator
 import outreach
+import proposal
 
 app = FastAPI(title="BDM Media AI Engine", version="0.1.0")
 
@@ -777,6 +778,29 @@ def creator_analysis(
 ) -> JSONResponse:
     try:
         result = creator.generate_analysis(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0019: the collaboration proposal of a brand (internal; services/api is the only caller) --
+
+
+def proposal_client_factory() -> Callable[[], outreach.ModelClient]:
+    """Same pattern as outreach: tests override it, so no test reaches the network."""
+    return proposal.default_client
+
+
+@app.post("/internal/v1/creator/proposal", dependencies=[Depends(require_internal_token)])
+def creator_proposal(
+    req: proposal.ProposalRequest,
+    client_factory: Annotated[Callable[[], outreach.ModelClient], Depends(proposal_client_factory)],
+) -> JSONResponse:
+    try:
+        result = proposal.generate_proposal(req, client_factory())
     except outreach.DraftFailure as failure:
         return JSONResponse(
             status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),

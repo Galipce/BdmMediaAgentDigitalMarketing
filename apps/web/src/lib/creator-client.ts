@@ -2,13 +2,18 @@
  * Spec 0018: the creator's Instagram connection and the creator analysis (ADR 0009). Never throws on HTTP
  * errors; every call returns a tagged result. Every answer is checked against the shared schema before a
  * screen sees it (a mismatch is an error, not a guess). No access information ever reaches the browser.
+ * Spec 0019: a brand's collaboration proposal and the tab's brand list.
  */
 import {
+  BrandProposalResponseSchema,
   CreatorAnalysisResponseSchema,
+  CreatorBrandsResponseSchema,
   InstagramConnectionResponseSchema,
   InstagramConnectStartSchema,
   InstagramReturnSchema,
+  type BrandProposalResponse,
   type CreatorAnalysisResponse,
+  type CreatorBrandRow,
   type InstagramConnection,
   type InstagramReturn,
 } from "@bdm/shared";
@@ -17,6 +22,9 @@ import { rememberWorkspace, type ApiFailure, type ApiResult } from "./workspaces
 
 const igUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/instagram`;
 const analysisUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/creator/analysis`;
+const creatorBrandsUrl = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/creator/brands`;
+const proposalUrl = (ws: string, brand: string) =>
+  `/api/workspaces/${encodeURIComponent(ws)}/brands/${encodeURIComponent(brand)}/proposal`;
 
 const BAD_ANSWER: ApiFailure = {
   ok: false,
@@ -48,11 +56,20 @@ export const creatorApi = {
   get: (ws: string) => checked(call(analysisUrl(ws)), CreatorAnalysisResponseSchema),
   /** R-6: an editor's or manager's request; may take up to 90 seconds */
   start: (ws: string) => checked(call(analysisUrl(ws), post), CreatorAnalysisResponseSchema),
+  /** spec 0019: the brands with their proposal state, for the tab */
+  brands: (ws: string) => checked(call(creatorBrandsUrl(ws)), CreatorBrandsResponseSchema),
+};
+
+export const proposalApi = {
+  get: (ws: string, brand: string) => checked(call(proposalUrl(ws, brand)), BrandProposalResponseSchema),
+  /** R-8: an editor's or manager's request; may take up to 60 seconds */
+  prepare: (ws: string, brand: string) => checked(call(proposalUrl(ws, brand), post), BrandProposalResponseSchema),
 };
 
 export type InstagramApi = typeof instagramApi;
 export type CreatorApi = typeof creatorApi;
-export type { CreatorAnalysisResponse, InstagramConnection };
+export type ProposalApi = typeof proposalApi;
+export type { BrandProposalResponse, CreatorAnalysisResponse, CreatorBrandRow, InstagramConnection };
 
 /** Only Meta's own consent page is a place to go (defence in depth, as 0014 I-6). Revision 2 / ADR 0011:
     the Unified Login dialog on www.facebook.com; the old Instagram Login address is refused. */

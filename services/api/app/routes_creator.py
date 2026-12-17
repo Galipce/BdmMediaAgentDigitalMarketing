@@ -5,6 +5,9 @@ Editors and managers start it, every role reads it (R-6, R-12). One analysis per
 Instagram is read at that moment; the raw profile, captions and statistics live only in this request
 (R-10). The result is written only if the connection is still the same account it was read from (G-8).
 A failure never changes the previous analysis and never counts against the day (R-11).
+
+Spec 0019: `GET .../creator/brands` lists the company's brands with their proposal state for the
+"Markalar ve öneriler" part of the tab (name, proposal time, "önceki analize dayanıyor"); every role.
 """
 
 from __future__ import annotations
@@ -38,12 +41,22 @@ from .creator_rules import (
 from .db import get_db
 from .errors import APIError
 from .instagram_client import InstagramClient, InstagramFailure, get_instagram_client
-from .models import CreatorAnalysis, CreatorAnalysisDailyUsage, CreatorAnalysisRun, InstagramConnection, Workspace
+from .models import (
+    Brand,
+    BrandProposal,
+    CreatorAnalysis,
+    CreatorAnalysisDailyUsage,
+    CreatorAnalysisRun,
+    InstagramConnection,
+    Workspace,
+)
 from .outreach_rules import turkey_day
+from .proposal_rules import based_on_previous
 from .routes_brands import require_writer
 from .routes_instagram import creator_workspace, mark_broken, usable_token
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/creator/analysis", tags=["creator"])
+brands_router = APIRouter(prefix="/api/workspaces/{workspace_id}/creator/brands", tags=["creator"])
 logger = logging.getLogger("bdm.api.creator")
 
 UNEXPECTED = "Beklenmeyen bir hata oluştu. Günlük hakkınızdan düşülmedi; lütfen tekrar deneyin."
@@ -274,3 +287,30 @@ def start_analysis(
         raise APIError(status_code=500, code="INTERNAL_ERROR", message=UNEXPECTED) from None
     logger.info("creator analysis outcome=ok")
     return response(db, ws)
+
+
+@brands_router.get("")
+def list_creator_brands(workspace_id: str, member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    """Spec 0019 (design `CxmBrands`): the brands, most recently changed first, with their proposal
+    state. Names only: no note, contact or other brand field (contact-data)."""
+    ws, _ = creator_workspace(db, member, workspace_id)
+    brands = (
+        db.query(Brand.id, Brand.name)
+        .filter(Brand.workspace_id == ws.id)
+        .order_by(Brand.updated_at.desc(), Brand.id.desc())
+        .all()
+    )
+    proposals = {p.brand_id: p for p in db.query(BrandProposal).filter(BrandProposal.workspace_id == ws.id)}
+    analysis = db.get(CreatorAnalysis, ws.id)
+    rows = []
+    for brand_id, name in brands:
+        p = proposals.get(brand_id)
+        rows.append(
+            {
+                "id": brand_id,
+                "name": name,
+                "proposalAt": p.generated_at.isoformat() if p else None,
+                "basedOnPreviousAnalysis": based_on_previous(p, analysis) if p else False,
+            }
+        )
+    return {"brands": rows}

@@ -53,7 +53,7 @@ describe("Brand form (spec 0012)", () => {
     const values = { ...EMPTY_VALUES, name: " Lavanta ", instagram: " @lavanta ", stage: "agreed" as const };
     assert.deepEqual(toInput(values, "add"), { name: "Lavanta", instagram: "@lavanta", stage: "agreed" });
     // spec 0015 supersedes 0012/AC-5 (e-mail edit): editing sends no e-mail; contacts are managed apart (G-2)
-    assert.deepEqual(toInput({ ...values, email: "eski@lavanta.com" }, "edit"), { name: "Lavanta", instagram: "@lavanta", website: "", category: "", note: "" });
+    assert.deepEqual(toInput({ ...values, email: "eski@lavanta.com" }, "edit"), { name: "Lavanta", instagram: "@lavanta", website: "", category: "", note: "", product: "", audience: "", tone: "" });
     assert.deepEqual(toInput({ ...values, email: " pr@lavanta.com " }, "add"), { name: "Lavanta", instagram: "@lavanta", email: "pr@lavanta.com", stage: "agreed" });
   });
 
@@ -171,6 +171,58 @@ describe("Brand form (spec 0012)", () => {
     assert.equal(container.querySelector("button")?.textContent, "‹ Lavanta");
     assert.equal(container.querySelector("#bf-stage"), null);
     assert.equal(container.querySelector("button[type='submit']")?.textContent, "Değişiklikleri kaydet");
+    unmount();
+  });
+});
+
+describe("Brand form — proposal fields (spec 0019 AC-1, AC-11)", () => {
+  it("300 accepted, 301 refused with the design's message, trimmed before counting", () => {
+    const v = (over: Partial<typeof EMPTY_VALUES>) => checkBrandForm({ ...EMPTY_VALUES, name: "Lumen", ...over });
+    assert.deepEqual(v({ product: "x".repeat(300), audience: ` ${"x".repeat(300)} `, tone: "x".repeat(300) }), {});
+    assert.equal(v({ audience: "x".repeat(301) }).audience, "Hedef kitle en fazla 300 karakter olmalı (şu an 301).");
+    assert.equal(v({ product: "x".repeat(301) }).product, "Ürün/hizmet en fazla 300 karakter olmalı (şu an 301).");
+    assert.equal(v({ tone: "x".repeat(301) }).tone, "Marka tonu ve değerleri en fazla 300 karakter olmalı (şu an 301).");
+  });
+
+  it("sent trimmed; on add empty ones are left out, on edit an empty one clears", () => {
+    const values = { ...EMPTY_VALUES, name: "Lumen", product: "  Serum  ", tone: "   " };
+    assert.deepEqual(toInput(values, "add"), { name: "Lumen", product: "Serum", stage: "candidate" });
+    const edit = toInput(values, "edit") as Record<string, string>;
+    assert.equal(edit.product, "Serum");
+    assert.equal(edit.audience, "");
+    assert.equal(edit.tone, "");
+  });
+
+  it("grouped under 'İş birliği önerisi için' with labels, a live counter and the error bound to the field", async () => {
+    const { container, sent, unmount } = renderForm({ mode: "edit", initial: { ...EMPTY_VALUES, name: "Lumen" }, brandName: "Lumen" });
+    const legend = container.querySelector("fieldset legend");
+    assert.equal(legend?.textContent, "İş birliği önerisi için");
+    assert.match(container.querySelector("fieldset")!.textContent!, /Bu üç alan yalnızca öneriye gider; öneriye dayalı taslaklar öneriyi kullanır\. Not alanı gitmez\./);
+    for (const [id, label] of [["bf-product", "Ürün/hizmet (isteğe bağlı)"], ["bf-audience", "Hedef kitle (isteğe bağlı)"], ["bf-tone", "Marka tonu ve değerleri (isteğe bağlı)"]]) {
+      assert.equal(container.querySelector(`label[for='${id}']`)?.textContent, label, id);
+      assert.equal(container.querySelector(`#${id}`)?.tagName, "TEXTAREA", id);
+    }
+    assert.equal(container.querySelector("#bf-tone")?.getAttribute("placeholder"), "Örn. samimi, sade; hayvan deneyi yok");
+    const audience = container.querySelector("#bf-audience")!;
+    fireEvent.change(container.querySelector("#bf-product")!, { target: { value: "Vegan cilt bakım serisi; serum ve nemlendirici" } });
+    assert.equal(container.querySelector("#bf-product-count")?.textContent, "46 / 300");
+    fireEvent.change(audience, { target: { value: "y".repeat(301) } });
+    assert.equal(container.querySelector("#bf-audience-count")?.textContent, "301 / 300");
+    fireEvent.submit(container.querySelector("form")!);
+    assert.equal(sent.length, 0);
+    assert.equal(summaryText(container), "Marka kaydedilmedi: 1 alanı düzeltin.");
+    assert.equal(audience.getAttribute("aria-invalid"), "true");
+    const described = audience.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent);
+    assert.deepEqual(described, ["Hedef kitle en fazla 300 karakter olmalı (şu an 301).", "301 / 300"]);
+    assert.equal(document.activeElement, audience);
+    assert.deepEqual(await axeViolations(container), []);
+    unmount();
+  });
+
+  it("server field errors for the new fields show at the field", () => {
+    const { container, unmount } = renderForm({ failure: { fields: { tone: "Marka tonu ve değerleri en fazla 300 karakter olmalı (şu an 301)." } } });
+    assert.equal(container.querySelector("#bf-tone")?.getAttribute("aria-invalid"), "true");
+    assert.equal(container.querySelector("#bf-tone-err")?.textContent, "Marka tonu ve değerleri en fazla 300 karakter olmalı (şu an 301).");
     unmount();
   });
 });

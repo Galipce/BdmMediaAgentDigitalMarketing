@@ -21,13 +21,20 @@ EMAIL_MAX = 254
 WEBSITE_MAX = 2048
 CATEGORY_MAX = 40
 NOTE_MAX = 2000
+# spec 0019 R-1, C-1: the three fields that feed the collaboration proposal
+PROFILE_MAX = 300
+PROFILE_FIELDS = (
+    ("product", "Ürün/hizmet", "PRODUCT_LENGTH"),
+    ("audience", "Hedef kitle", "AUDIENCE_LENGTH"),
+    ("tone", "Marka tonu ve değerleri", "TONE_LENGTH"),
+)
 
 INSTAGRAM_REGEX = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 # Review round 1 L-1: no character that would add mailto: parameters or recipients (? & # % / , ;)
 EMAIL_REGEX = re.compile(r"^[^@\s?&#%/,;]+@[^@\s?&#%/,;]+\.[^@\s?&#%/,;]+$")
 WEBSITE_REGEX = re.compile(r"^https?://\S+$", re.IGNORECASE)
 
-INFO_FIELDS = ("name", "instagram", "email", "website", "category", "note")
+INFO_FIELDS = ("name", "instagram", "email", "website", "category", "note", "product", "audience", "tone")
 BRAND_IGNORED = IGNORED_FIELDS + ("workspaceId", "role", "isOwner", "stageHistory", "history")
 
 
@@ -142,6 +149,7 @@ def validate_brand(body: Any, *, partial: bool) -> dict[str, str]:
         "website": _website(data, errors),
         "category": _bounded(data, "category", "Kategori", CATEGORY_MAX, "CATEGORY_LENGTH", errors),
         "note": _bounded(data, "note", "Not", NOTE_MAX, "NOTE_LENGTH", errors),
+        **{f: _bounded(data, f, label, PROFILE_MAX, code, errors) for f, label, code in PROFILE_FIELDS},
     }
     if not partial and "stage" in data and data["stage"] is not None:
         values["stage"] = _stage(data["stage"], "stage", errors)

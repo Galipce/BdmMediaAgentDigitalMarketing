@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   BRAND_LIMITS,
+  BRAND_PROFILE_FIELDS,
+  BRAND_PROFILE_LABELS,
   BRAND_STAGES,
   BRAND_STAGE_LABELS,
   EMAIL_PATTERN,
@@ -10,6 +12,7 @@ import {
   WEBSITE_PATTERN,
   type Brand,
   type BrandInput,
+  type BrandProfileField,
   type BrandStage,
 } from "@bdm/shared";
 import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
@@ -17,7 +20,9 @@ import { busyButton, card, inputStyle, primaryButton, secondaryButton, ui } from
 /* Spec 0012: add or edit a brand (design `BrandForm`, version 1796737021-4df5). Only the name is
    required; the start stage is chosen when adding only (R-3), editing never touches it (AC-5).
    Spec 0015 G-2: the e-mail is asked when adding only — it becomes the brand's primary contact; after
-   that the addresses are managed in "İletişim kişileri" on the brand page. */
+   that the addresses are managed in "İletişim kişileri" on the brand page.
+   Spec 0019 R-1 (design `BrandForm`, version 1797369856-e53c): product/service, target audience and
+   tone, 300 characters each, grouped as "İş birliği önerisi için" with a live counter. */
 
 export type BrandFormValues = {
   name: string;
@@ -26,12 +31,20 @@ export type BrandFormValues = {
   website: string;
   category: string;
   note: string;
+  product: string;
+  audience: string;
+  tone: string;
   stage: BrandStage;
 };
 
-type Field = "name" | "instagram" | "email" | "website" | "category" | "note";
+type Field = "name" | "instagram" | "email" | "website" | "category" | "note" | BrandProfileField;
 export type BrandFieldErrors = Partial<Record<Field, string>>;
-const FIELD_ORDER: Field[] = ["name", "instagram", "category", "email", "website", "note"];
+const FIELD_ORDER: Field[] = ["name", "instagram", "category", "email", "website", "note", ...BRAND_PROFILE_FIELDS];
+const PROFILE_MAX: Record<BrandProfileField, number> = {
+  product: BRAND_LIMITS.productMax,
+  audience: BRAND_LIMITS.audienceMax,
+  tone: BRAND_LIMITS.toneMax,
+};
 
 /** A rejection from the server: field messages, the clashing brand (AC-4) or a general message. */
 export type BrandFormFailure = {
@@ -47,6 +60,9 @@ export const EMPTY_VALUES: BrandFormValues = {
   website: "",
   category: "",
   note: "",
+  product: "",
+  audience: "",
+  tone: "",
   stage: "candidate",
 };
 
@@ -58,6 +74,9 @@ export function valuesOf(b: Brand): BrandFormValues {
     website: b.website,
     category: b.category,
     note: b.note,
+    product: b.product,
+    audience: b.audience,
+    tone: b.tone,
     stage: b.stage,
   };
 }
@@ -85,13 +104,17 @@ export function checkBrandForm(v: BrandFormValues, mode: "add" | "edit" = "add")
   if (cat.length > BRAND_LIMITS.categoryMax) e.category = `Kategori en fazla 40 karakter olmalı (şu an ${cat.length}).`;
   const note = v.note.trim();
   if (note.length > BRAND_LIMITS.noteMax) e.note = `Not en fazla 2000 karakter olmalı (şu an ${note.length}).`;
+  for (const f of BRAND_PROFILE_FIELDS) {
+    const n = v[f].trim().length;
+    if (n > PROFILE_MAX[f]) e[f] = `${BRAND_PROFILE_LABELS[f]} en fazla ${PROFILE_MAX[f]} karakter olmalı (şu an ${n}).`;
+  }
   return e;
 }
 
 /** What the server receives: trimmed text; on add, empty optionals are left out. */
 export function toInput(v: BrandFormValues, mode: "add" | "edit"): BrandInput {
   const out: Record<string, string> = { name: v.name.trim() };
-  for (const f of ["instagram", "email", "website", "category", "note"] as const) {
+  for (const f of ["instagram", "email", "website", "category", "note", ...BRAND_PROFILE_FIELDS] as const) {
     if (f === "email" && mode === "edit") continue; // G-2: no e-mail field when editing
     const value = v[f].trim();
     if (mode === "edit" || value) out[f] = value;
@@ -107,6 +130,9 @@ const HELP: Record<Field, string> = {
   email: "İsteğe bağlı. Doluysa markanın birincil iletişim kişisi olur; diğer kişileri markanın sayfasından eklersiniz.",
   website: "İsteğe bağlı. http:// ya da https:// ile başlayan adres.",
   note: "En fazla 2000 karakter. İş için gerekmeyen kişisel bilgi yazmayın.",
+  product: "",
+  audience: "",
+  tone: "",
 };
 const LABELS: Record<Field, string> = {
   name: "Marka adı",
@@ -115,7 +141,10 @@ const LABELS: Record<Field, string> = {
   email: "E-posta",
   website: "Web sitesi",
   note: "Not",
+  ...BRAND_PROFILE_LABELS,
 };
+const PROFILE_ROWS: Record<BrandProfileField, number> = { product: 2, audience: 3, tone: 2 };
+const PROFILE_PLACEHOLDER: Partial<Record<BrandProfileField, string>> = { tone: "Örn. samimi, sade; hayvan deneyi yok" };
 
 const fieldId = (f: Field) => `bf-${f}`;
 
@@ -215,6 +244,43 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
     );
   };
 
+  // spec 0019: an optional proposal field with its live counter; the error, when any, is bound to it
+  const profileInput = (f: BrandProfileField) => {
+    const bad = Boolean(shown[f]);
+    const errId = `${fieldId(f)}-err`;
+    const countId = `${fieldId(f)}-count`;
+    const n = values[f].trim().length;
+    return (
+      <div key={f} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <label htmlFor={fieldId(f)} style={{ fontSize: 14, fontWeight: 600 }}>
+          {LABELS[f]}
+          <span style={{ fontWeight: 400, color: ui.muted }}> (isteğe bağlı)</span>
+        </label>
+        <textarea
+          id={fieldId(f)}
+          value={values[f]}
+          onChange={set(f)}
+          disabled={submitting}
+          rows={PROFILE_ROWS[f]}
+          placeholder={PROFILE_PLACEHOLDER[f]}
+          aria-invalid={bad || undefined}
+          aria-describedby={bad ? `${errId} ${countId}` : countId}
+          style={{ ...inputStyle(bad), height: "auto", padding: "12px 14px", lineHeight: 1.5, resize: "vertical" }}
+        />
+        <div style={{ display: "flex", justifyContent: bad ? "space-between" : "flex-end", gap: 12, fontSize: 13, lineHeight: 1.5 }}>
+          {bad && (
+            <span id={errId} style={{ color: ui.errorFg }}>
+              {shown[f]}
+            </span>
+          )}
+          <span id={countId} style={{ color: n > PROFILE_MAX[f] ? ui.errorFg : ui.muted, flexShrink: 0 }}>
+            {n} / {PROFILE_MAX[f]}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <section data-testid="brand-form" aria-labelledby="bf-title" style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 760, margin: "0 auto", width: "100%", textAlign: "left" }}>
       <button type="button" onClick={onCancel} style={{ ...secondaryButton, border: 0, alignSelf: "flex-start", paddingLeft: 0, color: "#C7D2FE" }}>
@@ -258,6 +324,13 @@ export function BrandForm({ mode, initial, brandName, submitting, failure, onSub
           </div>
         )}
         {input("note")}
+        <fieldset style={{ margin: 0, padding: 0, border: 0, display: "flex", flexDirection: "column", gap: 18 }}>
+          <legend style={{ padding: 0, marginBottom: 6, fontSize: 16, fontWeight: 700 }}>İş birliği önerisi için</legend>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: ui.muted }}>
+            Bu üç alan yalnızca öneriye gider; öneriye dayalı taslaklar öneriyi kullanır. Not alanı gitmez.
+          </p>
+          {BRAND_PROFILE_FIELDS.map(profileInput)}
+        </fieldset>
         <div style={{ padding: "12px 14px", borderRadius: 10, background: ui.infoBg, border: `1px solid ${ui.infoBd}`, color: ui.infoFg, fontSize: 14, lineHeight: 1.5 }}>
           E-posta ve not kişisel veri içerebilir. Yalnızca bu şirkette rolü olan üyeler görür; marka silinince kalıcı olarak silinir.
         </div>

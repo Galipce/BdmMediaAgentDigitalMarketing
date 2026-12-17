@@ -173,6 +173,10 @@ class Brand(Base):
     website: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # spec 0019 R-1: product/service, target audience, tone and values; they feed the proposal only
+    product: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    audience: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    tone: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     stage: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -282,6 +286,9 @@ class OutreachDraft(Base):
     reply_auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     reply_bounced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     replies_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # spec 0019 R-12: the generation time of the proposal this draft was based on; null = not based
+    # on one. A record: a later proposal or its deletion never changes it
+    proposal_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutreachDailyUsage(Base):
@@ -410,6 +417,54 @@ class CreatorAnalysisDailyUsage(Base):
     """Successful analyses per workspace per Turkey-time day (R-6)."""
 
     __tablename__ = "creator_analysis_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+# --- Spec 0019: the collaboration proposal of a brand ------------------------------------------------
+
+class BrandProposal(Base):
+    """Only the latest proposal of a brand (R-7); goes with the brand. `body` is the four sections as
+    the shared `BrandProposal` view minus who/when. `ig_user_id` and `analysis_generated_at` name the
+    analysis it was built from: a different account deletes it (with the analysis, BR-9), a newer
+    analysis of the same account only marks it "önceki analize dayanıyor" (G-2)."""
+
+    __tablename__ = "brand_proposals"
+
+    brand_id: Mapped[str] = mapped_column(String(36), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    analysis_generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    body: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    generated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    generated_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BrandProposalRun(Base):
+    """The one running proposal of a brand (R-8); stale after the proposal time limit."""
+
+    __tablename__ = "brand_proposal_runs"
+
+    brand_id: Mapped[str] = mapped_column(String(36), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ProposalDailyUsage(Base):
+    """Successful proposals per workspace per Turkey-time day (R-8, at most 10)."""
+
+    __tablename__ = "proposal_daily_usage"
 
     workspace_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True

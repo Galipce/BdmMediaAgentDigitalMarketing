@@ -111,3 +111,47 @@ describe("Draft form (spec 0013)", () => {
     limit.unmount();
   });
 });
+
+describe("Draft form — Öneriye dayandır (spec 0019 AC-8, AC-11)", () => {
+  it("no proposal: no option and nothing about it is sent", () => {
+    const { container, sent, unmount } = form();
+    assert.equal(container.querySelector("#df-proposal"), null);
+    assert.doesNotMatch(container.textContent!, /Öneriye dayandır/);
+    fireEvent.submit(container.querySelector("form")!);
+    assert.deepEqual(sent, [{ channel: "email", language: "tr" }]);
+    unmount();
+  });
+
+  it("a proposal: the option is there and checked, with its hint; unchecking sends false", async () => {
+    const { container, sent, unmount } = form({ proposalAt: "2026-12-16T11:05:00Z" });
+    const box = container.querySelector("#df-proposal") as HTMLInputElement;
+    assert.equal(box.type, "checkbox");
+    assert.equal(box.checked, true);
+    assert.equal(container.querySelector("label[for='df-proposal']")?.textContent?.trim(), "Öneriye dayandır");
+    const hint = document.getElementById(box.getAttribute("aria-describedby")!)!;
+    assert.match(hint.textContent!, /tarihli iş birliği önerisinin uyum özeti ve içerik fikirleri taslağa eklenir\. Öneri yoksa bu seçenek görünmez\.$/);
+    fireEvent.submit(container.querySelector("form")!);
+    fireEvent.click(box);
+    assert.equal(box.checked, false);
+    fireEvent.submit(container.querySelector("form")!);
+    assert.deepEqual(sent, [
+      { channel: "email", language: "tr", useProposal: true },
+      { channel: "email", language: "tr", useProposal: false },
+    ]);
+    assert.deepEqual(await axeViolations(container), []);
+    unmount();
+  });
+
+  it("through the panel: the brand's proposal shows the option and the request carries it", async () => {
+    const out = fakeOutreach([], { proposalAt: "2026-12-16T11:05:00Z" });
+    const view = render(React.createElement(OutreachPanel, { workspace: wsOf("editor"), brand: brand("b1", "Lavanta Kozmetik", "candidate"), onBack: noop, onBrandChanged: noop, onDenied: noop, api: out.api, brands: fakeApi([]).api }));
+    await findByTestId(view.container, "outreach-empty");
+    fireEvent.click(byText(view.container, "İlk taslağı oluştur")!);
+    const f = await findByTestId(view.container, "draft-form");
+    assert.equal((f.querySelector("#df-proposal") as HTMLInputElement).checked, true);
+    fireEvent.submit(f);
+    await tick();
+    assert.ok(out.log.some((l) => l.startsWith("generate ") && l.includes('"useProposal":true')));
+    view.unmount();
+  });
+});

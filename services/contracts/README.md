@@ -9,3 +9,9 @@ taraftan biri kırmızıya döner.
 - `creator-analysis-request.json` — `POST /internal/v1/creator/analysis` (spec 0018, ADR 0009 madde 4:
   biyografi, açıklamaların ilk 500 karakteri `@` adları maskelenmiş, gönderi türü/tarihi, sayılar, kitle
   yüzdeleri; gönderi kimliği, bağlantısı, kullanıcı adı ve token yok)
+- `creator-proposal-request.json` — `POST /internal/v1/creator/proposal` (spec 0019 R-9: markanın adı,
+  kategorisi, Instagram adı, web sitesi, ürün/hizmet, hedef kitle, marka tonu; şirketin adı ve açıklaması;
+  analizin türetilmiş sonucu — sayılar, tür dağılımı, kitle yüzdeleri, analiz metinleri. Markanın notu,
+  iletişim kişileri, e-posta, gönderi bağlantısı, Instagram hesap kimliği ve token yok)
+- `outreach-draft-request-proposal.json` — öneriye dayalı taslak (spec 0019 R-11): 0013 gövdesi + önerinin
+  uyum özeti ve üç fikri. "Öneriye dayandır" kapalıyken gövde `outreach-draft-request.json` ile aynıdır.

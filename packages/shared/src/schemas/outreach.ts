@@ -30,6 +30,9 @@ export const DraftGenerateInputSchema = z
     channel: OutreachChannelSchema,
     language: OutreachLanguageSchema.optional(),
     instruction: z.string().trim().max(OUTREACH_LIMITS.instructionMax).optional(),
+    /** spec 0019 R-11: base the draft on the brand's proposal (fit summary + ideas); ignored when
+     * the brand has none. Absent or false: the 0013 request, unchanged */
+    useProposal: z.boolean().optional(),
   })
   .strict();
 export type DraftGenerateInput = z.infer<typeof DraftGenerateInputSchema>;
@@ -93,6 +96,8 @@ export const DraftSchema = z.object({
   sentManually: z.boolean().default(false),
   // spec 0016: replies to the sent e-mail; null until sent
   reply: DraftReplySchema.nullable().default(null),
+  // spec 0019 R-12: the proposal (its generation time) this draft was based on; kept as it was
+  basedOnProposalAt: z.string().nullable().default(null),
 });
 export type Draft = z.infer<typeof DraftSchema>;
 
@@ -114,6 +119,8 @@ export const DraftListResponseSchema = z.object({
   quota: OutreachQuotaSchema,
   /** G-4: the workspace has no description, so drafts stay generic */
   companyDescriptionEmpty: z.boolean(),
+  /** spec 0019 R-11: the brand's proposal time; null = none, the "Öneriye dayandır" option hides */
+  proposalAt: z.string().nullable().default(null),
 });
 export type DraftListResponse = z.infer<typeof DraftListResponseSchema>;
 export const DraftResponseSchema = z.object({ draft: DraftSchema, quota: OutreachQuotaSchema.optional() });

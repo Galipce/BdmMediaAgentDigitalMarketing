@@ -1,10 +1,14 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BRAND_LIMITS,
+  BRAND_PROFILE_FIELDS,
+  BRAND_PROFILE_LABELS,
   BRAND_STAGES,
   BRAND_STAGE_LABELS,
   BrandEditSchema,
   BrandInputSchema,
+  BrandSchema,
   BrandStageInputSchema,
 } from "../src/schemas/brands.ts";
 
@@ -79,5 +83,44 @@ describe("Spec 0012 brand schemas (AC-3)", () => {
     assert.equal(BrandStageInputSchema.safeParse({ to: "agreed", expectedStage: "negotiating" }).success, true);
     assert.equal(BrandStageInputSchema.safeParse({ to: "agreed" }).success, false);
     assert.equal(BrandStageInputSchema.safeParse({ to: "won", expectedStage: "candidate" }).success, false);
+  });
+});
+
+describe("Spec 0019 brand fields (AC-1)", () => {
+  test("product, audience, tone: 300 accepted, 301 rejected, trimmed before counting, empty clears", () => {
+    for (const field of ["product", "audience", "tone"] as const) {
+      assert.equal(ok({ name: "a", [field]: "x".repeat(300) }), true, field);
+      assert.equal(ok({ name: "a", [field]: "x".repeat(301) }), false, field);
+      assert.equal(ok({ name: "a", [field]: ` ${"x".repeat(300)} ` }), true, field);
+      assert.equal(ok({ name: "a", [field]: "" }), true, field);
+      assert.equal(ok({ name: "a", [field]: null }), false, field);
+      assert.equal(BrandEditSchema.safeParse({ [field]: "x".repeat(300) }).success, true, field);
+      assert.equal(BrandEditSchema.safeParse({ [field]: "x".repeat(301) }).success, false, field);
+    }
+    const parsed = BrandEditSchema.parse({ product: "  Vegan cilt bakımı  " });
+    assert.equal(parsed.product, "Vegan cilt bakımı");
+  });
+
+  test("the three fields carry their Turkish labels and a 300 limit", () => {
+    assert.deepEqual(
+      BRAND_PROFILE_FIELDS.map((f) => BRAND_PROFILE_LABELS[f]),
+      ["Ürün/hizmet", "Hedef kitle", "Marka tonu ve değerleri"],
+    );
+    assert.deepEqual([BRAND_LIMITS.productMax, BRAND_LIMITS.audienceMax, BRAND_LIMITS.toneMax], [300, 300, 300]);
+  });
+
+  test("a brand answer from before 0019 still reads, the fields default to empty", () => {
+    const brand = BrandSchema.parse({
+      id: "b1",
+      name: "Lumen",
+      instagram: "",
+      category: "",
+      stage: "candidate",
+      updatedAt: "2026-12-16T10:00:00Z",
+      website: "",
+      note: "",
+      createdAt: "2026-12-16T10:00:00Z",
+    });
+    assert.deepEqual([brand.product, brand.audience, brand.tone], ["", "", ""]);
   });
 });

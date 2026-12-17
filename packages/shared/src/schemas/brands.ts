@@ -14,7 +14,20 @@ export const BRAND_LIMITS = {
   websiteMax: 2048,
   categoryMax: 40,
   noteMax: 2000,
+  /** spec 0019 R-1, C-1: product/service, target audience, brand tone and values */
+  productMax: 300,
+  audienceMax: 300,
+  toneMax: 300,
 } as const;
+
+/** Spec 0019 R-1: the three optional fields that feed the collaboration proposal, with their labels. */
+export const BRAND_PROFILE_FIELDS = ["product", "audience", "tone"] as const;
+export type BrandProfileField = (typeof BRAND_PROFILE_FIELDS)[number];
+export const BRAND_PROFILE_LABELS: Record<BrandProfileField, string> = {
+  product: "Ürün/hizmet",
+  audience: "Hedef kitle",
+  tone: "Marka tonu ve değerleri",
+};
 
 export const BrandStageSchema = z.enum(["candidate", "contacted", "negotiating", "agreed", "completed", "declined"]);
 export type BrandStage = z.infer<typeof BrandStageSchema>;
@@ -45,6 +58,9 @@ const brandFields = {
   website: optionalText(BRAND_LIMITS.websiteMax).refine((v) => v === "" || WEBSITE_PATTERN.test(v)),
   category: optionalText(BRAND_LIMITS.categoryMax),
   note: optionalText(BRAND_LIMITS.noteMax),
+  product: optionalText(BRAND_LIMITS.productMax),
+  audience: optionalText(BRAND_LIMITS.audienceMax),
+  tone: optionalText(BRAND_LIMITS.toneMax),
 };
 
 export const BrandInputSchema = z
@@ -55,6 +71,9 @@ export const BrandInputSchema = z
     website: brandFields.website.optional(),
     category: brandFields.category.optional(),
     note: brandFields.note.optional(),
+    product: brandFields.product.optional(),
+    audience: brandFields.audience.optional(),
+    tone: brandFields.tone.optional(),
     stage: BrandStageSchema.optional(),
   })
   .strict();
@@ -69,6 +88,9 @@ export const BrandEditSchema = z
     website: brandFields.website.optional(),
     category: brandFields.category.optional(),
     note: brandFields.note.optional(),
+    product: brandFields.product.optional(),
+    audience: brandFields.audience.optional(),
+    tone: brandFields.tone.optional(),
   })
   .strict();
 export type BrandEdit = z.infer<typeof BrandEditSchema>;
@@ -104,6 +126,10 @@ export type Contact = z.infer<typeof ContactSchema>;
 export const BrandSchema = BrandSummarySchema.extend({
   website: z.string(),
   note: z.string(),
+  // spec 0019 R-1: defaulted so an answer from before 0019 still reads
+  product: z.string().default(""),
+  audience: z.string().default(""),
+  tone: z.string().default(""),
   createdAt: z.string(),
 });
 export type Brand = z.infer<typeof BrandSchema>;
