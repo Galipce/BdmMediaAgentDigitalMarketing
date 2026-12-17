@@ -1,0 +1,85 @@
+# Spec 0021 / ADR 0013: the three images, built in CI and kept in GHCR; the server only pulls them.
+# - After `check` passes on a push to main: :<commit> and :main (the server's automatic update).
+# - By hand (workflow_dispatch) for a chosen branch or commit: :<commit> and :branch-<name>, so a
+#   branch can be pinned on the server for human checks (spec R-6).
+# - On a pull request that touches the image files: built, never pushed (the Dockerfiles are proved
+#   before they reach main; plan 0021 A-2). Nothing here holds a secret
+#   besides the job's own GITHUB_TOKEN (packages: write).
+name: images
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - deploy/docker/**
+      - .dockerignore
+      - .github/workflows/images.yml
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Derlenecek dal ya da commit"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        service: [web, api, ai-engine]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha || github.sha }}
+      - name: Tags
+        id: tags
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_INPUT: ${{ inputs.ref }}
+          SERVICE: ${{ matrix.service }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -eu
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/bdm-$SERVICE"
+          sha="$(git rev-parse --short=12 HEAD)"
+          tags="$image:$sha"
+          if [ "$EVENT" = "pull_request" ]; then
+            tags="$image:pr-check"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            slug="$(printf '%s' "$REF_INPUT" | tr -c 'A-Za-z0-9._-' '-' | cut -c1-100)"
+            tags="$tags,$image:branch-$slug"
+          else
+            tags="$tags,$image:main"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/${{ matrix.service }}.Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: APP_VERSION=${{ steps.tags.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

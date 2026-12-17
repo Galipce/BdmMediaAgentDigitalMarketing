@@ -1,0 +1,25 @@
+# Spec 0021: only what an image needs; never secrets, caches or local environments.
+**/.env
+**/.env.*
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/tests
+**/*.tsbuildinfo
+.git
+.github
+.claude
+specs
+docs
+workflows
+prompts
+adapters
+deploy
+scripts
+LICENSES
+*.md
