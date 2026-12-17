@@ -1,6 +1,6 @@
 # ADR 0013 — Ev sunucusunda kapsayıcılarla çalışma, GHCR kalıpları ve sunucunun kendisinin çektiği dağıtım
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context

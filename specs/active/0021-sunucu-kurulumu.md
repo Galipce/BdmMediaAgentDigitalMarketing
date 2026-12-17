@@ -1,6 +1,6 @@
 # Spec 0021 — Ev sunucusunda kalıcı kurulum ve otomatik dağıtım
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0021-plan.md`
 - Self-critique: done — G-1–G-8 önerilerin aynen kabulü; spec onayı: Galip Badem, 2026-12-17 ("onaylıyorum")
@@ -32,7 +32,8 @@ Redis/R2 bağımlılıkları (spec 0017 kapsamı), izleme/uyarı panosu.
   dışarıya port açmaz.
 - R-2 — Panel herkese açık bir HTTPS adresinden açılır: mevcut sabit ngrok adresi
   (`t-shirt-guacamole-suspense.ngrok-free.dev`) sunucudaki bir kapsayıcıdan yayınlanır; Meta ve Google
-  yönlendirme adresleri değişmez (C-2). Ev ağından `http://192.168.1.111:<port>` ile de açılabilir.
+  yönlendirme adresleri değişmez (C-2). Ev ağından `http://192.168.1.111:<port>` ile de açılabilir; bu
+  adres yalnızca tanı içindir, oturum ngrok adresinden açılır (plan A-1).
 - R-3 — Sunucunun boş belleği sınırlıdır (~1.5 GB): her kapsayıcının bellek üst sınırı vardır ve yığının
   tamamı boşta en fazla ~800 MB kullanır; kalıplar sunucuda derlenmez (C-3).
 
