@@ -32,6 +32,8 @@ chmod 600 ~/bdm/.env
 - `NGROK_URL` sabit adresiniz, `https://` olmadan (`t-shirt-guacamole-suspense.ngrok-free.dev`).
 - Yönlendirme adresleri (`GOOGLE_REDIRECT_URI`, `INSTAGRAM_REDIRECT_URI`) aynı ngrok adresiyle; Meta ve
   Google ayarları değişmez.
+- Google ve Instagram satırları isteğe bağlıdır: boş bırakılırsa o özellik kapalı kalır. Örnek değer
+  (`CHANGE_ME`, `example…`) kalırsa `check-env` adını uyarı olarak söyler.
 
 ## 3. İlk kurulum
 Bilgisayarınızdaki ngrok'u kapatın: ücretsiz planda adres aynı anda tek yerden yayınlanır.

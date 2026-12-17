@@ -26,6 +26,9 @@ SERVICES="api ai-engine web"
 HEALTH_WAIT="${BDM_HEALTH_WAIT:-180}"
 KEEP_DAYS=7
 REQUIRED="POSTGRES_PASSWORD JWT_SECRET EXTERNAL_TOKEN_KEY AI_ENGINE_TOKEN ANTHROPIC_API_KEY NGROK_URL NGROK_AUTHTOKEN"
+# a feature's values: the panel runs without them (that feature is off), but an example value left
+# from env.example is named as a warning (VERIFY Q-3)
+OPTIONAL="GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET INSTAGRAM_CONFIG_ID INSTAGRAM_REDIRECT_URI"
 # deploy's answers: 0 installed; 1 refused (migration failed or the release was unhealthy: not tried
 # again until a newer release); 2 could not try (download, backup, database start: tried again on the
 # next run) — review 0021 F1
@@ -58,6 +61,12 @@ check_env() {
     case "$value" in ""|CHANGE_ME) missing="$missing $name" ;; esac
   done
   [ -z "$missing" ] || die "eksik değer:$missing"
+  examples=""
+  for name in $OPTIONAL; do
+    value=$(sed -n "s/^$name=//p" "$env_file" | tail -n 1 | tr -d "\"' ")
+    case "$value" in CHANGE_ME|*://example.*) examples="$examples $name" ;; esac
+  done
+  [ -z "$examples" ] || say "uyarı: örnek değer duruyor:$examples (o özellik çalışmaz; gerçek değeri yazın ya da satırı silin)"
   mode=$(stat -c %a "$env_file" 2>/dev/null || echo 600)
   case "$mode" in 600|400) ;; *) die ".env izni $mode; 'chmod 600 $env_file' gerekli" ;; esac
 }

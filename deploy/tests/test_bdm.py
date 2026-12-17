@@ -473,3 +473,18 @@ def test_pinning_a_commit_keeps_its_image(server: Server):
     assert server.run("pin", "ccc999").returncode == 0
     assert server.file("current") == "ccc999"
     assert not any("image rm ghcr.io/galipce/bdm-api:ccc999" in c for c in server.calls())
+
+
+def test_example_values_left_for_a_feature_are_named_as_a_warning(server: Server):
+    """VERIFY Q-3: the panel still starts; the leftover example values are named, never a real value."""
+    env = server.home / ".env"
+    env.write_text(
+        env.read_text(encoding="utf-8")
+        + "GOOGLE_CLIENT_ID=CHANGE_ME\nGOOGLE_CLIENT_SECRET=real-google-secret-0021\n"
+        + "INSTAGRAM_REDIRECT_URI=https://example.ngrok-free.dev/api/oauth/instagram/callback\n",
+        encoding="utf-8",
+    )
+    r = server.run("check-env")
+    assert r.returncode == 0
+    assert "uyarı: örnek değer duruyor: GOOGLE_CLIENT_ID INSTAGRAM_REDIRECT_URI" in r.stdout
+    assert "GOOGLE_CLIENT_SECRET" not in r.stdout and "real-google-secret-0021" not in r.stdout + server.log()
