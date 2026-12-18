@@ -11,8 +11,9 @@ the old analysis; the same account keeps it (G-8). Removing deletes the token an
 Spec 0019 R-7: the company's brand proposals go with the analysis in both cases.
 
 Spec 0022 / ADR 0014: the connection is a Meta connection of a company of any kind (creator or local
-business): an Instagram account and/or a Facebook page. Only the permissions of the allow-list are
-accepted (R-5); an account or a page is bound to one company only, and the other company is never named
+business): an Instagram account and/or a Facebook page. Only the read permissions are used; a permission
+beyond them is accepted, never used, and logged by name only (Revision 2, R-5); an account or a page is
+bound to one company only, and the other company is never named
 (R-3a). The follower counts are read when a manager opens the screen and never stored (R-7): a token
 Meta refuses turns the connection broken, a temporary failure only shows "—" (plan 0022 A-6). The
 analysis and the proposals stay creator-only (`creator_workspace`, plan 0022 A-3); in a local business
@@ -46,7 +47,7 @@ from .instagram_client import (
     InstagramFailure,
     get_instagram_client,
 )
-from .meta_rules import INSTAGRAM_PERMISSIONS, PAGE_PERMISSIONS, permission_problem
+from .meta_rules import INSTAGRAM_PERMISSIONS, PAGE_PERMISSIONS, extra_permissions, permission_problem
 from .models import (
     BrandProposal,
     BrandProposalRun,
@@ -326,7 +327,7 @@ def oauth_callback(
         if failure.code == "INSTAGRAM_BUSY":
             return back_to_panel("busy", ws_id)  # R-12: Meta's temporary error
         return back_to_panel("failed", ws_id)
-    problem = permission_problem(grant.permissions)  # R-5: the allow-list first; nothing is stored
+    problem = permission_problem(grant.permissions)  # R-5 (Revision 2): a needed permission missing; nothing is stored
     if problem is not None:
         logger.info("instagram connect outcome=%s", problem)
         return back_to_panel(problem, ws_id)
@@ -387,7 +388,9 @@ def oauth_callback(
             return back_to_panel("account_elsewhere", ws_id)
         logger.info("instagram connect outcome=concurrent")  # two returns for this company: the other won
         return back_to_panel("failed", ws_id)
-    logger.info("instagram connect outcome=ok")
+    logger.info(
+        "instagram connect outcome=ok extra_permissions=%s", extra_permissions(grant.permissions)
+    )  # Revision 2 R-5: names only, never used
     return back_to_panel("connected", ws_id)
 
 

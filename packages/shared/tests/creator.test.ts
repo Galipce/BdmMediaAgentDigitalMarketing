@@ -106,10 +106,12 @@ describe("Spec 0018 Instagram connection schemas", () => {
 
   test("callback results (AC-1)", () => {
     for (const r of ["connected", "denied", "not_professional", "missing_permission", "many_accounts", "failed",
-      "none_selected", "account_elsewhere", "permission_not_allowed", "busy"]) {
+      "none_selected", "account_elsewhere", "busy"]) {
       assert.equal(InstagramReturnSchema.safeParse(r).success, true, r);
     }
     assert.equal(InstagramReturnSchema.safeParse("ok").success, false);
+    // spec 0022 Revision 2 (R-5): an extra permission no longer refuses the connection
+    assert.equal(InstagramReturnSchema.safeParse("permission_not_allowed").success, false);
   });
 
   test("spec 0022: page, counts read on the screen, counts unavailable; never a token or page id (AC-1, AC-6, AC-10)", () => {

@@ -1,15 +1,20 @@
 """Spec 0022 / ADR 0014: the rules of the Meta connection (Instagram account and/or Facebook page).
 
-The permissions a connection may hold (R-5: read only; anything else refuses the connection), the ones
-each kind of asset needs, and the fixed results the callback hands back to the panel in `?instagram=`
-(R-12; the same list as `InstagramReturnSchema` in packages/shared).
+The read permissions each kind of asset needs, the permissions the panel uses, and the fixed results the
+callback hands back to the panel in `?instagram=` (R-12; the same list as `InstagramReturnSchema` in
+packages/shared).
+
+Spec 0022 Revision 2 (R-5, ADR 0014 madde 2): a permission Meta grants beyond the read permissions
+(publishing, comments, messages, ads or any other) no longer refuses the connection. The panel never uses
+it — the client only reads (`instagram_client.py`, GET only) — and only its name is logged.
 """
 
 from __future__ import annotations
 
-# ADR 0014 madde 2: the allow-list. A permission outside it (publishing, comments, messages, ads or any
-# other) refuses the connection and stores nothing (R-5, closes B-068).
-ALLOWED_PERMISSIONS = frozenset(
+import re
+
+# The permissions the panel uses (read only). Anything else Meta grants is kept by Meta, unused here.
+READ_PERMISSIONS = frozenset(
     {
         "instagram_basic",
         "instagram_manage_insights",
@@ -31,17 +36,25 @@ RETURN_RESULTS = (
     "many_accounts",  # more than one account or more than one page (R-3)
     "none_selected",  # neither an account nor a page (R-3)
     "account_elsewhere",  # the account or the page is bound to another company (R-3a)
-    "permission_not_allowed",  # a permission outside the allow-list (R-5)
     "missing_permission",  # a needed permission was not granted
     "busy",  # Meta did not answer in time or had a temporary error
     "failed",  # anything else
 )
 
+_PERMISSION_NAME = re.compile(r"[a-z0-9_]{1,64}")
+
 
 def permission_problem(permissions: frozenset[str]) -> str | None:
     """The result a set of granted permissions leads to before any asset is read, or None."""
-    if not permissions <= ALLOWED_PERMISSIONS:
-        return "permission_not_allowed"
     if not (INSTAGRAM_PERMISSIONS <= permissions or PAGE_PERMISSIONS <= permissions):
         return "missing_permission"
     return None
+
+
+def extra_permissions(permissions: frozenset[str]) -> str:
+    """Revision 2 R-5: the names of the granted permissions the panel does not use, for the log only.
+    A name that is not a plain permission name (Meta's text) is counted, never written."""
+    extra = sorted(permissions - READ_PERMISSIONS)
+    shown = [p for p in extra if _PERMISSION_NAME.fullmatch(p)]
+    odd = len(extra) - len(shown)
+    return ",".join(shown + ([f"<{odd} other>"] if odd else [])) or "-"

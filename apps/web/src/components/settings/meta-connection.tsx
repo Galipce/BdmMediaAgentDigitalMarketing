@@ -35,10 +35,6 @@ const RETURN_TEXT: Record<Exclude<InstagramReturn, "connected" | "denied">, { ti
     title: "Gerekli izin verilmedi.",
     body: "Meta ekranında istenen okuma izinlerini onaylayıp yeniden deneyin.",
   },
-  permission_not_allowed: {
-    title: "İzin listesi dışında izin verildi.",
-    body: "Meta yapılandırması paylaşım, yorum, mesaj ya da reklam izni içeriyor; bağlantı kaydedilmedi.",
-  },
   busy: { title: "Meta şu an yanıt vermiyor.", body: "Biraz sonra yeniden deneyin." },
   failed: { title: "Meta bağlantısı tamamlanamadı.", body: "Panelde hiçbir şey saklanmadı; yeniden deneyebilirsiniz." },
 };

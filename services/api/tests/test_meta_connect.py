@@ -1,7 +1,9 @@
 """Spec 0022 (plan step 4): the Meta connection of a company of any kind: an Instagram account and/or a
-Facebook page, the allow-list, one company per asset, the follower counts and the states
+Facebook page, the needed permissions (extra ones accepted, unused: Revision 2), one company per asset, the follower counts and the states
 (AC-1…AC-8; ADR 0014)."""
 
+import pathlib
+import re
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -10,12 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+import app.instagram_client as instagram_client
 import app.routes_instagram as routes
 from app.clock import set_clock
 from app.db import get_session_factory
+from app.instagram_client import InstagramClient
 from app.models import CreatorAnalysis, InstagramConnection
 from tests.instagram_flow import (
     ACCOUNT_ID,
+    LONG_TOKEN,
     PAGE_ID,
     PAGE_NAME,
     PAGE_PERMISSIONS,
@@ -214,14 +219,40 @@ def test_rejects_missing_permission(api_client: TestClient, db_session: Session,
         _refused(s, db_session, "missing_permission")
 
 
-def test_rejects_permission_outside_allow_list(api_client: TestClient, db_session: Session, fixed_now, meta: FakeInstagram):
-    """AC-5, R-5: a publishing, messaging, comment or ad permission, or any other, refuses it all."""
+EXTRA = ("ads_management", "email", "instagram_content_publish", "instagram_manage_messages", "pages_manage_posts")
+
+
+def test_extra_permission_accepted_not_used(
+    api_client: TestClient, db_session: Session, fixed_now, meta: FakeInstagram, caplog: pytest.LogCaptureFixture
+):
+    """AC-5 (Revision 2), R-5: publishing, messaging, comment, ad or other permissions beyond the read ones
+    do not stop the connection; they are logged by name only and the panel never uses them."""
     s = Setup()
     meta.page_id = PAGE_ID
-    for extra in ("instagram_content_publish", "instagram_manage_messages", "pages_manage_posts", "ads_management", "email"):
-        meta.permissions = BOTH | {extra}
-        _refused(s, db_session, "permission_not_allowed")
-    assert meta.users_read == []  # refused before the account is read
+    meta.permissions = BOTH | set(EXTRA) | {"bad name\nx"}
+    with caplog.at_level("INFO", logger="bdm.api.instagram"):
+        assert "instagram=connected" in connect(s.manager, s.ws["id"]).text
+    row = db_session.query(InstagramConnection).one()
+    assert (row.ig_user_id, row.page_id) == (ACCOUNT_ID, PAGE_ID)
+    assert f"instagram connect outcome=ok extra_permissions={','.join(EXTRA)},<1 other>" in caplog.text
+    assert "bad name" not in caplog.text  # Meta's text that is not a permission name is never written
+    assert LONG_TOKEN not in caplog.text
+    # never used: the client only reads (GET) and has no publishing, comment, message or ad call
+    src = pathlib.Path(instagram_client.__file__).read_text(encoding="utf-8")
+    assert re.findall(r'_send\("(\w+)"', src) == ["GET"]
+    assert {n for n in vars(InstagramClient) if not n.startswith("_")} == {
+        "authorization_url", "exchange_code", "profile", "recent_posts", "reach", "audience", "page_followers"
+    }
+
+
+def test_read_permissions_only_logs_no_extra(
+    api_client: TestClient, db_session: Session, fixed_now, meta: FakeInstagram, caplog: pytest.LogCaptureFixture
+):
+    s = Setup()
+    _both(meta)
+    with caplog.at_level("INFO", logger="bdm.api.instagram"):
+        assert "instagram=connected" in connect(s.manager, s.ws["id"]).text
+    assert "instagram connect outcome=ok extra_permissions=-" in caplog.text
 
 
 def test_denied_stores_nothing(api_client: TestClient, db_session: Session, fixed_now, meta: FakeInstagram):

@@ -15,6 +15,9 @@
 - Supersedes: 0018/AC-2 (yerel işletme şirketinde Instagram bağlantısı yoktu; 0022 R-1 her şirket türüne açar —
   analiz ve öneri creator'a özel kalır, R-10)
 - Revision 1 (2026-12-18, Galip Badem, "onaylıyorum"; plan 0022 plan check round 1 M-3): Supersedes satırı.
+- Revision 2 (2026-12-19, Galip Badem, "onaylıyorum"; sunucu VERIFY'ı: Meta yapılandırma daraltılsa da fazla
+  izin verdi, TheDidiVibe ve Badem Kahvaltı bağlanamadı; plan 0022 A-11): R-5, R-12 ve AC-5 — fazla izin
+  bağlantıyı engellemez, kullanılmaz, yalnızca adı log'a yazılır; risk kabulü B-079 (B-068 yerine).
 - Design: https://claude.ai/artifact/JMARDuFRduPsKxuvujmYQK — sürüm `1797551831-5679`, 2026-12-18, uygulamanın koyu
   temasıyla (0018 bileşenleri); artboard'lar `Main` (bağlı değil), `Connected`, `Phone` (390 px), `States`,
   `Errors` (G-1). 0019 tasarım dosyası bu hesaptan açılamadığı için yeni dosya.
@@ -45,10 +48,13 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
   hangi şirket olduğu söylenmez (G-8).
 - R-4 — Instagram tarafında yalnızca profesyonel hesap bağlanır (0018 R-3 aynen). Facebook sayfası
   Yönetici'nin Meta'da yönettiği bir sayfa olmalıdır.
-- R-5 — İstenen izinler yalnızca okuma içindir: Instagram için 0018'dekiler, Facebook sayfası için
-  sayfaları listeleme ve sayfanın temel bilgisini okuma. Yayın, yorum, mesaj ve reklam izinleri
-  istenmez; Meta bunlardan birini (ya da listede olmayan başka bir izni) verirse bağlantı sabit sebep koduyla
-  reddedilir ve erişim bilgisi saklanmaz; izin listesi B-068'i kapatır (G-5).
+- R-5 (Revision 2) — Panelin kullandığı izinler yalnızca okuma içindir: Instagram için 0018'dekiler, Facebook
+  sayfası için sayfaları listeleme ve sayfanın temel bilgisini okuma; seçilen varlığın gerekli izni yoksa
+  bağlantı reddedilir. Meta bunların dışında bir izin (yayın, yorum, mesaj, reklam ya da başka) verirse
+  bağlantı kurulur: panel bu izinleri hiçbir çağrıda kullanmaz (yalnızca okuma uçları), fazla izinlerin
+  yalnızca adları log'a yazılır, erişim bilgisi hiçbir zaman. Gelecekte yayın ya da yorum işi geldiğinde
+  yeniden bağlama gerekmez. Saklanan erişim bilgisi kullanılmayan yetki taşıyabilir: kabul edilen risk
+  (B-079, AC-10 şifreleme).
 - R-6 — Bağlantının durumları: bağlı değil · bağlı (Instagram kullanıcı adı ve/veya sayfa adı, takipçi
   sayıları, bağlayan, zaman) · bağlantı koptu ("yeniden bağlayın") · erişim yakında sona eriyor (0018
   kuralı: 10 günden az; süre dolunca "koptu") (G-6). Kopma ilk kullanımda anlaşılır (0018 R-5).
@@ -72,8 +78,8 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
   görür (0011). Editör ve İzleyici bağlantı durumunu (bağlı / bağlı değil / koptu ve hesap adı) creator
   şirketinde bugünkü gibi "Creator x Marka" sekmesinde görür; bağlantı düğmelerini görmez (G-2).
 - R-12 — Hatalar sabit sebep kodu ve Türkçe mesajla: girişten vazgeçildi · profesyonel olmayan Instagram
-  · birden fazla hesap ya da sayfa · hesap ya da sayfa başka şirkete bağlı · izin listesi
-  dışında izin · hesap ya da sayfa seçilmedi · gerekli izin verilmedi · Meta geçici
+  · birden fazla hesap ya da sayfa · hesap ya da sayfa başka şirkete bağlı · hesap ya da
+  sayfa seçilmedi · gerekli izin verilmedi · Meta geçici
   hata · bağlantı koptu. Hiçbirinde yarım bağlantı kalmaz.
 
 ## User experience
@@ -126,8 +132,9 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
 - [ ] AC-4 — Birden fazla hesap ya da sayfa, hiç seçim, profesyonel olmayan hesap, verilmeyen izin ve
   girişten vazgeçme sabit sebep ve Türkçe mesajla reddedilir; başka şirkete bağlı hesap ya da sayfa hangi şirket
   olduğu söylenmeden reddedilir; hiçbirinde bağlantı kaydı kalmaz.
-- [ ] AC-5 — Bağlantı yalnızca izin listesindeki okuma izinleriyle kurulur; listede olmayan bir izin
-  (yayın, mesaj, yorum, reklam ya da başka) gelirse bağlantı reddedilir ve erişim bilgisi saklanmaz.
+- [ ] AC-5 (Revision 2) — Bağlantı gerekli okuma izinleriyle kurulur; fazladan izin (yayın, mesaj, yorum,
+  reklam ya da başka) bağlantıyı engellemez; panel yalnızca okuma uçlarını çağırır; fazla izinlerin adları
+  log'da görünür; erişim bilgisi log'a, hata mesajına ve tarayıcıya gitmez.
 - [ ] AC-6 — Takipçi sayıları ekran açılınca okunur, hiçbir yerde saklanmaz; Meta'ya ulaşılamazsa "—" ve
   açıklama görünür, bağlantı durumu değişmez.
 - [ ] AC-7 — Meta erişimi geri alınınca ya da süresi dolunca bağlantı ilk kullanımda "koptu" olur; süre

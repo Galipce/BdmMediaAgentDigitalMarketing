@@ -57,7 +57,6 @@ export const InstagramReturnSchema = z.enum([
   "many_accounts",
   "none_selected",
   "account_elsewhere",
-  "permission_not_allowed",
   "busy",
   "failed",
 ]);

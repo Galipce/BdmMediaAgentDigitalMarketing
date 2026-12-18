@@ -56,7 +56,7 @@ def test_token_not_in_logs_errors_or_responses(api_client: TestClient, db_sessio
             bodies.append(s.manager.get(ig_url(s.ws["id"]) + "?counts=1").text)
         ig.counts_error = None
         ig.permissions = BOTH | {"pages_manage_posts"}
-        bodies.append(connect(s.manager, s.ws["id"]).text)  # refused: outside the allow-list
+        bodies.append(connect(s.manager, s.ws["id"]).text)  # an extra permission: accepted, logged by name (Revision 2)
         row = db_session.query(InstagramConnection).one()
         assert LONG_TOKEN.encode() not in bytes(row.token_enc)
         bodies.append(s.manager.delete(ig_url(s.ws["id"])).text)
@@ -65,4 +65,4 @@ def test_token_not_in_logs_errors_or_responses(api_client: TestClient, db_sessio
             assert secret not in stored and secret not in caplog.text
             for body in bodies:
                 assert secret not in body
-        assert "instagram connect outcome=permission_not_allowed" in caplog.text
+        assert "instagram connect outcome=ok extra_permissions=pages_manage_posts" in caplog.text

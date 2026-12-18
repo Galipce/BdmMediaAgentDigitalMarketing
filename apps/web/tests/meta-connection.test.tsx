@@ -132,7 +132,6 @@ describe("Meta connection on Settings (spec 0022)", () => {
       ["none_selected", /Hesap ya da sayfa seçilmedi\..*en az birini seçin\./],
       ["account_elsewhere", /Bu hesap başka bir şirkete bağlı\..*yalnızca bir şirkete bağlanabilir\./],
       ["missing_permission", /Gerekli izin verilmedi\..*okuma izinlerini onaylayıp yeniden deneyin\./],
-      ["permission_not_allowed", /İzin listesi dışında izin verildi\..*bağlantı kaydedilmedi\./],
       ["busy", /Meta şu an yanıt vermiyor\..*Biraz sonra yeniden deneyin\./],
       ["failed", /Meta bağlantısı tamamlanamadı\..*hiçbir şey saklanmadı/],
     ];

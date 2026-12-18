@@ -30,9 +30,14 @@ ADR 0011 madde 1–2'yi genişletir (madde 3–5 aynen geçerli):
 1. **Her şirket türü.** Meta bağlantısını creator ve yerel işletme şirketlerinin Yöneticisi kurar; şirket başına
    bir bağlantı, içinde en fazla bir Instagram hesabı ve en fazla bir Facebook sayfası, en az biri. Analiz ve
    marka önerisi creator'a özel kalır.
-2. **İzin listesi.** Kabul edilen izinler yalnızca `instagram_basic`, `instagram_manage_insights`,
-   `business_management`, `pages_show_list`, `pages_read_engagement`, `public_profile`. `debug_token`'ın
-   bildirdiği izinlerden biri listede yoksa bağlantı kaydedilmez (`permission_not_allowed`). Instagram hesabı
+2. **Kullanılan izinler (spec 0022 Revision 2, 2026-12-19).** Panelin kullandığı izinler yalnızca
+   `instagram_basic`, `instagram_manage_insights`, `business_management`, `pages_show_list`,
+   `pages_read_engagement`, `public_profile` (`READ_PERMISSIONS`). `debug_token`'ın bildirdiği başka izinler
+   (yayın, yorum, mesaj, reklam ya da başka) bağlantıyı engellemez: istemci yalnızca GET okuma uçlarını
+   çağırır, fazla izinlerin yalnızca adları log'a yazılır (`extra_permissions=`), erişim bilgisi hiçbir zaman.
+   İlk karar (fazla izinde ret, `permission_not_allowed`) sunucu VERIFY'ında Meta yapılandırma daraltılsa da
+   fazla izin verdiği ve bağlantı hiç kurulamadığı için bırakıldı; kullanılmayan yetki taşıyan şifreli token
+   kabul edilen risktir (B-079). Instagram hesabı
    için `instagram_basic` + `instagram_manage_insights`, sayfa için `pages_show_list` + `pages_read_engagement`
    gereklidir; seçilen varlığın gerekli izni yoksa `missing_permission`.
 3. **Sayfanın kaynağı.** Sayfa `GET /me/assigned_pages?fields=id,name` ile okunur. Cevap beklenen biçimde
@@ -69,10 +74,11 @@ ADR 0011 madde 1–2'yi genişletir (madde 3–5 aynen geçerli):
   Yedek aday.
 - **Sayfa token'ını baştan almak ve saklamak:** sayı okuması için gerekebilir ama gerekmediği bir durumda
   ikinci bir gizli bilgi saklamak olur; önce gerekip gerekmediğini gözlemek daha az risk.
-- **İzin listesi yerine yalnızca gerekli izinleri denetlemek (ADR 0011):** fazladan verilmiş yayın/mesaj izni
-  sessizce kabul edilirdi; spec R-5 bunu açıkça reddediyor.
+- **Fazla izinde reddetmek (ilk karar, Revision 2 ile bırakıldı):** en az yetki sağlar ama gerçek Meta
+  yapılandırmasında bağlantı hiç kurulamadı; ürün sahibi yayın/yorum işine hazırlık için fazla izni kabul etti.
 
 ## Revisit triggers
 - VERIFY O-2/O-3: sayfa uç ya da takipçi okuması varsayımdan farklı çıkarsa.
-- Yayın, yorum ya da mesaj işi geldiğinde (izin listesi genişler — insan kararı).
+- Yayın, yorum ya da mesaj işi geldiğinde (`READ_PERMISSIONS` dışındaki izin kullanılmaya başlar — yeni spec,
+  insan kararı).
 - Bir varlığın birden fazla şirkete bağlanması gerçek bir ihtiyaç olursa.
