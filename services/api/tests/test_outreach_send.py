@@ -314,7 +314,8 @@ def test_http_client_tokens_and_revoke(monkeypatch: pytest.MonkeyPatch):
     assert "rt-GIZLI" not in str(seen[0].url) and b"token=rt-GIZLI" in seen[0].content
     assert _client(lambda r: httpx.Response(400)).revoke("rt") is False
     url = HttpGmailClient().authorization_url("st", "ch")
-    assert "gmail.readonly" not in url and "mail.google.com" not in url and "access_type=offline" in url
+    # spec 0017 supersedes 0016/AC-6: gmail.readonly is asked (ADR 0007); never a scope that changes mail
+    assert "gmail.readonly" in url and "gmail.modify" not in url and "mail.google.com" not in url and "access_type=offline" in url
 
 
 def test_mark_sent_records_the_attempted_recipient(api_client: TestClient, db_session: Session, fixed_now):

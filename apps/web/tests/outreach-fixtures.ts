@@ -29,6 +29,7 @@ export function makeDraft(id: string, extra: Partial<Draft> = {}): Draft {
     sentManually: false,
     reply: null, // spec 0016: not sent, no replies
     basedOnProposalAt: null, // spec 0019: not based on a proposal
+    replyOf: null, // spec 0017: not a reply draft
     ...extra,
   };
 }
@@ -91,6 +92,21 @@ export function fakeOutreach(start: Draft[], opts: { remaining?: number; descrip
       log.push(`remove ${id}`);
       drafts.delete(id);
       return { ok: true, data: null };
+    },
+    // spec 0017: a reply draft answering the sent draft `id`
+    replyDraft: async (_w: string, _b: string, id: string, input: { language?: "tr" | "en"; instruction?: string }) => {
+      log.push(`replyDraft ${id} ${JSON.stringify(input)}`);
+      const src = drafts.get(id)!;
+      const d = makeDraft(`n${drafts.size + 1}`, {
+        language: input.language ?? "tr",
+        instruction: input.instruction ?? "",
+        subject: `Re: ${src.subject}`,
+        body: "Merhaba,\n\nHızlı dönüşünüz için teşekkür ederiz.\n\nthedidivibe ekibi",
+        replyOf: { draftId: id, at: src.reply?.lastAt ?? null, from: src.reply?.lastFrom ?? null },
+      });
+      drafts.set(d.id, d);
+      remaining -= 1;
+      return { ok: true, data: { draft: d, quota: quota(), truncated: false } };
     },
     ...overrides,
   };

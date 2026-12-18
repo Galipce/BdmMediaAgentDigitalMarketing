@@ -118,3 +118,48 @@ def reply_view(d: OutreachDraft, now: datetime) -> dict[str, Any] | None:
         "bounced": d.reply_bounced,
         "gmailUrl": gmail_url(d),
     }
+
+
+# --- Spec 0017 (ADR 0007): the reply a reply draft answers -------------------------------------------
+
+REPLY_DRAFT_MESSAGES = {
+    "REPLY_NOT_FOUND": "Cevap Gmail'de bulunamadı (silinmiş olabilir). Hak düşmedi.",
+    "REPLY_ONLY_AUTO": "Yalnızca otomatik yanıt var; yanıtlanacak bir cevap yok. Hak düşmedi.",
+    "REPLY_EMPTY": "Cevabın metni boş; yanıtlanacak bir şey yok. Hak düşmedi.",
+    "REPLY_READ_FAILED": "Cevap Gmail'den okunamadı. Hak düşmedi; birazdan tekrar deneyin.",
+    "GMAIL_READ_NOT_GRANTED": "Cevap taslağı için Gmail'i yeniden bağlayın.",
+}
+REPLY_DRAFT_STATUS = {
+    "REPLY_NOT_FOUND": 404,
+    "REPLY_ONLY_AUTO": 409,
+    "REPLY_EMPTY": 409,
+    "REPLY_READ_FAILED": 502,
+    "GMAIL_READ_NOT_GRANTED": 409,
+}
+
+
+def reply_draft_error(code: str) -> APIError:
+    return APIError(status_code=REPLY_DRAFT_STATUS[code], code=code, message=REPLY_DRAFT_MESSAGES[code])
+
+
+def latest_reply(messages: list[Any], own_address: str) -> tuple[str, Any | None]:
+    """G-6: the latest reply that is not ours, not a delivery failure and not automatic (the 0016
+    rules). Returns ("ok", message), ("only_auto", None) or ("none", None)."""
+    own = own_address.strip().lower()
+    replies = []
+    for m in messages:
+        sender = _address(m.headers.get("From", ""))
+        if "SENT" in m.labels or sender == own or not sender or _is_bounce(m, sender):
+            continue
+        replies.append(m)
+    if not replies:
+        return "none", None
+    real = [m for m in replies if not _is_auto(m)]
+    if not real:
+        return "only_auto", None
+    return "ok", max(real, key=lambda m: m.received_ms)
+
+
+def display_name(from_header: str) -> str:
+    """The replier's display name, kept in memory only to mask it (R-9); never stored."""
+    return parseaddr(from_header)[0].strip()
