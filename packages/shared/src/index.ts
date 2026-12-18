@@ -10,3 +10,4 @@ export * from "./schemas/gmail.ts";
 export * from "./schemas/contacts.ts";
 export * from "./schemas/media.ts";
 export * from "./schemas/creator.ts";
+export * from "./schemas/content.ts";
