@@ -86,9 +86,10 @@ def test_every_refusal_on_return_logs_and_shows_no_secret(api_client: TestClient
         ig.personal = True
         back("not_professional")
         ig.personal = False
-        for code in ("INSTAGRAM_BROKEN", "INSTAGRAM_BUSY"):
+        # spec 0022 R-12: Meta's temporary error has its own result ("busy")
+        for code, result in (("INSTAGRAM_BROKEN", "failed"), ("INSTAGRAM_BUSY", "busy")):
             ig.profile_error = code
-            back("failed")
+            back(result)
         assert caplog.text  # the outcomes were logged
         for secret in (*SECRETS, app_token):
             assert secret not in caplog.text

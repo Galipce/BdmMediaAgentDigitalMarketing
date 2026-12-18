@@ -178,7 +178,8 @@ def start_analysis(
     ws_id = ws.id
     if used_today(db, ws_id) >= CREATOR_ANALYSIS_DAILY_LIMIT:
         raise creator_error("ANALYSIS_LIMIT")
-    if db.get(InstagramConnection, ws_id) is None:
+    conn = db.get(InstagramConnection, ws_id)
+    if conn is None or conn.ig_user_id is None:  # spec 0022: a page-only connection has no Instagram
         raise creator_error("INSTAGRAM_NOT_LINKED")
     started = claim_run(db, ws_id)  # committed: no lock is held during the Instagram and AI calls
     deadline = _Deadline(CREATOR_ANALYSIS_TIMEOUT_SECONDS - SAVE_MARGIN_SECONDS)

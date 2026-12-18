@@ -41,7 +41,7 @@ def test_token_copied_to_another_company_does_not_decrypt(api_client: TestClient
         db_session.add(
             InstagramConnection(
                 workspace_id=other_ws["id"],
-                ig_user_id=row.ig_user_id,
+                ig_user_id="17841400000000777",  # spec 0022 R-3a: one account is in one company only
                 username=row.username,
                 token_enc=row.token_enc,
                 key_id=row.key_id,

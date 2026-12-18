@@ -10,12 +10,18 @@ messages and media files never are.
 Every failure becomes a fixed reason code: INSTAGRAM_UNAVAILABLE (not configured), INSTAGRAM_BROKEN
 (the token is invalid, expired or lacks a permission: a manager reconnects), INSTAGRAM_BUSY (rate
 limit, temporary error, network, timeout), INSTAGRAM_REJECTED (anything else on connect),
-INSTAGRAM_MANY_ACCOUNTS (more than one account given on connect). No token, app secret, app access
+INSTAGRAM_MANY_ACCOUNTS (more than one account given on connect), INSTAGRAM_MANY_PAGES (more than one
+Facebook page, spec 0022 R-3). No token, app secret, app access
 token, Meta error body, caption or statistic reaches a log, a response or an exception message.
 
 Revision 1 (R-7a): `caption` and `media_product_type` are asked for; when Meta refuses the field list,
 the posts are read again without them, and a post without them is still a post. Follower demographics
 that Meta does not give are `None`.
+
+Spec 0022 / ADR 0014: the same login may give a Facebook page as well, or only a page. The account is
+read only when `instagram_basic` was granted and the page (`/me/assigned_pages`) only when
+`pages_show_list` was; none at all is not a refusal here, the route decides (R-3). A temporary failure
+on the way stays INSTAGRAM_BUSY so the panel can say "Meta şu an yanıt vermiyor" (R-12).
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ API = f"https://graph.facebook.com/{INSTAGRAM_GRAPH_VERSION}"
 CODE_URL = f"{API}/oauth/access_token"
 DEBUG_URL = f"{API}/debug_token"
 ACCOUNTS_URL = f"{API}/me/assigned_instagram_accounts"
+PAGES_URL = f"{API}/me/assigned_pages"  # ADR 0014 madde 3; VERIFY O-2
 
 PROFILE_FIELDS = "id,username,biography,followers_count,follows_count,media_count"
 POST_FIELDS_FULL = "caption,media_type,media_product_type,timestamp,like_count,comments_count,permalink"
@@ -61,14 +68,16 @@ class InstagramFailure(Exception):
 
 @dataclass
 class IgGrant:
-    """The token, what Meta says it grants and when it ends (None: never), and the one account it
-    was given for (ADR 0011 madde 1–3)."""
+    """The token, what Meta says it grants and when it ends (None: never), and the one account and/or
+    the one page it was given for (ADR 0011 madde 1–3, ADR 0014); None where none was given."""
 
     access_token: str
     expires_at: datetime | None
-    user_id: str
-    username: str
+    user_id: str | None
+    username: str | None
     permissions: frozenset[str]
+    page_id: str | None = None
+    page_name: str | None = None
 
 
 @dataclass
@@ -102,6 +111,7 @@ class InstagramClient(Protocol):
     def recent_posts(self, token: str, user_id: str, limit: int, timeout: float | None = None) -> list[IgPost]: ...
     def reach(self, token: str, user_id: str, since: datetime, until: datetime, timeout: float | None = None) -> int | None: ...
     def audience(self, token: str, user_id: str, timeout: float | None = None) -> Audience | None: ...
+    def page_followers(self, token: str, page_id: str, timeout: float | None = None) -> int | None: ...
 
 
 def _int(value: Any) -> int:
@@ -207,9 +217,10 @@ class HttpInstagramClient:
         return f"{AUTH_URL}?{query}"
 
     def exchange_code(self, code: str) -> IgGrant:
-        """Code → token → what Meta says about it → the one account. Any refusal on the way is
-        INSTAGRAM_REJECTED, so are a token of another app, an invalid one and no account at all;
-        more than one account is INSTAGRAM_MANY_ACCOUNTS (R-3)."""
+        """Code → token → what Meta says about it → the one account and/or the one page. Any refusal on
+        the way is INSTAGRAM_REJECTED, so are a token of another app and an invalid one; a temporary
+        failure is INSTAGRAM_BUSY; more than one account is INSTAGRAM_MANY_ACCOUNTS, more than one page
+        INSTAGRAM_MANY_PAGES (R-3). Neither an account nor a page is not a failure here (spec 0022)."""
         oauth = self._oauth()
         code = code.removesuffix("#_")
         try:
@@ -222,22 +233,31 @@ class HttpInstagramClient:
                     "code": code,
                 },
             )
-        except InstagramFailure:
-            raise InstagramFailure("INSTAGRAM_REJECTED") from None
+        except InstagramFailure as failure:
+            raise _on_connect(failure) from None
         token = _str(data.get("access_token"))
         if not token:
             raise InstagramFailure("INSTAGRAM_REJECTED")
         permissions, expires_at = self._inspect(token, oauth)
-        user_id, username = self._account(token)
-        return IgGrant(access_token=token, expires_at=expires_at, user_id=user_id, username=username, permissions=permissions)
+        user_id, username = self._account(token) if "instagram_basic" in permissions else (None, None)
+        page_id, page_name = self._page(token) if "pages_show_list" in permissions else (None, None)
+        return IgGrant(
+            access_token=token,
+            expires_at=expires_at,
+            user_id=user_id,
+            username=username,
+            permissions=permissions,
+            page_id=page_id,
+            page_name=page_name,
+        )
 
     def _inspect(self, token: str, oauth: InstagramOAuth) -> tuple[frozenset[str], datetime | None]:
         """`debug_token` with the app access token (`id|secret`, this call only): the permissions and
         the end (0 = never). A token of another app or one that is not valid is refused."""
         try:
             data = self._get(DEBUG_URL, {"input_token": token, "access_token": f"{oauth.app_id}|{oauth.app_secret}"})
-        except InstagramFailure:
-            raise InstagramFailure("INSTAGRAM_REJECTED") from None
+        except InstagramFailure as failure:
+            raise _on_connect(failure) from None
         info = data.get("data")
         if not isinstance(info, dict) or info.get("is_valid") is not True or str(info.get("app_id")) != oauth.app_id:
             raise InstagramFailure("INSTAGRAM_REJECTED")
@@ -253,20 +273,38 @@ class HttpInstagramClient:
         except (OverflowError, OSError, ValueError):  # an end no clock can hold (review Revision 2 MINOR-2)
             raise InstagramFailure("INSTAGRAM_REJECTED") from None
 
-    def _account(self, token: str) -> tuple[str, str]:
+    def _account(self, token: str) -> tuple[str | None, str | None]:
+        return self._one(ACCOUNTS_URL, "username", token, "INSTAGRAM_MANY_ACCOUNTS")
+
+    def _page(self, token: str) -> tuple[str | None, str | None]:
+        return self._one(PAGES_URL, "name", token, "INSTAGRAM_MANY_PAGES")
+
+    def _one(self, url: str, name_field: str, token: str, many: str) -> tuple[str | None, str | None]:
+        """The one asset of a list (id and its name), or (None, None) when the list is empty. A list in
+        an unexpected shape is INSTAGRAM_REJECTED (plan 0022 R-1: nothing is stored)."""
         try:
-            data = self._get(ACCOUNTS_URL, {"fields": "id,username", "access_token": token})
-        except InstagramFailure:
-            raise InstagramFailure("INSTAGRAM_REJECTED") from None
+            data = self._get(url, {"fields": f"id,{name_field}", "access_token": token})
+        except InstagramFailure as failure:
+            raise _on_connect(failure) from None
         rows = data.get("data")
-        rows = rows if isinstance(rows, list) else []
-        # counted before they are checked: two accounts are two, even when one is malformed (NIT-6)
-        if len(rows) > 1:
-            raise InstagramFailure("INSTAGRAM_MANY_ACCOUNTS")
-        row = rows[0] if rows else None
-        if not isinstance(row, dict) or row.get("id") is None or not _str(row.get("username")):
+        if not isinstance(rows, list):
             raise InstagramFailure("INSTAGRAM_REJECTED")
-        return str(row["id"]), str(row["username"])
+        # counted before they are checked: two are two, even when one is malformed (NIT-6)
+        if len(rows) > 1:
+            raise InstagramFailure(many)
+        if not rows:
+            return None, None
+        row = rows[0]
+        if not isinstance(row, dict) or row.get("id") is None or not _str(row.get(name_field)):
+            raise InstagramFailure("INSTAGRAM_REJECTED")
+        return str(row["id"]), str(row[name_field])
+
+    def page_followers(self, token: str, page_id: str, timeout: float | None = None) -> int | None:
+        """The page's follower count, read when the screen opens and never stored (spec 0022 R-7);
+        None when Meta does not give the field (ADR 0014 madde 4, VERIFY O-3)."""
+        data = self._get(f"{API}/{page_id}", {"fields": "followers_count", "access_token": token}, _budget(timeout))
+        value = data.get("followers_count")
+        return _int(value) if isinstance(value, int) and not isinstance(value, bool) else None
 
     def profile(self, token: str, user_id: str, timeout: float | None = None) -> IgProfile:
         """A personal account is refused by Meta with #10; the caller decides what that means
@@ -387,6 +425,11 @@ class HttpInstagramClient:
                 return None
             result[breakdown] = sorted(counts, key=lambda c: c[1], reverse=True)
         return result
+
+
+def _on_connect(failure: InstagramFailure) -> InstagramFailure:
+    """On connect a temporary failure stays INSTAGRAM_BUSY (R-12); any other is a refusal."""
+    return InstagramFailure("INSTAGRAM_BUSY" if failure.code == "INSTAGRAM_BUSY" else "INSTAGRAM_REJECTED")
 
 
 def _breakdown_counts(data: dict[str, Any]) -> list[tuple[str, int]]:

@@ -408,7 +408,9 @@ class MediaItem(Base):
 
 
 class InstagramConnection(Base):
-    """At most one per creator workspace; it belongs to the workspace (R-1). `token_enc` is Meta's business
+    """At most one Meta connection per workspace of any kind (spec 0022 R-1, ADR 0014): an Instagram account,
+    a Facebook page, or both; at least one (check constraint). An account or a page is bound to one workspace
+    only (unique indexes, R-3a). The table keeps its 0018 name (plan 0022 R-5). `token_enc` is Meta's business
     system-user token (ADR 0011), AES-GCM bound to the workspace (token_crypto, provider "instagram");
     never logged, never renewed. `token_expires_at` is None when the configuration gives a token that
     does not end (R-4a)."""
@@ -418,8 +420,10 @@ class InstagramConnection(Base):
     workspace_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
     )
-    ig_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    username: Mapped[str] = mapped_column(String(30), nullable=False)
+    ig_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    page_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    page_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     token_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     key_id: Mapped[str] = mapped_column(String(16), nullable=False)
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
