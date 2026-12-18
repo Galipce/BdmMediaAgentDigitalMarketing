@@ -1,9 +1,9 @@
 # Spec 0023 — İçerik hazırlama ve paylaşım: AI taslağı, onay, Instagram ve Facebook sayfası
 
-- Status: Draft
+- Status: Approved
 - Mode: lite
 - Plan: `specs/plans/0023-plan.md`
-- Self-critique: pending (insan onayı)
+- Self-critique: done — G-1–G-4, önerilerin aynen kabulü (Galip Badem, 2026-12-19, "evet tasarım yap, tek spec iki dilim, onaylıyorum")
 - Source: ADR 0010 yol haritası madde 4 (AI içerik stüdyosu) ve madde 7 (onay + yayın); ürün sahibinin isteği
   (2026-12-19): "şimdi önceliğimiz badem kahvaltı ve gözleme evi için sosyal medya yönetimi içerik oluşturma
   paylaşma kısımları". CLARIFY kararları C-1–C-8: Galip Badem, 2026-12-19:
@@ -14,6 +14,9 @@
   C-6 video hazır yüklenir; fotoğraflardan otomatik video ayrı spec (öneri 0025, "bazen 2 de olabilir");
   C-7 "AI hazırlar, ben sadece kontrol edip paylaş derim": taslağı AI yazar, Yönetici kontrol eder, düzenler, paylaşır;
   C-8 numara: bu iş 0023, Google İşletme Profili 0024'e kayar.
+- Design: https://claude.ai/artifact/DydXLVsQNVFA7pVrDAnbPt — sürüm `1797634229-8cc7`, 2026-12-19, uygulamanın koyu
+  teması (0022 ile aynı); artboard'lar `Main` (içerik listesi), `Editor` (yeni içerik · AI taslağı), `Share` (onay
+  penceresi · kanal sonuçları), `States` (marka sesi · durumlar) (G-1).
 - Depends on: 0017 (medya kütüphanesi), 0022 (Meta bağlantısı). Dal 0022'nin üstünde; merge sırası 0017 → 0022 → 0023.
 
 ## Intent
@@ -73,8 +76,7 @@ video, yorum/DM, reklam, ölçüm, Google İşletme Profili.
 - **States:** liste boş ("Henüz içerik yok") · taslak (AI hazırlamadı) · AI hazırlıyor · AI hazırlığı başarısız ·
   günlük hak bitti · kanal seçilemez (bağlı değil / koptu / izin yok) · tür–medya uyumsuz · paylaşılıyor ·
   kanal başına paylaşıldı / başarısız / sonuç bilinmiyor · İzleyici (yalnızca görür) · Editör (Paylaş yok).
-- **Design reference:** [NEEDS CLARIFICATION: tasarım dosyası yapılsın mı (0022'deki gibi claude.ai tasarımı,
-  koyu tema) yoksa "akış tasarımdır" mı? Öneri: tasarım dosyası — ekran yeni ve ana iş akışı]
+- **Design reference:** https://claude.ai/artifact/DydXLVsQNVFA7pVrDAnbPt (sürüm `1797634229-8cc7`; G-1).
 - **Accessibility:** tüm akış klavyeyle; durum değişiklikleri duyurulur (role="status"/"alert"); medya seçicide
   alternatif metin olarak medya adı; otomatik erişilebilirlik denetimi ihlal göstermez. Mobil düzen B-082
   (responsive spec) kapsamında.
@@ -95,8 +97,12 @@ video, yorum/DM, reklam, ölçüm, Google İşletme Profili.
 - Out of scope: planlı yayın ve takvim; aylık plan/story planı; AI görsel/video üretimi; fotoğraftan video (0025);
   yorum, DM, reklam; paylaşım sonrası istatistik; Meta'dan silme/düzenleme; birden fazla şirkete aynı anda
   paylaşım; Google İşletme Profili (0024); mobil düzen (B-082).
-- Split: [NEEDS CLARIFICATION: ~12 kriter, sınırın üstünde. Öneri: tek spec kalsın ama build iki dilimde
-  (1: marka sesi + taslak + AI; 2: onay + paylaşım); alternatif 0023a/0023b iki ayrı spec]
+- Split: 12 kriter, tek yetenek (içeriği hazırlayıp paylaşmak); tek spec, build iki dilimde (G-2): dilim 1 marka sesi +
+  taslak + AI (AC-1–AC-5, AC-10 taslak kısmı); dilim 2 onay + paylaşım (AC-6–AC-9, AC-11, AC-12). Dilim 1 kendi
+  başına kullanılabilir (AI taslakları elle kopyalanabilir).
+- Self-critique boşlukları (G-3, G-4, PLAN'da kapanır): Meta'nın reels/hikâye biçim sınırları ve Facebook sayfasının
+  API ile hikâye desteği belgeden okunur (desteklemiyorsa Facebook'ta hikâye türü seçilemez); 0017'nin 5–10 dakikalık
+  süreli bağlantısı Meta'nın video işleme süresine yetiyor mu, yetmezse paylaşıma özel daha uzun süreli bağlantı.
 
 ## Acceptance criteria
 - [ ] AC-1 — Yönetici marka sesini (ton, kaçınılacaklar, en fazla 3 örnek) düzenler; Editör ve İzleyici görür ama
