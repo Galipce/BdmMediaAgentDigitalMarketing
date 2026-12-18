@@ -1,6 +1,6 @@
 # Spec 0023 — İçerik hazırlama ve paylaşım: AI taslağı, onay, Instagram ve Facebook sayfası
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0023-plan.md`
 - Self-critique: done — G-1–G-4, önerilerin aynen kabulü (Galip Badem, 2026-12-19, "evet tasarım yap, tek spec iki dilim, onaylıyorum")

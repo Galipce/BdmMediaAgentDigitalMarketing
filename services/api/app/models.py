@@ -568,3 +568,117 @@ class DiscoveryDailyUsage(Base):
     )
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+# --- spec 0023 / ADR 0015: content (brand voice, drafts, approvals, per-channel publications) ---
+
+
+class BrandVoice(Base):
+    """A company's brand voice (R-1): tone, words/topics to avoid, at most 3 example posts. Only the
+    manager edits it; an empty voice still lets the AI prepare a draft."""
+
+    __tablename__ = "brand_voices"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    tone: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    avoid: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    examples: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    updated_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_utc)
+
+
+class ContentItem(Base):
+    """One piece of content of a company (R-2…R-11). `version` grows on every draft write (plan 0023
+    N-12); sharing carries it (H-1). Once approved, `approved_*` hold the frozen text, media order and
+    channels that go to Meta, and nothing on the draft changes any more (AC-6)."""
+
+    __tablename__ = "content_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    media_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    caption: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    hashtags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    channels: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    caption_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="draft")
+    approved_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_media: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    approved_channels: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    approved_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_utc)
+
+
+class ContentPublication(Base):
+    """One channel's publication of an approved content (R-8, ADR 0015). `attempt_at` is set only while a
+    publishing call is out (H-2/N-3); `lease_*` is the single flight over every Meta step (N-2); the
+    30-minute window counts from `window_started_at` (N-1). `target_id`/`linked_at` copy the connection
+    the share started with (L-6). `reason` is a fixed code, never Meta's text."""
+
+    __tablename__ = "content_publications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid7)
+    content_item_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("content_items.id", ondelete="CASCADE"), nullable=False
+    )
+    channel: Mapped[str] = mapped_column(String(2), nullable=False)
+    state: Mapped[str] = mapped_column(String(10), nullable=False)
+    phase: Mapped[str] = mapped_column(String(20), nullable=False, default="start")
+    container_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    child_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    remote_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    permalink: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_attempt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    target_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_utc)
+
+
+class ContentAIRun(Base):
+    """The one running AI preparation of a draft (R-6); stale after the time limit."""
+
+    __tablename__ = "content_ai_runs"
+
+    content_item_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("content_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ContentDailyUsage(Base):
+    """Successful AI preparations per workspace per Turkey-time day (R-6, at most 30)."""
+
+    __tablename__ = "content_daily_usage"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
