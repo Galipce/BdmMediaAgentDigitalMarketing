@@ -27,6 +27,9 @@ READ_PERMISSIONS = frozenset(
 # What an Instagram account needs (ADR 0011 madde 1) and what a Facebook page needs (ADR 0014 madde 2).
 INSTAGRAM_PERMISSIONS = frozenset({"instagram_basic", "instagram_manage_insights"})
 PAGE_PERMISSIONS = frozenset({"pages_show_list", "pages_read_engagement"})
+# Spec 0023 / ADR 0015 madde 5: what publishing to each channel needs. Read live from the token
+# (`meta_publish_client.permissions`); `extra_permissions` below is unchanged (plan 0023 M-4).
+PUBLISH_PERMISSIONS = {"ig": frozenset({"instagram_content_publish"}), "fb": frozenset({"pages_manage_posts"})}
 
 # R-12: every result the callback can hand back; none of them but "connected" stores anything.
 RETURN_RESULTS = (

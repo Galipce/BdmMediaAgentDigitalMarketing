@@ -19,6 +19,7 @@ from .routes_creator import router as creator_router
 from .routes_proposal import router as proposal_router
 from .routes_discovery import router as discovery_router
 from .routes_media import router as media_router
+from .routes_content import router as content_router
 from .routes_replies import router as replies_router
 from .routes_outreach import router as outreach_router
 from .routes_org import router as org_router
@@ -127,6 +128,7 @@ def create_app() -> FastAPI:
     app.include_router(proposal_router)
     app.include_router(discovery_router)
     app.include_router(media_router)
+    app.include_router(content_router)
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
