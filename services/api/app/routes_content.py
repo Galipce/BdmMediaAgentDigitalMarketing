@@ -13,21 +13,32 @@ the token at most once a minute per connection; a temporary failure is `permissi
 
 from __future__ import annotations
 
+import base64
+import binascii
 import logging
-from datetime import timedelta
+import time
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Response
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .access import Member, current_member, load_workspace, require_manager_role
+from .ai_client import AIFailure, ContentAIClient, get_content_ai_client
 from .clock import now_utc
 from .config import get_instagram_oauth, get_token_key
 from .content_rules import (
+    AI_HASHTAGS_MAX,
+    AI_HASHTAGS_MIN,
+    AI_IMAGE_MAX_BYTES,
+    AI_IMAGES_MAX,
+    AI_IMAGES_TOTAL_MAX_BYTES,
     AI_TIMEOUT_SECONDS,
     AVOID_MAX,
     CHANNEL_REASON_MESSAGES,
     CHANNELS,
+    DAILY_AI_LIMIT,
     EXAMPLE_MAX,
     EXAMPLES_MAX,
     KINDS,
@@ -46,7 +57,17 @@ from .db import get_db
 from .errors import APIError
 from .meta_publish_client import MetaPublishClient, MetaPublishFailure, get_meta_publish_client, permission_cache
 from .meta_rules import PUBLISH_PERMISSIONS
-from .models import BrandVoice, ContentAIRun, ContentItem, ContentPublication, InstagramConnection, MediaItem, Workspace
+from .models import (
+    BrandVoice,
+    ContentAIRun,
+    ContentDailyUsage,
+    ContentItem,
+    ContentPublication,
+    InstagramConnection,
+    MediaItem,
+    Workspace,
+)
+from .outreach_rules import turkey_day
 from .token_crypto import TokenCryptoError, decrypt_token
 
 logger = logging.getLogger("bdm.api.content")
@@ -380,3 +401,177 @@ def get_channels(
     channels = channel_availability(db, ws, meta)
     db.rollback()  # nothing was written; the Meta read ran outside any lock
     return {"channels": channels, "reasons": {k: v for k, v in CHANNEL_REASON_MESSAGES.items()}}
+
+
+# --- AI preparation (R-4…R-6, AC-3…AC-5; plan step 4, M-9) ---------------------------------------
+
+SAVE_MARGIN_SECONDS = 2.0
+UNEXPECTED = "Beklenmeyen bir hata oluştu. Günlük hakkınızdan düşülmedi; lütfen tekrar deneyin."
+BODY_IMAGES_MAX_CHARS = 7_000_000  # base64 of the 5 MB limit, with room (plan N-10)
+
+
+def check_images(images: Any) -> list[str]:
+    """At most 4 base64 JPEGs, each ≤1.5 MB, together ≤5 MB (the same limits as ai-engine)."""
+    if not isinstance(images, list) or len(images) > AI_IMAGES_MAX:
+        raise content_error("CONTENT_AI_IMAGES_INVALID")
+    if any(not isinstance(i, str) for i in images) or sum(len(i) for i in images) > BODY_IMAGES_MAX_CHARS:
+        raise content_error("CONTENT_AI_IMAGES_INVALID")
+    total = 0
+    for data in images:
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (binascii.Error, ValueError):
+            raise content_error("CONTENT_AI_IMAGES_INVALID") from None
+        if not raw.startswith(b"\xff\xd8\xff") or len(raw) > AI_IMAGE_MAX_BYTES:
+            raise content_error("CONTENT_AI_IMAGES_INVALID")
+        total += len(raw)
+    if total > AI_IMAGES_TOTAL_MAX_BYTES:
+        raise content_error("CONTENT_AI_IMAGES_INVALID")
+    return images
+
+
+def used_today(db: Session, ws_id: str) -> int:
+    row = db.get(ContentDailyUsage, (ws_id, turkey_day(now_utc())))
+    return row.used if row else 0
+
+
+def claim_ai_run(db: Session, ws_id: str, item_id: str) -> datetime:
+    """R-6: one preparation per draft; a row older than the time limit is a crashed run."""
+    db.execute(
+        text(
+            "INSERT INTO content_ai_runs (content_item_id, workspace_id, started_at) VALUES (:i, :w, :t) "
+            "ON CONFLICT (content_item_id) DO NOTHING"
+        ),
+        {"i": item_id, "w": ws_id, "t": now_utc() - timedelta(seconds=AI_TIMEOUT_SECONDS + 6)},
+    )
+    run = db.query(ContentAIRun).filter(ContentAIRun.content_item_id == item_id).with_for_update().one()
+    if now_utc() - run.started_at <= timedelta(seconds=AI_TIMEOUT_SECONDS + 5):
+        db.rollback()
+        raise content_error("CONTENT_AI_BUSY")
+    started = now_utc()
+    run.started_at = started
+    db.commit()
+    return started
+
+
+def _our_run(db: Session, item_id: str, started: datetime):
+    return db.query(ContentAIRun).filter(ContentAIRun.content_item_id == item_id, ContentAIRun.started_at == started)
+
+
+def count_success(db: Session, ws_id: str) -> None:
+    day = turkey_day(now_utc())
+    db.execute(
+        text(
+            "INSERT INTO content_daily_usage (workspace_id, day, used) VALUES (:w, :d, 0) "
+            "ON CONFLICT (workspace_id, day) DO NOTHING"
+        ),
+        {"w": ws_id, "d": day},
+    )
+    row = (
+        db.query(ContentDailyUsage)
+        .filter(ContentDailyUsage.workspace_id == ws_id, ContentDailyUsage.day == day)
+        .with_for_update()
+        .one()
+    )
+    if row.used >= DAILY_AI_LIMIT:
+        raise content_error("CONTENT_AI_DAILY_LIMIT")
+    row.used += 1
+
+
+def model_input(ws: Workspace, item: ContentItem, voice: BrandVoice | None, images: list[str]) -> dict[str, Any]:
+    """R-4: exactly the contract's fields — no token, e-mail, media id or link."""
+    return {
+        "companyName": ws.name[:120],
+        "kind": item.kind,
+        "note": item.note,
+        "brandVoice": {
+            "tone": voice.tone if voice else "",
+            "avoid": voice.avoid if voice else "",
+            "examples": list(voice.examples) if voice else [],
+        },
+        "images": images,
+    }
+
+
+def model_output(kind: str, answer: dict[str, Any]) -> tuple[str, list[str]] | None:
+    caption, tags = answer.get("caption"), answer.get("hashtags")
+    if not isinstance(caption, str) or not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        return None
+    tags = normalize_hashtags(tags)
+    if not caption.strip() or not AI_HASHTAGS_MIN <= len(tags) <= AI_HASHTAGS_MAX or text_problem(kind, caption, tags):
+        return None
+    return caption.strip(), tags
+
+
+@router.post("/content/{item_id}/prepare")
+def prepare_content(
+    workspace_id: str,
+    item_id: str,
+    body: dict[str, Any] = Body(...),
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+    ai: ContentAIClient = Depends(get_content_ai_client),
+):
+    ws, role = load_workspace(db, member, workspace_id)
+    require_writer(role)
+    images = check_images(body.get("images", []))
+    item = find_item(db, ws, item_id)
+    if item.status != "draft":
+        raise content_error("CONTENT_NOT_EDITABLE")
+    if item.kind == "story":
+        raise content_error("CONTENT_STORY_NO_TEXT")
+    if item.caption_edited and body.get("confirmOverwrite") is not True:
+        raise content_error("CONTENT_OVERWRITE_CONFIRM")  # AC-4: hand edits are never lost unasked
+    if used_today(db, ws.id) >= DAILY_AI_LIMIT:
+        raise content_error("CONTENT_AI_DAILY_LIMIT")
+    ws_id, i_id, kind, version = ws.id, item.id, item.kind, item.version
+    payload = model_input(ws, item, db.get(BrandVoice, ws_id), images)
+    started = claim_ai_run(db, ws_id, i_id)  # committed: no lock is held during the AI call
+    end = time.monotonic() + AI_TIMEOUT_SECONDS - SAVE_MARGIN_SECONDS
+    outcome = "error"
+    # From here on ANY failure releases the run and saves nothing; an unexpected one answers with a
+    # fixed code and is never re-raised (no traceback with the caption as SQL parameters, Known traps).
+    try:
+        try:
+            answer = ai.caption(payload, max(1.0, end - time.monotonic()))
+        except AIFailure as failure:
+            outcome = failure.code
+            raise content_error("CONTENT_AI_FAILED") from None
+        result = model_output(kind, answer)
+        if result is None:
+            outcome = "AI_BAD_OUTPUT"
+            raise content_error("CONTENT_AI_FAILED")
+        if time.monotonic() > end:
+            outcome = "AI_TIMEOUT"  # past 60 seconds nothing is saved (R-6)
+            raise content_error("CONTENT_AI_FAILED")
+        now_item = (
+            db.query(ContentItem)
+            .filter(ContentItem.id == i_id, ContentItem.workspace_id == ws_id)
+            .with_for_update()
+            .populate_existing()
+            .one_or_none()
+        )
+        if now_item is None or now_item.status != "draft" or now_item.version != version:
+            outcome = "CONTENT_CHANGED"  # M-9: edited, shared or deleted meanwhile — the result is dropped
+            raise content_error("CONTENT_CHANGED")
+        count_success(db, ws_id)
+        now_item.caption, now_item.hashtags = result
+        now_item.caption_edited = False
+        now_item.version += 1
+        now_item.updated_at = now_utc()
+        _our_run(db, i_id, started).delete(synchronize_session=False)
+        db.commit()
+    except Exception as exc:
+        try:
+            db.rollback()
+            _our_run(db, i_id, started).delete(synchronize_session=False)
+            db.commit()
+        except Exception as cleanup:  # noqa: BLE001 — logged by type only
+            logger.error("content run not released: %s", type(cleanup).__name__)
+        if isinstance(exc, APIError):
+            logger.info("content prepare outcome=%s", outcome if outcome != "error" else exc.code)
+            raise exc from None
+        logger.error("content prepare failed unexpectedly: %s", type(exc).__name__)
+        raise APIError(status_code=500, code="INTERNAL_ERROR", message=UNEXPECTED) from None
+    logger.info("content prepare outcome=ok")
+    return {"item": item_view(db, find_item(db, ws, i_id)), "remainingToday": max(0, DAILY_AI_LIMIT - used_today(db, ws_id))}

@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import content
 import creator
 import discovery
 import outreach
@@ -741,6 +742,7 @@ OUTREACH_FAILURE_STATUS = {
     "AI_UNAVAILABLE": 503,
     "AI_REFUSED": 422,
     "AI_BAD_OUTPUT": 502,
+    "AI_BAD_INPUT": 422,
 }
 
 
@@ -841,6 +843,29 @@ def creator_discovery(
 ) -> JSONResponse:
     try:
         result = discovery.discover(req, client_factory())
+    except outreach.DraftFailure as failure:
+        return JSONResponse(
+            status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),
+            content={"error": {"code": failure.code}},
+        )
+    return JSONResponse(status_code=200, content=result.model_dump())
+
+
+# --- Spec 0023 / ADR 0015: the caption of a company's post (internal; services/api is the only caller)
+
+
+def content_client_factory() -> Callable[[], content.VisionModelClient]:
+    """Same pattern as the proposal: tests override it, so no test reaches the network."""
+    return content.default_client
+
+
+@app.post("/internal/v1/content/caption", dependencies=[Depends(require_internal_token)])
+def content_caption(
+    req: content.CaptionRequest,
+    client_factory: Annotated[Callable[[], content.VisionModelClient], Depends(content_client_factory)],
+) -> JSONResponse:
+    try:
+        result = content.generate_caption(req, client_factory())
     except outreach.DraftFailure as failure:
         return JSONResponse(
             status_code=OUTREACH_FAILURE_STATUS.get(failure.code, 503),

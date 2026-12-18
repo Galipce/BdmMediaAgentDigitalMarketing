@@ -277,7 +277,16 @@ class AnthropicModelClient:
             sdk = anthropic.Anthropic(timeout=MODEL_TIMEOUT_SECONDS, max_retries=0)
         self.sdk = sdk
 
-    def complete(self, *, system: str, user: str, schema: dict[str, Any]) -> ModelReply:
+    def complete(
+        self, *, system: str, user: str, schema: dict[str, Any], images: list[str] | None = None
+    ) -> ModelReply:
+        """`images`: base64 JPEGs sent before the text (spec 0023 content captions); none: text only."""
+        content: Any = user
+        if images:
+            content = [
+                *({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}} for d in images),
+                {"type": "text", "text": user},
+            ]
         try:
             response = self.sdk.beta.messages.create(
                 model=MODEL,
@@ -287,7 +296,7 @@ class AnthropicModelClient:
                 thinking={"type": "adaptive"},
                 output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
                 system=system,
-                messages=[{"role": "user", "content": user}],
+                messages=[{"role": "user", "content": content}],
             )
         except Exception as exc:  # noqa: BLE001 - every SDK failure becomes a fixed code
             raise DraftFailure(classify_error(exc)) from None

@@ -65,6 +65,7 @@ MESSAGES = {
     "CONTENT_AI_FAILED": "Taslak hazırlanamadı. Hakkınız düşmedi, taslağınız olduğu gibi duruyor.",
     "CONTENT_AI_IMAGES_INVALID": "AI'a gönderilen görseller geçersiz (en fazla 4 JPEG, her biri en fazla 1,5 MB).",
     "BRAND_VOICE_INVALID": "Marka sesi alanları sınırı aşıyor.",
+    "CONTENT_STORY_NO_TEXT": "Hikâyede metin yoktur; AI hazırlığı gerekmez.",
 }
 
 STATUS = {

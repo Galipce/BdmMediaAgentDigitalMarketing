@@ -20,3 +20,6 @@ taraftan biri kırmızıya döner.
   istatistikler, Instagram adı ve hesap kimliği, token, şirketin markaları, marka notları, iletişim
   kişileri ve üye e-postaları yok)
 - `outreach-reply-draft-request.json` — aynı uç, spec 0017 cevap taslağı (`reply`: temizlenmiş ve maskelenmiş gelen metin, gönderdiğimiz konu ve metin; ADR 0007)
+- `content-caption-request.json` — `POST /internal/v1/content/caption` (spec 0023 R-4, ADR 0015 madde 6: şirket adı,
+  marka sesi — ton, kaçınılacaklar, en fazla 3 örnek —, içerik türü, kısa not ve panelin küçülttüğü en fazla 4 JPEG
+  (base64). Token, üye e-postası, medya bağlantısı, medya kimliği ve başka şirketin verisi yok)
