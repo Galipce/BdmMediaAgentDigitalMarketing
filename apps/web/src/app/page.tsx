@@ -9,6 +9,7 @@ import { MembersPanel } from "../components/settings/members-panel";
 import { OrgMembersPanel } from "../components/settings/org-members-panel";
 import { BrandsPanel } from "../components/brands/brands-panel";
 import { CreatorPanel } from "../components/creator/creator-panel";
+import { MetaConnection } from "../components/settings/meta-connection";
 import type { BrandDraft } from "../components/creator/category-discovery";
 import { MediaPanel } from "../components/media/media-panel";
 import { Alert, PanelStyles, secondaryButton } from "../components/ui";
@@ -154,13 +155,16 @@ export default function HomePage() {
       setActiveTab("brands");
     }
   }, []);
-  // spec 0018: Instagram's consent came back here (`/?instagram=…&workspace=…`): Creator x Marka opens
+  // spec 0018: Meta's consent came back here (`/?instagram=…&workspace=…`). Spec 0022 (plan M-1):
+  // Ayarlar › Bağlı hesaplar opens with the result; a member who has no Settings stays where they are.
   const [instagramReturn, setInstagramReturn] = useState<InstagramReturn | null>(null);
+  const [settingsByReturn, setSettingsByReturn] = useState(false);
   useEffect(() => {
     const returned = takeInstagramReturn();
     if (returned) {
       setInstagramReturn(returned);
-      setActiveTab("creator");
+      setSettingsByReturn(true);
+      setActiveTab("settings");
     }
   }, []);
   // review L-2: the panel said it; another visit or another workspace does not say it again
@@ -432,7 +436,10 @@ CTA: ${generatedStory.callToAction}`;
   // spec 0012 R-1: Markalar exists in a creator workspace only; another workspace falls back to Story
   const showBrands = workspace?.kind === "creator";
   // spec 0010 UX: settings a role does not reach look exactly like "not found" (review M-6)
-  const tab: ActiveTab = (activeTab === "brands" || activeTab === "creator") && !showBrands ? "story-studio" : activeTab;
+  const tab: ActiveTab =
+    ((activeTab === "brands" || activeTab === "creator") && !showBrands) || (activeTab === "settings" && settingsByReturn && !canSettings)
+      ? "story-studio"
+      : activeTab;
   const panelTab: PanelTab =
     tab === "brands"
       ? "markalar"
@@ -480,6 +487,7 @@ CTA: ${generatedStory.callToAction}`;
         onTabChange={(t) => {
           setOpenBrand(null); // a tab chosen in the header opens on its own start screen
           setBrandDraft(null);
+          setSettingsByReturn(false);
           setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "medya" ? "media" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings");
         }}
         user={currentUser}
@@ -601,9 +609,8 @@ CTA: ${generatedStory.callToAction}`;
           <CreatorPanel
             key={workspace.id}
             workspace={workspace}
-            returned={instagramReturn}
-            onReturnShown={instagramReturnShown}
             onDenied={refreshMe}
+            onOpenSettings={canSettings ? () => setActiveTab("settings") : undefined}
             onOpenBrand={(id) => {
               setOpenBrand(id);
               setBrandDraft(null);
@@ -628,6 +635,8 @@ CTA: ${generatedStory.callToAction}`;
         {tab === "settings" && !canSettings && <NotFound />}
         {tab === "settings" && canSettings && (
           <section data-testid="settings-section" style={{ display: "grid", gap: 32, textAlign: "left" }}>
+            {/* spec 0022: Bağlı hesaplar — the company's Meta connection (Instagram and/or Facebook page) */}
+            <MetaConnection key={`meta-${workspace.id}`} workspace={workspace} returned={instagramReturn} onReturnShown={instagramReturnShown} onDenied={refreshMe} />
             {isOwner && <WorkspacesPanel onChanged={refreshMe} onDenied={refreshMe} />}
             {isOwner && <OrgMembersPanel key={`org-${orgVersion}`} workspaces={me.workspaces} onChanged={orgChanged} onDenied={refreshMe} />}
             <MembersPanel key={`${workspace.id}-${orgVersion}`} workspace={workspace} workspaces={me.workspaces} isOwner={isOwner} onDenied={refreshMe} onOrgChanged={orgChanged} />

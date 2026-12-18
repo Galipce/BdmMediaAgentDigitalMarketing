@@ -1,12 +1,13 @@
 "use client";
 
 import React from "react";
-import { instagramExpiryWarning, type InstagramConnection, type InstagramReturn } from "@bdm/shared";
+import { instagramExpiryWarning, type InstagramConnection } from "@bdm/shared";
 import { formatDateTime } from "../../lib/brands-client";
-import { busyButton, card, primaryButton, secondaryButton, ui } from "../ui";
+import { secondaryButton, ui } from "../ui";
 
-/* Spec 0018 R-1–R-5: the Instagram connection card (designs `CxmConnect`, `CxmConnected`). Only a
-   manager connects, reconnects and removes; every role sees the state. Texts as in the design. */
+/* Spec 0018 R-4: the Instagram connection's state on Creator x Marka. Spec 0022 R-11 (design `States` 6):
+   connecting, reconnecting and removing moved to Ayarlar › Bağlı hesaplar (the manager's); here every
+   role sees the state, the account and the end warning, and the manager gets a way to Settings. */
 
 const DATE = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", year: "numeric" });
 
@@ -43,125 +44,53 @@ export const ERROR_TONE = [ui.errorBg, ui.errorBd, ui.errorFg] as const;
 export const WARN_TONE = ["#2A1F0A", "#854D0E", "#FDE68A"] as const;
 export const NOTE_TONE = [ui.surface, ui.inputBorder, "#D1D5DB"] as const;
 
-const InstagramIcon = () => (
-  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A5B4FC" strokeWidth="2">
-    <rect x="3" y="3" width="18" height="18" rx="5" />
-    <circle cx="12" cy="12" r="4" />
-    <circle cx="17.5" cy="6.5" r="1" />
-  </svg>
-);
+const SETTINGS_NOTE = "Bağlantıyı bu şirketin Yöneticisi “Ayarlar › Bağlı hesaplar”da yönetir.";
 
-const RETURN_TEXT: Record<Exclude<InstagramReturn, "connected">, { title: string; body: string; retry: boolean }> = {
-  not_professional: {
-    title: "Bu hesap profesyonel değil.",
-    body: "Instagram'da hesabı Creator ya da Business hesaba çevirip tekrar deneyin.",
-    retry: true,
-  },
-  missing_permission: {
-    title: "Gerekli izinlerden biri verilmedi.",
-    body: "Tekrar bağlanırken istenen izinlerin hepsini onaylayın.",
-    retry: true,
-  },
-  many_accounts: {
-    title: "Birden fazla Instagram hesabı seçildi.",
-    body: "Tekrar bağlanırken yalnızca bir hesap seçin; hiçbir şey kaydedilmedi.",
-    retry: true,
-  },
-  failed: {
-    title: "Instagram bağlantısı tamamlanamadı.",
-    body: "Panelde hiçbir şey saklanmadı; tekrar deneyebilirsiniz.",
-    retry: true,
-  },
-  denied: { title: "Bağlantı tamamlanmadı.", body: "Girişten vazgeçildi; hiçbir şey kaydedilmedi.", retry: false },
-};
-
-interface InstagramConnectionCardProps {
+interface InstagramStatusProps {
   connection: InstagramConnection;
+  /** the manager (or the owner) reaches Settings; the others only read */
   manager: boolean;
-  returned: InstagramReturn | null;
-  connecting: boolean;
-  error: string | null;
   now: Date;
-  onConnect: () => void;
-  onRemove: () => void;
-  removeRef?: React.Ref<HTMLButtonElement>;
+  onOpenSettings?: () => void;
 }
 
-export function InstagramConnectionCard({ connection, manager, returned, connecting, error, now, onConnect, onRemove, removeRef }: InstagramConnectionCardProps) {
-  const notice = returned && returned !== "connected" ? RETURN_TEXT[returned] : null;
-  const retryButton = (
-    <button type="button" onClick={onConnect} aria-disabled={connecting} style={{ ...secondaryButton, flex: "none" }}>
-      Tekrar dene
-    </button>
-  );
+/** A page-only Meta connection has no Instagram account (spec 0022): the analysis needs one. */
+export function hasInstagram(connection: InstagramConnection): boolean {
+  return connection.status !== "not_linked" && connection.username !== null;
+}
+
+export function InstagramStatus({ connection, manager, now, onOpenSettings }: InstagramStatusProps) {
+  const settingsButton =
+    manager && onOpenSettings ? (
+      <button type="button" onClick={onOpenSettings} style={{ ...secondaryButton, flex: "none" }}>
+        Ayarlar › Bağlı hesaplar
+      </button>
+    ) : null;
   return (
     <div data-testid="ig-connection" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div role="status" data-testid="ig-live">
-        {connecting && <p style={{ ...alertBox(ui.infoBg, ui.infoBd, ui.infoFg), margin: 0 }}>Instagram giriş ekranına yönlendiriliyorsunuz…</p>}
-        {returned === "connected" && connection.status === "linked" && (
-          <p style={{ ...alertBox("#062A1E", "#047857", "#A7F3D0"), margin: 0 }}>Instagram bağlandı.</p>
-        )}
-        {notice && !notice.retry && (
-          <p style={{ ...alertBox(...NOTE_TONE), margin: 0 }}>
-            <span><strong style={{ color: ui.text }}>{notice.title}</strong> {notice.body}</span>
-          </p>
-        )}
-      </div>
       <div role="alert" data-testid="ig-alert" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {notice && notice.retry && (
-          <div style={alertBox(...ERROR_TONE)}>
-            <span><strong>{notice.title}</strong> {notice.body}</span>
-            {manager && retryButton}
-          </div>
-        )}
         {connection.status === "broken" && (
           <div style={alertBox(...ERROR_TONE)}>
-            {manager ? (
-              <>
-                <span><strong>Instagram bağlantısı koptu.</strong> Erişim süresi doldu ya da izin geri alındı.</span>
-                <button type="button" onClick={onConnect} aria-disabled={connecting} style={{ ...(connecting ? busyButton : primaryButton), flex: "none" }}>
-                  {connecting ? "Yönlendiriliyor…" : "Yeniden bağla"}
-                </button>
-              </>
-            ) : (
-              <span><strong>Instagram bağlantısı koptu.</strong> Bu şirketin Yöneticisi yeniden bağlayabilir.</span>
-            )}
+            <span>
+              <strong>Instagram bağlantısı koptu.</strong>{" "}
+              {manager ? "Ayarlar › Bağlı hesaplar'dan yeniden bağlayın." : "Bu şirketin Yöneticisi yeniden bağlayabilir."}
+            </span>
+            {settingsButton}
           </div>
         )}
-        {error && <div style={alertBox(...ERROR_TONE)}>{error}</div>}
       </div>
 
-      {connection.status === "not_linked" &&
-        (manager ? (
-          <section aria-labelledby="cc-title" style={{ ...card, display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <InstagramIcon />
-              <h2 id="cc-title" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Instagram hesabını bağlayın</h2>
-            </div>
-            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: "#D1D5DB" }}>
-              Hesap bağlanınca AI son gönderileri ve istatistikleri okuyup creator analizini hazırlar. Panel yalnızca şu izinleri ister:
-            </p>
-            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 15, lineHeight: 1.6, color: "#D1D5DB" }}>
-              <li>Profili ve gönderileri okuma</li>
-              <li>Hesap istatistiklerini okuma</li>
-            </ul>
-            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: ui.muted }}>
-              Paylaşım, yorum ve mesaj izni istenmez. Yalnızca profesyonel (Creator ya da Business) hesap bağlanır; Facebook sayfası gerekmez.
-            </p>
-            <div>
-              <button type="button" onClick={onConnect} aria-disabled={connecting} aria-busy={connecting} style={connecting ? busyButton : primaryButton}>
-                {connecting ? "Yönlendiriliyor…" : "Instagram'ı bağla"}
-              </button>
-            </div>
-          </section>
-        ) : (
-          <section aria-label="Instagram bağlantısı" style={{ padding: "20px 24px", borderRadius: 16, border: `1px dashed ${ui.inputBorder}`, background: ui.panel, display: "flex", flexDirection: "column", gap: 6 }}>
+      {!hasInstagram(connection) ? (
+        <section aria-label="Instagram bağlantısı" style={{ padding: "20px 24px", borderRadius: 16, border: `1px dashed ${ui.inputBorder}`, background: ui.panel, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Instagram hesabı bağlı değil</h2>
-            <p style={{ margin: 0, fontSize: 15, color: ui.muted }}>Hesabı bu şirketin Yöneticisi bağlayabilir.</p>
-          </section>
-        ))}
-
-      {connection.status !== "not_linked" && (
+            <p style={{ margin: 0, fontSize: 15, color: ui.muted }}>
+              {manager ? "Hesabı “Ayarlar › Bağlı hesaplar”dan bağlayın; analiz bağlı hesabı okur." : "Hesabı bu şirketin Yöneticisi bağlayabilir."}
+            </p>
+          </div>
+          {settingsButton}
+        </section>
+      ) : (
         <section aria-label="Instagram bağlantısı" style={{ padding: "16px 20px", borderRadius: 14, border: `1px solid ${ui.border}`, background: ui.surface, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -176,12 +105,9 @@ export function InstagramConnectionCard({ connection, manager, returned, connect
               {connection.linkedAt ? ` · ${formatDateTime(connection.linkedAt)}` : ""}
               {connection.linkedByActive ? "" : " · artık bu şirkette değil"}
             </span>
+            <span style={{ fontSize: 13, color: ui.muted }}>{SETTINGS_NOTE}</span>
           </div>
-          {manager && (
-            <button ref={removeRef} type="button" onClick={onRemove} disabled={connecting} style={{ ...secondaryButton, flex: "none" }}>
-              Bağlantıyı kaldır
-            </button>
-          )}
+          {connection.status === "linked" && settingsButton}
         </section>
       )}
 
@@ -190,11 +116,7 @@ export function InstagramConnectionCard({ connection, manager, returned, connect
           <span>
             <strong>Instagram erişimi {endsOn(connection.accessExpiresAt)} sona eriyor.</strong> Yeniden bağlayarak uzatın.
           </span>
-          {manager && (
-            <button type="button" onClick={onConnect} aria-disabled={connecting} style={{ ...secondaryButton, flex: "none" }}>
-              Yeniden bağla
-            </button>
-          )}
+          {settingsButton}
         </div>
       )}
     </div>

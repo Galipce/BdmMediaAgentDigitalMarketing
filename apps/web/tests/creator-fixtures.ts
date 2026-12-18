@@ -11,6 +11,10 @@ export function igConnection(extra: Partial<InstagramConnection> = {}): Instagra
     linkedAt: "2026-12-15T11:20:00Z",
     linkedByActive: true,
     accessExpiresAt: "2027-02-13T11:20:00Z",
+    // spec 0022 (plan A-1): no page, counts not read
+    pageName: null,
+    followers: null,
+    countsUnavailable: false,
     ...extra,
   };
 }
@@ -70,8 +74,8 @@ export function fakeCreator(
   let state = analysis;
   const log: string[] = [];
   const igApi = {
-    get: async () => {
-      log.push("ig.get");
+    get: async (_ws?: string, opts: { counts?: boolean } = {}) => {
+      log.push(opts.counts ? "ig.get.counts" : "ig.get");
       return { ok: true, data: { connection: current } };
     },
     connect: async () => {

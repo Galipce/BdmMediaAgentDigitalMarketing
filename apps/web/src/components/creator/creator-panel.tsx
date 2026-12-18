@@ -1,40 +1,28 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { CreatorAnalysisResponse, InstagramConnection, InstagramReturn, Workspace } from "@bdm/shared";
-import {
-  creatorApi,
-  discoveryApi,
-  goToInstagram,
-  instagramApi,
-  isInstagramConsentUrl,
-  type CreatorApi,
-  type InstagramApi,
-  type DiscoveryApi,
-} from "../../lib/creator-client";
+import type { CreatorAnalysisResponse, InstagramConnection, Workspace } from "@bdm/shared";
+import { creatorApi, discoveryApi, instagramApi, type CreatorApi, type InstagramApi, type DiscoveryApi } from "../../lib/creator-client";
 import { isDenied } from "../../lib/workspaces-client";
 import { Alert, secondaryButton, ui } from "../ui";
 import { AnalysisView, type AnalysisError } from "./analysis-view";
 import { CategoryDiscovery, type BrandDraft } from "./category-discovery";
 import { CreatorBrands } from "./creator-brands";
-import { DisconnectDialog } from "./disconnect-dialog";
-import { InstagramConnectionCard } from "./instagram-connection";
+import { InstagramStatus, hasInstagram } from "./instagram-connection";
 
 /* Spec 0018: the "Creator x Marka" tab of a creator workspace. The Instagram connection on top, the
    creator analysis under it; spec 0019 adds "Markalar ve öneriler" below (design `CxmBrands`). The
-   server decides every rule; the screen only shows its answers. */
+   server decides every rule; the screen only shows its answers.
+   Spec 0022 R-11: the connection is made and removed on Ayarlar › Bağlı hesaplar; here only its state. */
 
 interface CreatorPanelProps {
   workspace: Workspace;
-  /** what the Instagram callback said when the panel was opened by it (AC-1) */
-  returned?: InstagramReturn | null;
-  /** the panel has taken `returned`; it is said once, not again on the next visit (review L-2) */
-  onReturnShown?: () => void;
   onDenied: () => void;
   igApi?: InstagramApi;
   analysisApi?: CreatorApi;
-  navigate?: (url: string) => void;
   now?: () => Date;
+  /** spec 0022: the manager's way to Ayarlar › Bağlı hesaplar */
+  onOpenSettings?: () => void;
   /** spec 0019: a brand's page on the Markalar tab; adding a brand there */
   onOpenBrand?: (brandId: string) => void;
   onAddBrand?: () => void;
@@ -47,13 +35,11 @@ type Load<T> = { status: "loading" } | { status: "error"; message: string } | { 
 
 export function CreatorPanel({
   workspace,
-  returned = null,
-  onReturnShown,
   onDenied,
   igApi = instagramApi,
   analysisApi = creatorApi,
-  navigate = goToInstagram,
   now = () => new Date(),
+  onOpenSettings,
   onOpenBrand,
   onAddBrand,
   onAddDiscovered,
@@ -64,26 +50,9 @@ export function CreatorPanel({
   const writer = manager || workspace.role === "editor";
   const [conn, setConn] = useState<Load<InstagramConnection>>({ status: "loading" });
   const [analysis, setAnalysis] = useState<Load<CreatorAnalysisResponse>>({ status: "loading" });
-  const [notice, setNotice] = useState<InstagramReturn | null>(returned);
-  const [connecting, setConnecting] = useState(false);
-  const [connError, setConnError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [removed, setRemoved] = useState(false);
   const [starting, setStarting] = useState(false);
   const [analysisError, setAnalysisError] = useState<AnalysisError | null>(null);
-  const removeRef = useRef<HTMLButtonElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const startingRef = useRef(false);
-  const removingRef = useRef(false);
-  const [refocus, setRefocus] = useState(0);
-  useEffect(() => {
-    if (returned) onReturnShown?.();
-  }, [returned, onReturnShown]);
-  // after the new screen is drawn: the opener if it is still there, else the page title
-  useEffect(() => {
-    if (refocus > 0) (removeRef.current ?? titleRef.current)?.focus();
-  }, [refocus]);
 
   const loadConnection = useCallback(async () => {
     const res = await igApi.get(ws);
@@ -103,44 +72,6 @@ export function CreatorPanel({
     void loadConnection();
     void loadAnalysis();
   }, [loadConnection, loadAnalysis]);
-
-  const connect = async () => {
-    if (connecting) return;
-    setConnecting(true);
-    setNotice(null);
-    setRemoved(false);
-    setConnError(null);
-    const res = await igApi.connect(ws);
-    if (res.ok && isInstagramConsentUrl(res.data.authorizationUrl)) {
-      navigate(res.data.authorizationUrl);
-      return; // the page leaves for Instagram; "Yönlendiriliyor…" stays until then
-    }
-    setConnecting(false);
-    if (res.ok) setConnError("Instagram giriş ekranı açılamadı. Lütfen tekrar deneyin.");
-    else if (isDenied(res)) onDenied();
-    else setConnError(res.message);
-  };
-
-  const remove = async () => {
-    if (removingRef.current) return;
-    removingRef.current = true;
-    setRemoving(true);
-    setConnError(null);
-    const res = await igApi.remove(ws);
-    removingRef.current = false;
-    setRemoving(false);
-    setConfirming(false);
-    if (res.ok) {
-      setConn({ status: "ready", value: res.data.connection });
-      setNotice(null);
-      setRemoved(true);
-      setAnalysisError(null);
-      void loadAnalysis();
-    } else if (isDenied(res)) onDenied();
-    else setConnError(res.message);
-    // the dialog is gone, and so may be the button that opened it
-    setRefocus((n) => n + 1);
-  };
 
   const start = async () => {
     if (startingRef.current) return;
@@ -187,7 +118,7 @@ export function CreatorPanel({
 @media (max-width: 640px){.cxm-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 [data-testid="creator-panel"] button:focus-visible,[data-testid="creator-panel"] a:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}`}</style>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <h1 ref={titleRef} id="cxm-title" tabIndex={-1} style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>Creator x Marka</h1>
+        <h1 id="cxm-title" tabIndex={-1} style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>Creator x Marka</h1>
         <p style={{ margin: 0, fontSize: 14, color: ui.muted }}>{workspace.name} · Instagram analizi ve markalarla iş birliği</p>
       </div>
 
@@ -197,26 +128,9 @@ export function CreatorPanel({
           {conn.message}
         </Alert>
       )}
-      {removed && (
-        <p role="status" style={{ margin: 0, padding: "12px 14px", borderRadius: 10, background: "#062A1E", border: "1px solid #047857", color: "#A7F3D0", fontSize: 14 }}>
-          Instagram bağlantısı ve creator analizi silindi.
-        </p>
-      )}
-      {connection && (
-        <InstagramConnectionCard
-          connection={connection}
-          manager={manager}
-          returned={notice}
-          connecting={connecting}
-          error={connError}
-          now={now()}
-          onConnect={() => void connect()}
-          onRemove={() => setConfirming(true)}
-          removeRef={removeRef}
-        />
-      )}
+      {connection && <InstagramStatus connection={connection} manager={manager} now={now()} onOpenSettings={onOpenSettings} />}
 
-      {connection && connection.status !== "not_linked" && (
+      {connection && hasInstagram(connection) && (
         <>
           {analysis.status === "loading" && <p role="status" style={{ color: ui.muted, margin: 0 }}>Creator analizi yükleniyor…</p>}
           {analysis.status === "error" && (
@@ -253,17 +167,6 @@ export function CreatorPanel({
 
       {connection && <CreatorBrands workspaceId={ws} api={analysisApi} onDenied={onDenied} onOpenBrand={onOpenBrand} onAddBrand={onAddBrand} />}
 
-      {confirming && connection?.username && (
-        <DisconnectDialog
-          username={connection.username}
-          removing={removing}
-          onCancel={() => {
-            setConfirming(false);
-            setRefocus((n) => n + 1);
-          }}
-          onConfirm={() => void remove()}
-        />
-      )}
     </section>
   );
 }
