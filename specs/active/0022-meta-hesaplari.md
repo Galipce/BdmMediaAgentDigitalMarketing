@@ -12,6 +12,9 @@
   S-4 tek "Meta hesabını bağla" akışı; S-5 yalnızca Yönetici bağlar/kaldırır; S-6 ad, takipçi, bağlayan,
   zaman, durum, "Kaldır"; S-7 Meta uygulaması geliştirme modunda kalır. Badem Kahvaltı: Instagram
   `@bademkahvaltievi`, profesyonel (işletme) hesap, bir Facebook sayfasına bağlı.
+- Supersedes: 0018/AC-2 (yerel işletme şirketinde Instagram bağlantısı yoktu; 0022 R-1 her şirket türüne açar —
+  analiz ve öneri creator'a özel kalır, R-10)
+- Revision 1 (2026-12-18, Galip Badem, "onaylıyorum"; plan 0022 plan check round 1 M-3): Supersedes satırı.
 - Design: https://claude.ai/artifact/JMARDuFRduPsKxuvujmYQK — sürüm `1797551831-5679`, 2026-12-18, uygulamanın koyu
   temasıyla (0018 bileşenleri); artboard'lar `Main` (bağlı değil), `Connected`, `Phone` (390 px), `States`,
   `Errors` (G-1). 0019 tasarım dosyası bu hesaptan açılamadığı için yeni dosya.
