@@ -12,6 +12,7 @@ import { CreatorPanel } from "../components/creator/creator-panel";
 import { MetaConnection } from "../components/settings/meta-connection";
 import type { BrandDraft } from "../components/creator/category-discovery";
 import { MediaPanel } from "../components/media/media-panel";
+import { ContentPanel } from "../components/content/content-panel";
 import { Alert, PanelStyles, secondaryButton } from "../components/ui";
 import { fetchWithSession } from "../lib/session-client";
 import {
@@ -40,7 +41,7 @@ import {
 } from "@bdm/shared";
 
 type FetchState = "loading" | "success" | "error";
-type ActiveTab = "brands" | "creator" | "media" | "story-studio" | "video-editor" | "settings";
+type ActiveTab = "brands" | "creator" | "media" | "content" | "story-studio" | "video-editor" | "settings";
 
 const INITIAL_TIMELINE: TimelineState = {
   trackId: "track-main-01",
@@ -447,6 +448,8 @@ CTA: ${generatedStory.callToAction}`;
         ? "creator"
         : tab === "media"
           ? "medya"
+          : tab === "content"
+            ? "icerik"
           : tab === "story-studio"
             ? "story"
             : tab === "video-editor"
@@ -488,7 +491,7 @@ CTA: ${generatedStory.callToAction}`;
           setOpenBrand(null); // a tab chosen in the header opens on its own start screen
           setBrandDraft(null);
           setSettingsByReturn(false);
-          setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "medya" ? "media" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings");
+          setActiveTab(t === "markalar" ? "brands" : t === "creator" ? "creator" : t === "medya" ? "media" : t === "icerik" ? "content" : t === "story" ? "story-studio" : t === "editor" ? "video-editor" : "settings");
         }}
         user={currentUser}
         organization={me.organization?.name}
@@ -630,6 +633,7 @@ CTA: ${generatedStory.callToAction}`;
         )}
         {/* MEDYA (Spec 0017): every company's media library */}
         {tab === "media" && <MediaPanel key={workspace.id} workspace={workspace} onDenied={refreshMe} />}
+        {tab === "content" && <ContentPanel key={workspace.id} workspace={workspace} onDenied={refreshMe} />}
 
         {/* AYARLAR (Spec 0010): the owner's workspaces; the selected workspace's members */}
         {tab === "settings" && !canSettings && <NotFound />}

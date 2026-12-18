@@ -69,7 +69,7 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
     // plan 0012 T-2: a creator workspace now leads with Markalar (spec 0012 AC-1); no Briefler
     // spec 0018: Creator x Marka follows Markalar; spec 0017 C-7: Medya in every company
-    assert.deepEqual(tabs, ["Markalar", "Creator x Marka", "Medya", "Story", "Editör"]);
+    assert.deepEqual(tabs, ["Markalar", "Creator x Marka", "Medya", "İçerik", "Story", "Editör"]);
     for (const gone of ["Briefler", "Marka Brief Paneli", "brief-001", "Yeni Kampanya Briefi"]) {
       assert.ok(!container.innerHTML.includes(gone), gone);
     }
@@ -417,7 +417,7 @@ it("Creator x Marka: creator only; Meta's return opens Ayarlar › Bağlı hesap
     const { container, unmount } = render(React.createElement(HomePage));
     await findByTestId(container, "story-studio-section");
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
-    assert.deepEqual(tabs, ["Medya", "Story", "Editör"]);
+    assert.deepEqual(tabs, ["Medya", "İçerik", "Story", "Editör"]);
     fireEvent.click([...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === "Medya")!);
     await findByTestId(container, "media-empty");
     assert.ok(calls.includes("/api/workspaces/b/media"));
