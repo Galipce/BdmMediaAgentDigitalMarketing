@@ -40,8 +40,15 @@ async function screen(start = igConnection(), extra: Record<string, unknown> = {
   return { ...v, f, went };
 }
 
-const live = (c: Element) => c.querySelector("[data-testid='meta-live']")!.textContent!;
-const alert = (c: Element) => c.querySelector("[data-testid='meta-alert']")!;
+/* AC-11 (QA M-1): the return result and the errors are announced — the live region is a status, the
+   error region an alert; reading through these helpers asserts the role every time. */
+function region(c: Element, id: string, role: "status" | "alert") {
+  const el = c.querySelector(`[data-testid='${id}']`)!;
+  assert.equal(el.getAttribute("role"), role, id);
+  return el;
+}
+const live = (c: Element) => region(c, "meta-live", "status").textContent!;
+const alert = (c: Element) => region(c, "meta-alert", "alert");
 
 describe("Meta connection on Settings (spec 0022)", () => {
   it("reads the counts when the screen opens (R-7, M-4)", async () => {
@@ -113,7 +120,7 @@ describe("Meta connection on Settings (spec 0022)", () => {
     const { container, unmount } = await screen({ ...BOTH, followers: { instagram: null, page: null }, countsUnavailable: true });
     assert.match(container.querySelector("[data-testid='meta-instagram']")!.textContent!, /— takipçi/);
     assert.match(container.querySelector("[data-testid='meta-page']")!.textContent!, /— takipçi/);
-    assert.match(container.querySelector("[data-testid='meta-counts']")!.textContent!, /Meta'ya şu an ulaşılamıyor; takipçi sayıları gösterilemiyor\. Bağlantı etkilenmedi\./);
+    assert.match(region(container, "meta-counts", "status").textContent!, /Meta'ya şu an ulaşılamıyor; takipçi sayıları gösterilemiyor\. Bağlantı etkilenmedi\./);
     assert.equal(container.querySelector("[data-testid='meta-status']")!.textContent, "Durum: Bağlı");
     unmount();
   });
@@ -151,7 +158,7 @@ describe("Meta connection on Settings (spec 0022)", () => {
   it("access ends in under 10 days: the warning with Yeniden bağla (R-6, moved from 0018)", async () => {
     const soon = igConnection({ accessExpiresAt: "2026-12-20T11:20:00Z" });
     const { container, went, unmount } = await screen(soon);
-    const warning = container.querySelector("[data-testid='meta-expiry']")!;
+    const warning = region(container, "meta-expiry", "status");
     assert.match(warning.textContent!, /Meta erişimi 5 gün sonra sona eriyor\. Süre dolmadan yeniden bağlayın\./);
     assert.doesNotMatch(warning.textContent!, /Analizi yenileyerek/); // the token is never renewed
     fireEvent.click(button(warning, "Yeniden bağla")!);
