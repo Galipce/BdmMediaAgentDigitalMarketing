@@ -1,6 +1,6 @@
 # Spec 0022 — Meta hesapları: Instagram ve Facebook sayfası bağlantısı (her şirket türü)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0022-plan.md`
 - Self-critique: done — G-1–G-8, önerilerin aynen kabulü (Galip Badem, 2026-12-18, "onaylıyorum")
@@ -18,6 +18,9 @@
 - Revision 2 (2026-12-19, Galip Badem, "onaylıyorum"; sunucu VERIFY'ı: Meta yapılandırma daraltılsa da fazla
   izin verdi, TheDidiVibe ve Badem Kahvaltı bağlanamadı; plan 0022 A-11): R-5, R-12 ve AC-5 — fazla izin
   bağlantıyı engellemez, kullanılmaz, yalnızca adı log'a yazılır; risk kabulü B-079 (B-068 yerine).
+- Revision 3 (2026-12-19, Galip Badem: "şu an problem değil sonrasında responsive tasarıma uyarlarız", "bu yaşanırsa
+  geri döneriz"; VERIFY round 2 L-1, L-2; R-08): AC-11'in "390 px'te tek sütun" ve tasarım karşılaştırması B-082'ye,
+  Constraints'teki gerçek Meta "kopma" gözlemi B-083'e taşındı (AC-7 testlerle kanıtlı).
 - Design: https://claude.ai/artifact/JMARDuFRduPsKxuvujmYQK — sürüm `1797551831-5679`, 2026-12-18, uygulamanın koyu
   temasıyla (0018 bileşenleri); artboard'lar `Main` (bağlı değil), `Connected`, `Phone` (390 px), `States`,
   `Errors` (G-1). 0019 tasarım dosyası bu hesaptan açılamadığı için yeni dosya.
@@ -112,7 +115,8 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
   bağlanır. Badem Kahvaltı'nın sayfası ve Instagram hesabı ürün sahibinin işletme portföyünde olmalı.
   Meta yapılandırmasına sayfa izinleri insan tarafından eklenir (`.env.example` adımları).
 - Testlerde gerçek Meta çağrılmaz. VERIFY'da insan sunucuda: Badem Kahvaltı (Instagram + sayfa) ve
-  TheDidiVibe (mevcut bağlantı, sonra yeniden bağlama) gerçek bağlantı, kaldırma, kopma.
+  TheDidiVibe (mevcut bağlantı, sonra yeniden bağlama) gerçek bağlantı ve kaldırma; gerçek Meta "kopma" gözlemi
+  B-083'e taşındı (Revision 3).
 - Out of scope:
   - Google İşletme Profili (spec 0023; Google API erişim başvurusu ayrı insan işi).
   - Yayın, planlı gönderi, yorum ve mesaj okuma/cevaplama, reklam (ADR 0010 madde 7, 9).
@@ -122,44 +126,45 @@ az izinle alınır. Bilerek yapılmayanlar: yayın, yorum, mesaj, reklam, yerel 
 - Split: tek yetenek (Meta bağlantısının her şirket türüne açılması + sayfa); ~11 kriter, bölünmedi.
 
 ## Acceptance criteria
-- [ ] AC-1 — Yönetici, Meta girişinde bir Instagram hesabı ve bir Facebook sayfası seçince bağlantı
+- [x] AC-1 — Yönetici, Meta girişinde bir Instagram hesabı ve bir Facebook sayfası seçince bağlantı
   kurulur; kart kullanıcı adını, sayfa adını, iki takipçi sayısını, bağlayanı ve zamanı gösterir. Yalnızca
   hesap ya da yalnızca sayfa seçilince de kurulur ve yalnızca onu gösterir.
-- [ ] AC-2 — Yerel işletme şirketi bağlantı kurar ve görür; Creator x Marka analizi ve marka önerisi
+- [x] AC-2 — Yerel işletme şirketi bağlantı kurar ve görür; Creator x Marka analizi ve marka önerisi
   yalnızca creator şirketinde görünür.
-- [ ] AC-3 — 0018'den kalan creator bağlantısı yeniden bağlamadan çalışır (analiz, öneri); sayfası
+- [x] AC-3 — 0018'den kalan creator bağlantısı yeniden bağlamadan çalışır (analiz, öneri); sayfası
   yoktur ve Yönetici'ye "Facebook sayfası eklemek için yeniden bağlayın" görünür.
-- [ ] AC-4 — Birden fazla hesap ya da sayfa, hiç seçim, profesyonel olmayan hesap, verilmeyen izin ve
+- [x] AC-4 — Birden fazla hesap ya da sayfa, hiç seçim, profesyonel olmayan hesap, verilmeyen izin ve
   girişten vazgeçme sabit sebep ve Türkçe mesajla reddedilir; başka şirkete bağlı hesap ya da sayfa hangi şirket
   olduğu söylenmeden reddedilir; hiçbirinde bağlantı kaydı kalmaz.
-- [ ] AC-5 (Revision 2) — Bağlantı gerekli okuma izinleriyle kurulur; fazladan izin (yayın, mesaj, yorum,
+- [x] AC-5 (Revision 2) — Bağlantı gerekli okuma izinleriyle kurulur; fazladan izin (yayın, mesaj, yorum,
   reklam ya da başka) bağlantıyı engellemez; panel yalnızca okuma uçlarını çağırır; fazla izinlerin adları
   log'da görünür; erişim bilgisi log'a, hata mesajına ve tarayıcıya gitmez.
-- [ ] AC-6 — Takipçi sayıları ekran açılınca okunur, hiçbir yerde saklanmaz; Meta'ya ulaşılamazsa "—" ve
+- [x] AC-6 — Takipçi sayıları ekran açılınca okunur, hiçbir yerde saklanmaz; Meta'ya ulaşılamazsa "—" ve
   açıklama görünür, bağlantı durumu değişmez.
-- [ ] AC-7 — Meta erişimi geri alınınca ya da süresi dolunca bağlantı ilk kullanımda "koptu" olur; süre
+- [x] AC-7 — Meta erişimi geri alınınca ya da süresi dolunca bağlantı ilk kullanımda "koptu" olur; süre
   dolmasına 10 günden az kalınca uyarı görünür; yeniden bağlama aynı kaydı günceller.
-- [ ] AC-8 — Kaldırma onayla yapılır; erişim bilgisi ve (creator'da) creator analizi silinir; onay metni
+- [x] AC-8 — Kaldırma onayla yapılır; erişim bilgisi ve (creator'da) creator analizi silinir; onay metni
   Meta tarafındaki erişimin ayrıca kaldırılacağını söyler; veri silme sayfası Facebook sayfasını anar.
-- [ ] AC-9 — Yalnızca Yönetici "Ayarlar → Bağlı hesaplar"da bağlar ve kaldırır; Editör ve İzleyici
+- [x] AC-9 — Yalnızca Yönetici "Ayarlar → Bağlı hesaplar"da bağlar ve kaldırır; Editör ve İzleyici
   durumu creator şirketinde "Creator x Marka"da görür, bağlama ve kaldırma istekleri reddedilir; başka şirketin bağlantısı görülmez ve kullanılmaz ("şirket yok" gibi, 0010).
-- [ ] AC-10 — Erişim bilgisi şifreli saklanır, log'a, hata mesajına ve tarayıcıya hiç gitmez.
-- [ ] AC-11 — Ekran durumları tasarımdaki gibi; akış klavyeyle tamamlanır; dönüş sonucu ve hatalar
-  duyurulur; 390 px'te tek sütun; otomatik erişilebilirlik denetimi ihlal göstermez. VERIFY'da insan
-  sunucuda Badem Kahvaltı'yı gerçek Meta ile bağlar, kaldırır.
+- [x] AC-10 — Erişim bilgisi şifreli saklanır, log'a, hata mesajına ve tarayıcıya hiç gitmez.
+- [x] AC-11 (Revision 3) — Ekran durumları bileşen testlerinde tasarımın durumlarıyla aynı; akış klavyeyle
+  tamamlanır; dönüş sonucu ve hatalar duyurulur; otomatik erişilebilirlik denetimi ihlal göstermez. VERIFY'da
+  insan sunucuda Badem Kahvaltı'yı gerçek Meta ile bağlar, kaldırır. (390 px ve gerçek tarayıcıda tasarım
+  karşılaştırması → B-082.)
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale, deferred ones in `specs/backlog.md`
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 3 (Revision 1 Supersedes satırı; Revision 2 fazla Meta izni kabul edilir, kullanılmaz; Revision 3 390 px ve kopma gözlemi → B-082, B-083; plan amendment'ları A-1…A-13) |
+| Fix rounds | 5 (review 1 → fix-1, VERIFY 1 → fix-2, sunucu VERIFY S-1 → fix-3, review 4 → fix-4, sunucu VERIFY S-2 → fix-5) |
+| Review findings: real / noise / deferred | 11 / 10 / 9 (review 1, 4, 5 + VERIFY 1–2 ve sunucu gözlemleri; plan check hariç; B-075…B-083) |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 (ev sunucusunda 0022 dal derlemesi @936ce4f; log yapılandırması eksikliği 0014'ten beri vardı, fix-5'te kapandı) |
