@@ -37,7 +37,7 @@ ADR 0011 madde 1–2'yi genişletir (madde 3–5 aynen geçerli):
    gereklidir; seçilen varlığın gerekli izni yoksa `missing_permission`.
 3. **Sayfanın kaynağı.** Sayfa `GET /me/assigned_pages?fields=id,name` ile okunur. Cevap beklenen biçimde
    değilse (liste değil, `id`/`name` eksik) kayıt yazılmaz ve `failed` döner; birden fazla sayfa
-   `too_many`, hiç hesap ve sayfa yoksa `none_selected`.
+   `many_accounts`, hiç hesap ve sayfa yoksa `none_selected`.
 4. **Sayfa token'ı saklanmaz.** Sayfa adı ve takipçi sayısı birleşik giriş token'ıyla okunur; saklanan tek
    erişim bilgisi yine bu token'dır (ADR 0011 madde 3). Takipçi sayıları ekran açılınca okunur, saklanmaz;
    okunamazsa "—" gösterilir ve bağlantı durumu değişmez. Meta'nın token'ı reddetmesi (code 190) bağlantıyı

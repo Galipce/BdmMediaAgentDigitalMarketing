@@ -224,6 +224,7 @@ def search_brands(
             db.query(InstagramConnection)
             .filter(InstagramConnection.workspace_id == ws_id)
             .with_for_update()
+            .populate_existing()  # the row as it is now, never a copy the session holds (Known traps)
             .one_or_none()
         )
         now_analysis = db.get(CreatorAnalysis, ws_id)

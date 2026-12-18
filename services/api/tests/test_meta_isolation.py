@@ -82,7 +82,8 @@ def test_local_business_non_manager_gets_404(api_client: TestClient, db_session:
         for c in (editor, viewer):
             for method, path in (("get", ig_url(local["id"])), ("delete", ig_url(local["id"])), ("post", f"{ig_url(local['id'])}/connect")):
                 r = getattr(c, method)(path)
-                assert r.status_code in (403, 404), (method, r.text)
+                expected = 404 if method == "get" else 403  # A-8: reading is "no company"; changing is the role's
+                assert r.status_code == expected, (method, r.text)
             _not_found(c.get(ig_url(local["id"])))
         assert db_session.query(InstagramConnection).count() == 1
 
