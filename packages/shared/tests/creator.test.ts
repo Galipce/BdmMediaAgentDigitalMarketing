@@ -33,6 +33,9 @@ const LINKED = {
   linkedAt: "2026-12-15T11:20:00Z",
   linkedByActive: true,
   accessExpiresAt: "2027-02-13T11:20:00Z",
+  pageName: null,
+  followers: null,
+  countsUnavailable: false,
 } as const;
 
 const ANALYSIS = {
@@ -90,6 +93,9 @@ describe("Spec 0018 Instagram connection schemas", () => {
         linkedAt: null,
         linkedByActive: false,
         accessExpiresAt: null,
+        pageName: null,
+        followers: null,
+        countsUnavailable: false,
       }).success,
       true,
     );
@@ -99,10 +105,26 @@ describe("Spec 0018 Instagram connection schemas", () => {
   });
 
   test("callback results (AC-1)", () => {
-    for (const r of ["connected", "denied", "not_professional", "missing_permission", "many_accounts", "failed"]) {
+    for (const r of ["connected", "denied", "not_professional", "missing_permission", "many_accounts", "failed",
+      "none_selected", "account_elsewhere", "busy"]) {
       assert.equal(InstagramReturnSchema.safeParse(r).success, true, r);
     }
     assert.equal(InstagramReturnSchema.safeParse("ok").success, false);
+    // spec 0022 Revision 2 (R-5): an extra permission no longer refuses the connection
+    assert.equal(InstagramReturnSchema.safeParse("permission_not_allowed").success, false);
+  });
+
+  test("spec 0022: page, counts read on the screen, counts unavailable; never a token or page id (AC-1, AC-6, AC-10)", () => {
+    const both = { ...LINKED, pageName: "Badem Kahvaltı Evi", followers: { instagram: 18400, page: 2350 } };
+    assert.equal(InstagramConnectionSchema.safeParse(both).success, true);
+    const pageOnly = { ...both, username: null, followers: { instagram: null, page: null }, countsUnavailable: true };
+    assert.equal(InstagramConnectionSchema.safeParse(pageOnly).success, true);
+    assert.equal(InstagramConnectionSchema.safeParse({ ...both, followers: { instagram: -1, page: 0 } }).success, false);
+    assert.equal(InstagramConnectionSchema.safeParse({ ...both, followers: { instagram: 1, page: 2, reach: 3 } }).success, false);
+    assert.equal(InstagramConnectionSchema.safeParse({ ...both, pageId: "102030" }).success, false);
+    assert.equal(InstagramConnectionSchema.safeParse({ ...both, pageToken: "x" }).success, false);
+    const { countsUnavailable: _omit, ...withoutFlag } = both;
+    assert.equal(InstagramConnectionSchema.safeParse(withoutFlag).success, false);
   });
 
   test("expiry warning: under 10 days on a linked connection only (G-3)", () => {

@@ -43,6 +43,7 @@
 
 ## Known traps
 <!-- Starts empty. Her triyajda eklenen tuzaklar buraya kaydedilir. -->
+- **Kilitli sorgu bayat nesne döndürebilir (SQLAlchemy):** `with_for_update()` sorgusu oturumda zaten yüklü (süresi dolmamış) bir nesneyi yeniden okumaz; eşzamanlılık denetimi ("bağlantı hâlâ aynı mı?") eski kopyayı karşılaştırır. Böyle bir denetimde sorguya `.populate_existing()` eklenir; denetimden önce satır gerekmiyorsa nesne yerine sütun okunur (spec 0022, CI run 50252300291, fe5edb1).
 - **Python Araç Çağrısı:** Python araçları her yerde `services/ai-engine/run <tool>` ile çağrılır; `.venv/Scripts` ya da `.venv/bin` doğrudan çağrılmaz.
 - **Ekran görüntüsü kanıtı:** her sekmeye tıklanır, geçiş animasyonları kapatılır (ya da aktif sekme vurgusu oturana kadar beklenir) ve içerik render olana kadar beklenir; aynı setteki (önce ya da sonra) üç sekmenin hash'leri birbirinden farklı olmalıdır; önce/sonra çiftinin aynı çıkması beklenen sonuçtur.
 - **Dosya modu (Windows):** `core.fileMode=false` olduğu için çalıştırılabilir betikler `git update-index --chmod=+x <yol>` ile işaretlenir; `git ls-files -s` 100755 göstermelidir.

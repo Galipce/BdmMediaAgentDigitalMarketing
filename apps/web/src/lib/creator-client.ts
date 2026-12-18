@@ -4,6 +4,8 @@
  * screen sees it (a mismatch is an error, not a guess). No access information ever reaches the browser.
  * Spec 0019: a brand's collaboration proposal and the tab's brand list.
  * Spec 0020: brand discovery per category of the analysis (ADR 0012).
+ * Spec 0022: the same connection is the company's Meta connection (Instagram and/or a Facebook page, any
+ * kind of company); the manager's settings screen asks for the follower counts (`?counts=1`, never stored).
  */
 import {
   BrandProposalResponseSchema,
@@ -51,7 +53,8 @@ async function checked<T>(result: Promise<ApiResult<unknown>>, schema: Schema<T>
 const post = { method: "POST", body: JSON.stringify({}) };
 
 export const instagramApi = {
-  get: (ws: string) => checked(call(igUrl(ws)), InstagramConnectionResponseSchema),
+  get: (ws: string, opts: { counts?: boolean } = {}) =>
+    checked(call(opts.counts ? `${igUrl(ws)}?counts=1` : igUrl(ws)), InstagramConnectionResponseSchema),
   connect: (ws: string) => checked(call(`${igUrl(ws)}/connect`, post), InstagramConnectStartSchema),
   remove: (ws: string) => checked(call(igUrl(ws), { method: "DELETE" }), InstagramConnectionResponseSchema),
 };
@@ -98,6 +101,7 @@ export function goToInstagram(authorizationUrl: string): void {
 /**
  * The panel was opened by the callback (`/?instagram=connected&workspace=…`, AC-1): remember that
  * workspace, drop the query from the address bar and say what happened. Null when not a return.
+ * Spec 0022: the result is shown on Ayarlar › Bağlı hesaplar.
  */
 export function takeInstagramReturn(): InstagramReturn | null {
   if (typeof window === "undefined") return null;

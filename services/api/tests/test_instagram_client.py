@@ -173,7 +173,7 @@ def test_more_than_one_account_is_its_own_refusal():
         {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": -1}}},
         {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": 10**13}}},  # no clock holds it (MINOR-2)
         {"debug": {"data": {**GOOD_DEBUG["data"], "expires_at": True}}},
-        {"accounts": {"data": []}},  # no account at all
+        {"accounts": {"data": "yok"}},  # a list in an unexpected shape (plan 0022 R-1)
         {"accounts": {"data": [{"id": ACCOUNT}]}},  # no username
     ],
 )
@@ -431,3 +431,91 @@ def test_http_library_never_logs_the_token_or_secret(caplog: pytest.LogCaptureFi
     assert LONG in str(seen2[0].url)  # the token really is in the URL that would be logged
     for secret in (LONG, APP_SECRET, f"{APP_ID}|{APP_SECRET}"):
         assert secret not in caplog.text, secret
+
+
+# --- spec 0022 / ADR 0014: the Facebook page --------------------------------------------------------
+
+PAGE = "102030405060708"
+PAGE_SCOPES = ["pages_show_list", "pages_read_engagement"]
+
+
+def _meta_handler(scopes: list[str], accounts: dict | None = None, pages: dict | None = None, debug_status: int = 200) -> Handler:
+    debug = {"data": {**GOOD_DEBUG["data"], "scopes": scopes}}
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        assert req.url.host == GRAPH and req.method == "GET"
+        if req.url.path.endswith("/oauth/access_token"):
+            return httpx.Response(200, json={"access_token": LONG, "token_type": "bearer"})
+        if req.url.path.endswith("/debug_token"):
+            return httpx.Response(debug_status, json=debug)
+        if req.url.path.endswith("/me/assigned_instagram_accounts"):
+            return httpx.Response(200, json=accounts if accounts is not None else ONE_ACCOUNT)
+        if req.url.path.endswith("/me/assigned_pages"):
+            return httpx.Response(200, json=pages if pages is not None else {"data": [{"id": PAGE, "name": "Badem Kahvaltı Evi"}]})
+        return httpx.Response(404)
+
+    return handle
+
+
+def test_exchange_gives_account_and_page():
+    """ADR 0014 madde 3: the page comes from `/me/assigned_pages` (id and name only)."""
+    ig, seen = client(_meta_handler(["instagram_basic", "instagram_manage_insights", *PAGE_SCOPES]))
+    grant = ig.exchange_code("k")
+    assert (grant.user_id, grant.username, grant.page_id, grant.page_name) == (ACCOUNT, "thedidivibe", PAGE, "Badem Kahvaltı Evi")
+    assert [r.url.path for r in seen][-2:] == ["/v27.0/me/assigned_instagram_accounts", "/v27.0/me/assigned_pages"]
+    assert q(seen[-1]) == {"fields": "id,name", "access_token": LONG}
+
+
+def test_assets_are_read_only_with_their_permission():
+    ig, seen = client(_meta_handler(PAGE_SCOPES))
+    grant = ig.exchange_code("k")
+    assert (grant.user_id, grant.username, grant.page_id) == (None, None, PAGE)  # page only
+    assert "/v27.0/me/assigned_instagram_accounts" not in [r.url.path for r in seen]
+    ig, seen = client(_meta_handler(["instagram_basic", "instagram_manage_insights"]))
+    grant = ig.exchange_code("k")
+    assert (grant.user_id, grant.page_id, grant.page_name) == (ACCOUNT, None, None)  # account only
+    assert "/v27.0/me/assigned_pages" not in [r.url.path for r in seen]
+
+
+def test_no_account_and_no_page_is_left_to_the_route():
+    """Spec 0022 R-3: none chosen is `none_selected`, decided by the route; the client gives None."""
+    ig, _ = client(_meta_handler(["instagram_basic", *PAGE_SCOPES], accounts={"data": []}, pages={"data": []}))
+    grant = ig.exchange_code("k")
+    assert (grant.user_id, grant.username, grant.page_id, grant.page_name) == (None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    "pages,code",
+    [
+        ({"data": [{"id": PAGE, "name": "A"}, {"id": "999", "name": "B"}]}, "INSTAGRAM_MANY_PAGES"),
+        ({"data": [{"id": PAGE, "name": "A"}, {"id": "999"}]}, "INSTAGRAM_MANY_PAGES"),  # counted first
+        ({"data": [{"id": PAGE}]}, "INSTAGRAM_REJECTED"),  # no name
+        ({"data": "yok"}, "INSTAGRAM_REJECTED"),  # not a list
+    ],
+)
+def test_page_list_refusals(pages: dict, code: str):
+    ig, _ = client(_meta_handler(PAGE_SCOPES, pages=pages))
+    with pytest.raises(InstagramFailure) as e:
+        ig.exchange_code("k")
+    assert e.value.code == code
+
+
+def test_temporary_failure_on_connect_stays_busy():
+    """R-12: "Meta şu an yanıt vermiyor" is its own result; a refusal stays INSTAGRAM_REJECTED."""
+    ig, _ = client(_meta_handler(PAGE_SCOPES, debug_status=503))
+    with pytest.raises(InstagramFailure) as e:
+        ig.exchange_code("k")
+    assert e.value.code == "INSTAGRAM_BUSY"
+
+
+def test_page_followers_read_and_missing_field():
+    answers = [{"followers_count": 2350, "id": PAGE}, {"id": PAGE}]
+    ig, seen = client(lambda r: httpx.Response(200, json=answers.pop(0)))
+    assert ig.page_followers(LONG, PAGE, 5) == 2350
+    assert ig.page_followers(LONG, PAGE, 5) is None  # ADR 0014 madde 4: shown as "—"
+    assert seen[0].url.path == f"/v27.0/{PAGE}"
+    assert q(seen[0]) == {"fields": "followers_count", "access_token": LONG}
+    ig, _ = client(lambda r: graph_error(190))
+    with pytest.raises(InstagramFailure) as e:
+        ig.page_followers(LONG, PAGE, 5)
+    assert (e.value.code, e.value.graph_code) == ("INSTAGRAM_BROKEN", 190)

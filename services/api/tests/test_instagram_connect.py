@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.clock import set_clock
 from app.models import CreatorAnalysis, InstagramConnection, OAuthState
 from tests.instagram_flow import ACCOUNT_ID, CONFIG_ID, LONG_TOKEN, connect, fake_instagram, ig_url, state_of
-from tests.org_flow import create_workspace, new_client
+from tests.org_flow import new_client
 from tests.outreach_flow import Setup
 
 
@@ -57,6 +57,10 @@ def test_manager_connects_with_the_configuration(api_client: TestClient, db_sess
             "linkedAt": fixed_now.isoformat(),
             "linkedByActive": True,
             "accessExpiresAt": (fixed_now + timedelta(days=60)).isoformat(),
+            # spec 0022: the page (none chosen here) and the counts (read only with ?counts=1)
+            "pageName": None,
+            "followers": None,
+            "countsUnavailable": False,
         }
         # the owner connects too
         assert "instagram=connected" in connect(s.owner, s.ws["id"]).text
@@ -80,8 +84,8 @@ def test_refusals_store_nothing(api_client: TestClient, db_session: Session, fix
         ig.exchange_error = "INSTAGRAM_REJECTED"
         assert "instagram=failed" in connect(s.manager, s.ws["id"]).text
         ig.exchange_error = None
-        ig.profile_error = "INSTAGRAM_BUSY"
-        assert "instagram=failed" in connect(s.manager, s.ws["id"]).text
+        ig.profile_error = "INSTAGRAM_BUSY"  # spec 0022 R-12: Meta's temporary error has its own result
+        assert "instagram=busy" in connect(s.manager, s.ws["id"]).text
         ig.profile_error = "INSTAGRAM_BROKEN"  # a refusal without Meta's #10 is not "personal" (MINOR-4)
         assert "instagram=failed" in connect(s.manager, s.ws["id"]).text
         assert db_session.query(InstagramConnection).count() == 0
@@ -140,15 +144,8 @@ def test_role_checked_again_on_return(api_client: TestClient, db_session: Sessio
         assert db_session.query(InstagramConnection).count() == 0
 
 
-def test_local_business_has_no_instagram(api_client: TestClient, db_session: Session, fixed_now):
-    with fake_instagram():
-        s = Setup()
-        local = create_workspace(s.owner, "Badem Kahvaltı", kind="local_business")
-        for method in ("get", "delete"):
-            r = getattr(s.owner, method)(ig_url(local["id"]))
-            assert r.status_code == 404 and r.json()["error"]["code"] == "WORKSPACE_NOT_FOUND"
-        r = s.owner.post(f"{ig_url(local['id'])}/connect")
-        assert r.status_code == 404
+# test_local_business_has_no_instagram: expected behaviour changed (spec 0022 R-1, Supersedes 0018/AC-2):
+# a local business connects its Meta account → test_meta_connect.py::test_local_business_connects.
 
 
 def test_remove_deletes_token_and_analysis(api_client: TestClient, db_session: Session, fixed_now):

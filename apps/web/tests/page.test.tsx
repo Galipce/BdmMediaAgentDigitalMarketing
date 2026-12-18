@@ -280,7 +280,8 @@ describe("Panel page (spec 0009 AC-13, B-013)", () => {
     assert.equal(container.querySelector("[data-testid='brands-panel']"), null);
     unmount();
   });
-it("Creator x Marka: creator only; Instagram's return opens it on that workspace (spec 0018 AC-1, R-1)", async () => {
+it("Creator x Marka: creator only; Meta's return opens Ayarlar › Bağlı hesaplar on that workspace (spec 0022 M-1; was 0018 AC-1: Creator x Marka)", async () => {
+    // expected behaviour changed (spec 0022 R-11, plan M-1): the connection lives on Settings now
     me = {
       user: { id: "u7", email: "ayse@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
       organization: { name: "BDM Media" },
@@ -289,33 +290,57 @@ it("Creator x Marka: creator only; Instagram's return opens it on that workspace
         ws("a", "thedidivibe", "manager"),
       ],
     };
+    const linked = igConnection({ accessExpiresAt: "2099-02-13T11:20:00Z" });
     answer = (url) => {
-      if (url === "/api/workspaces/a/instagram") {
-        return { status: 200, body: { connection: { status: "linked", username: "thedidivibe", linkedBy: "ayse@ornek.com", linkedAt: "2026-12-15T11:20:00Z", linkedByActive: true, accessExpiresAt: "2099-02-13T11:20:00Z" } } };
-      }
+      if (url === "/api/workspaces/a/instagram?counts=1") return { status: 200, body: { connection: { ...linked, followers: { instagram: 18400, page: null } } } };
+      if (url === "/api/workspaces/a/instagram") return { status: 200, body: { connection: linked } };
       if (url === "/api/workspaces/a/creator/analysis") return { status: 200, body: { analysis: null, remainingToday: 3, running: false } };
       return undefined;
     };
     window.history.replaceState(null, "", "/?instagram=connected&workspace=a");
     const { container, unmount } = render(React.createElement(HomePage));
-    await findByTestId(container, "creator-panel");
-    await findByText(container, "Instagram bağlandı.");
+    await findByTestId(container, "meta-connection");
+    await findByText(container, "Meta hesabı bağlandı.");
+    assert.ok(container.querySelector("[data-testid='settings-section']"));
     assert.equal(window.location.search, "");
     const tabs = [...container.querySelectorAll("nav button")].map((b) => b.textContent?.trim());
     assert.deepEqual(tabs.slice(0, 2), ["Markalar", "Creator x Marka"]);
     // review L-2: said once; leaving the tab and coming back does not say it again
     const tab = (name: string) => [...container.querySelectorAll("nav button")].find((b) => b.textContent?.trim() === name)!;
-    fireEvent.click(tab("Story"));
     fireEvent.click(tab("Creator x Marka"));
     await findByTestId(container, "creator-analysis");
-    assert.doesNotMatch(container.textContent!, /Instagram bağlandı\./);
+    fireEvent.click(tab("Ayarlar"));
+    await findByTestId(container, "meta-connection");
+    await waitFor(() => assert.match(container.textContent!, /18.400 takipçi/));
+    assert.doesNotMatch(container.textContent!, /Meta hesabı bağlandı./);
     // the local business has no Creator x Marka tab and falls back to Story
+    fireEvent.click(tab("Story"));
     const select = container.querySelector("header select") as HTMLSelectElement | null;
     if (select) fireEvent.change(select, { target: { value: "b" } });
     else fireEvent.click(await findByText(container, "Badem Kahvaltı"));
     await findByTestId(container, "story-studio-section");
     assert.ok(![...container.querySelectorAll("nav button")].some((b) => b.textContent?.trim() === "Creator x Marka"));
     assert.equal(container.querySelector("[data-testid='creator-panel']"), null);
+    unmount();
+  });
+
+  it("Meta's return for a member without Settings changes no tab (spec 0022 M-1)", async () => {
+    me = {
+      user: { id: "u9", email: "mert@ornek.com", role: "creator", isOwner: false, mustChangePassword: false },
+      organization: { name: "BDM Media" },
+      workspaces: [ws("a", "thedidivibe", "editor")],
+    };
+    answer = (url) => {
+      if (url.startsWith("/api/workspaces/a/instagram")) return { status: 200, body: { connection: igConnection() } };
+      return undefined;
+    };
+    window.history.replaceState(null, "", "/?instagram=connected&workspace=a");
+    const { container, unmount } = render(React.createElement(HomePage));
+    await findByTestId(container, "story-studio-section");
+    assert.equal(container.querySelector("[data-testid='settings-section']"), null);
+    assert.equal(container.querySelector("[data-testid='meta-connection']"), null);
+    assert.equal(container.querySelector("[data-testid='not-found']"), null);
+    assert.equal(window.location.search, "");
     unmount();
   });
 

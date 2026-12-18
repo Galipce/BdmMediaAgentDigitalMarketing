@@ -20,7 +20,7 @@ async function screen(role: "manager" | "editor" | "viewer", analysis: CreatorAn
   const f = fakeCreator(connection, analysis, overrides);
   let denied = 0;
   const v = render(
-    React.createElement(CreatorPanel, { workspace: wsOf(role), onDenied: () => denied++, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, navigate: noop, now: NOW }),
+    React.createElement(CreatorPanel, { workspace: wsOf(role), onDenied: () => denied++, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, now: NOW }),
   );
   await findByTestId(v.container, "creator-analysis");
   await tick();
@@ -229,7 +229,7 @@ describe("Creator x Marka — the brands below the analysis (spec 0019)", () => 
     const f = fakeCreator(igConnection(), READY, {}, [{ id: "b1", name: "Lumen Kozmetik", proposalAt: null, basedOnPreviousAnalysis: false }]);
     const opened: string[] = [];
     const v = render(
-      React.createElement(CreatorPanel, { workspace: wsOf("viewer"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, navigate: noop, now: NOW, onOpenBrand: (id: string) => opened.push(id) }),
+      React.createElement(CreatorPanel, { workspace: wsOf("viewer"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, now: NOW, onOpenBrand: (id: string) => opened.push(id) }),
     );
     const list = await findByTestId(v.container, "creator-brands");
     const analysis = await findByTestId(v.container, "creator-analysis");
@@ -246,7 +246,7 @@ describe("Creator x Marka — brand discovery in the analysis (spec 0020)", () =
     const f = fakeCreator(igConnection(), READY);
     const drafts: unknown[] = [];
     const v = render(
-      React.createElement(CreatorPanel, { workspace: wsOf("editor"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, navigate: noop, now: NOW, onAddDiscovered: (d: unknown) => drafts.push(d) }),
+      React.createElement(CreatorPanel, { workspace: wsOf("editor"), onDenied: noop, igApi: f.igApi, analysisApi: f.analysisApi, discoveryApi: f.discoveryApi, now: NOW, onAddDiscovered: (d: unknown) => drafts.push(d) }),
     );
     const analysis = await findByTestId(v.container, "creator-analysis");
     const section = await findByTestId(analysis, "category-discovery");

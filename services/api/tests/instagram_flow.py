@@ -32,6 +32,9 @@ USERNAME = "thedidivibe"
 BIO = "Ev yapımı kahvaltılar ve hafta sonu rotaları. İş birliği: @menajer.hesabi"
 SECRET_CAPTION = "GIZLI-ACIKLAMA-0018"
 SIXTY_DAYS = 60 * 24 * 3600
+PAGE_ID = "102030405060708"  # spec 0022: the Facebook page
+PAGE_NAME = "Badem Kahvaltı Evi"
+PAGE_PERMISSIONS = frozenset({"pages_show_list", "pages_read_engagement"})
 
 
 def configure() -> None:
@@ -74,13 +77,24 @@ DEFAULT_AUDIENCE: Audience = {
 class FakeInstagram:
     """Records every call; answers like Meta (Unified Login, ADR 0011), or raises the code set for that
     call. `expires_in` None gives a token that never ends; `personal` makes the profile read fail with
-    Meta's #10; `many_accounts` makes the code exchange name more than one account."""
+    Meta's #10; `many_accounts` makes the code exchange name more than one account.
+
+    Spec 0022: like the real client, the account is given only when `instagram_basic` was granted and
+    the page (`page_id`; None: no page chosen) only when `pages_show_list` was; `account_id` None means
+    no account chosen; `many_pages` names more than one page; `page_followers_value` / `counts_error`
+    answer the follower reads of the screen."""
 
     def __init__(self) -> None:
-        self.account_id = ACCOUNT_ID
+        self.account_id: str | None = ACCOUNT_ID
         self.username = USERNAME
         self.personal = False
         self.many_accounts = False
+        self.many_pages = False
+        self.page_id: str | None = None
+        self.page_name = PAGE_NAME
+        self.page_followers_value: int | None = 2350
+        self.counts_error: tuple[str, int | None] | None = None
+        self.counts_read: list[str] = []
         self.expires_in: int | None = SIXTY_DAYS
         self.permissions = frozenset({"instagram_basic", "instagram_manage_insights", "business_management"})
         self.followers = 18400
@@ -106,24 +120,41 @@ class FakeInstagram:
         self.exchanged.append(code)
         if self.exchange_error:
             raise InstagramFailure(self.exchange_error)
-        if self.many_accounts:
+        account = "instagram_basic" in self.permissions
+        page = "pages_show_list" in self.permissions
+        if self.many_accounts and account:
             raise InstagramFailure("INSTAGRAM_MANY_ACCOUNTS")
+        if self.many_pages and page:
+            raise InstagramFailure("INSTAGRAM_MANY_PAGES")
         ends = None if self.expires_in is None else now_utc() + timedelta(seconds=self.expires_in)
+        given_account = self.account_id if account else None
+        given_page = self.page_id if page else None
         return IgGrant(
             access_token=LONG_TOKEN,
             expires_at=ends,
-            user_id=self.account_id,
-            username=self.username,
+            user_id=given_account,
+            username=self.username if given_account else None,
             permissions=self.permissions,
+            page_id=given_page,
+            page_name=self.page_name if given_page else None,
         )
 
     def _use(self, token: str) -> None:
         with self.lock:
             self.tokens_used.append(token)
 
+    def page_followers(self, token: str, page_id: str, timeout: float | None = None) -> int | None:
+        self._use(token)
+        self.counts_read.append(page_id)
+        if self.counts_error:
+            raise InstagramFailure(*self.counts_error)
+        return self.page_followers_value
+
     def profile(self, token: str, user_id: str, timeout: float | None = None) -> IgProfile:
         self._use(token)
         self.users_read.append(user_id)
+        if timeout is not None and self.counts_error:  # the screen's read (spec 0022 R-7)
+            raise InstagramFailure(*self.counts_error)
         if self.personal:
             raise InstagramFailure("INSTAGRAM_BROKEN", 10)
         if self.profile_error:

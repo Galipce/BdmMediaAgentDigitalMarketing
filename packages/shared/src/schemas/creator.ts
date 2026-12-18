@@ -16,21 +16,30 @@ export const CREATOR_FEW_POSTS_MAX = 4; // R-9, G-6
 export const CREATOR_TOP_POSTS = 5; // R-9
 export const INSTAGRAM_EXPIRY_WARNING_DAYS = 10; // R-4, G-3
 
-/** not_linked: no account · linked: can read · broken: expired, revoked or refused; a manager reconnects (R-4) */
+/** not_linked: no account · linked: can read · broken: expired, revoked or refused; a manager reconnects (R-4).
+ * Spec 0022 (ADR 0014): the same connection is a company's Meta connection (creator or local business): an
+ * Instagram account and/or a Facebook page. */
 export const InstagramStatusSchema = z.enum(["not_linked", "linked", "broken"]);
 export type InstagramStatus = z.infer<typeof InstagramStatusSchema>;
 
 export const InstagramConnectionSchema = z
   .object({
     status: InstagramStatusSchema,
-    /** the connected account's username, without "@"; null when not linked */
+    /** the connected account's username, without "@"; null when not linked or a page-only connection */
     username: z.string().nullable(),
+    /** spec 0022: the connected Facebook page's name; null when there is no page (R-9: reconnect to add one) */
+    pageName: z.string().nullable(),
     /** a record; kept when the member leaves or their role changes */
     linkedBy: z.string().nullable(),
     linkedAt: z.string().nullable(),
     linkedByActive: z.boolean(),
     /** when the stored access ends; it is never renewed (G-3, ADR 0011); null when not linked or never ending (R-4a) */
     accessExpiresAt: z.string().nullable(),
+    /** spec 0022 R-7: read from Meta when a manager opens the screen, never stored; null when not read
+     * (not asked, not the manager, not linked). A count is null when it was not given. */
+    followers: z.object({ instagram: z.number().int().min(0).nullable(), page: z.number().int().min(0).nullable() }).strict().nullable(),
+    /** spec 0022 R-7: Meta could not be read for the counts; the connection itself is unchanged ("—") */
+    countsUnavailable: z.boolean(),
   })
   .strict();
 export type InstagramConnection = z.infer<typeof InstagramConnectionSchema>;
@@ -38,8 +47,19 @@ export type InstagramConnection = z.infer<typeof InstagramConnectionSchema>;
 export const InstagramConnectionResponseSchema = z.object({ connection: InstagramConnectionSchema }).strict();
 export const InstagramConnectStartSchema = z.object({ authorizationUrl: z.string().url() }).strict();
 
-/** The result the callback hands back to the panel in `?instagram=` (AC-1; many_accounts: Revision 2, R-3). */
-export const InstagramReturnSchema = z.enum(["connected", "denied", "not_professional", "missing_permission", "many_accounts", "failed"]);
+/** The result the callback hands back to the panel in `?instagram=` (AC-1; many_accounts: Revision 2, R-3).
+ * Spec 0022 R-12 (services/api/app/meta_rules.py RETURN_RESULTS): many_accounts covers more than one page too. */
+export const InstagramReturnSchema = z.enum([
+  "connected",
+  "denied",
+  "not_professional",
+  "missing_permission",
+  "many_accounts",
+  "none_selected",
+  "account_elsewhere",
+  "busy",
+  "failed",
+]);
 export type InstagramReturn = z.infer<typeof InstagramReturnSchema>;
 
 /** G-3: the warning shows when fewer than 10 days are left on a linked connection. */

@@ -55,8 +55,7 @@ def creator_error(code: str) -> APIError:
     return APIError(status_code=STATUS[code], code=code, message=MESSAGES[code])
 
 
-# ADR 0011 madde 1: what the configuration must have granted (business_management only finds the account)
-REQUIRED_PERMISSIONS = frozenset({"instagram_basic", "instagram_manage_insights"})
+# The connection's permissions live in meta_rules (spec 0022, ADR 0014).
 POSTS_LIMIT = 50
 INSIGHTS_DAYS = 30
 CAPTION_MAX = 500

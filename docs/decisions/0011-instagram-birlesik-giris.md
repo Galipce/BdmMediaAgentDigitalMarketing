@@ -1,6 +1,6 @@
 # ADR 0011 — Instagram bağlantısı Meta'nın birleşik girişiyle (Unified Login)
 
-- Status: Accepted
+- Status: Accepted — madde 1–2 ADR 0014 ile genişletildi (Facebook sayfası, izin listesi, her şirket türü)
 - Date: 2026-12-16
 
 ## Context

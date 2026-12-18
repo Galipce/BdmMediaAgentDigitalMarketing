@@ -178,7 +178,10 @@ def start_analysis(
     ws_id = ws.id
     if used_today(db, ws_id) >= CREATOR_ANALYSIS_DAILY_LIMIT:
         raise creator_error("ANALYSIS_LIMIT")
-    if db.get(InstagramConnection, ws_id) is None:
+    linked_account = (
+        db.query(InstagramConnection.ig_user_id).filter(InstagramConnection.workspace_id == ws_id).scalar()
+    )  # a column, not the row: no stale copy stays in the session for the save check below
+    if linked_account is None:  # no connection, or (spec 0022) a page-only one: no Instagram to read
         raise creator_error("INSTAGRAM_NOT_LINKED")
     started = claim_run(db, ws_id)  # committed: no lock is held during the Instagram and AI calls
     deadline = _Deadline(CREATOR_ANALYSIS_TIMEOUT_SECONDS - SAVE_MARGIN_SECONDS)
@@ -249,7 +252,13 @@ def start_analysis(
             ],
         }
         # G-8: still the same connection (not removed, not replaced by another account)?
-        conn = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == ws_id).with_for_update().one_or_none()
+        conn = (
+            db.query(InstagramConnection)
+            .filter(InstagramConnection.workspace_id == ws_id)
+            .with_for_update()
+            .populate_existing()  # the row as it is now, never a copy the session already holds
+            .one_or_none()
+        )
         if conn is None or conn.linked_at != linked_at or conn.ig_user_id != ig_user_id:
             outcome = "ANALYSIS_DISCARDED"
             raise creator_error("ANALYSIS_DISCARDED")
