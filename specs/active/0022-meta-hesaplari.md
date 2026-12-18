@@ -1,6 +1,6 @@
 # Spec 0022 — Meta hesapları: Instagram ve Facebook sayfası bağlantısı (her şirket türü)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0022-plan.md`
 - Self-critique: done — G-1–G-8, önerilerin aynen kabulü (Galip Badem, 2026-12-18, "onaylıyorum")
