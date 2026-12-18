@@ -1,4 +1,5 @@
 import logging
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -29,6 +30,17 @@ logger = logging.getLogger("bdm.api")
 # in the query; whatever level the root logger is given, these two never log below WARNING
 for _noisy in ("httpx", "httpcore"):
     logging.getLogger(_noisy).setLevel(logging.WARNING)
+
+# spec 0022 VERIFY round 2 (S-2): nothing configured the panel's own loggers, so Python's default (WARNING,
+# no handler) dropped every `bdm.*` outcome line in production. They go to stdout at INFO, once; each
+# line is written to carry no secret (the *_privacy tests sweep them for tokens).
+_bdm = logging.getLogger("bdm")
+if not any(getattr(h, "name", None) == "bdm-stdout" for h in _bdm.handlers):
+    _handler = logging.StreamHandler(sys.stdout)
+    _handler.set_name("bdm-stdout")
+    _handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    _bdm.addHandler(_handler)
+_bdm.setLevel(logging.INFO)
 
 
 @asynccontextmanager
