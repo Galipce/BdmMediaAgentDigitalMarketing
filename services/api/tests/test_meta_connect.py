@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-import app.instagram_client as instagram_client
+from app import instagram_client
 import app.routes_instagram as routes
 from app.clock import set_clock
 from app.db import get_session_factory
@@ -214,6 +214,7 @@ def test_rejects_missing_permission(api_client: TestClient, db_session: Session,
         frozenset({"pages_show_list"}),  # a page without pages_read_engagement
         frozenset({"instagram_basic", "pages_show_list", "pages_read_engagement"}),  # an account without insights
         frozenset({"public_profile"}),  # nothing usable
+        frozenset({"pages_show_list", "instagram_content_publish"}),  # an extra one never stands in for a needed one
     ):
         meta.permissions = granted
         _refused(s, db_session, "missing_permission")

@@ -1,4 +1,4 @@
-# ADR 0014 — Meta bağlantısı: Facebook sayfası, izin listesi ve her şirket türü
+# ADR 0014 — Meta bağlantısı: Facebook sayfası, kullanılan izinler ve her şirket türü
 
 - Status: Accepted
 - Date: 2026-12-18
@@ -23,7 +23,8 @@ Belgeden okunanlar (developers.facebook.com, 2026-12-18 okundu):
 
 Belgede yazmayan ve VERIFY'da sunucuda gözlenecekler (plan 0022 O-1…O-3): birleşik giriş token'ında
 `/me/assigned_pages`'in gerçekten sayfayı verdiği, sayfa `followers_count`'unun bu token ile okunup
-okunmadığı (yoksa ayrı bir sayfa token'ı gerekir), yapılandırmanın izin listesi dışında izin ekleyip eklemediği.
+okunmadığı (yoksa ayrı bir sayfa token'ı gerekir), yapılandırmanın okuma izinleri dışında izin ekleyip eklemediği
+(gözlendi: ekliyor — spec 0022 Revision 2, madde 2).
 
 ## Decision
 ADR 0011 madde 1–2'yi genişletir (madde 3–5 aynen geçerli):
@@ -53,10 +54,10 @@ ADR 0011 madde 1–2'yi genişletir (madde 3–5 aynen geçerli):
 
 ## Consequences
 - Yerel işletmeler (Badem Kahvaltı) kendi Instagram hesabını ve sayfasını bağlayabilir; yol haritasındaki
-  okuma/yayın işleri bu bağlantının üstüne kurulur (yeni izin = yeni karar, madde 2 listesi genişler).
-- İzin listesi dışında izin içeren bir Meta yapılandırması bağlantıyı tümüyle engeller: yapılandırmaya
-  yanlışlıkla yayın, mesaj ya da reklam izni eklenirse panel bunu kabul etmez (güvenli taraf), ama bağlantı
-  da kurulamaz; insan yapılandırmayı düzeltir.
+  okuma/yayın işleri bu bağlantının üstüne kurulur (yeni izni kullanmak = yeni karar, madde 2 genişler).
+- Okuma izinleri dışında izin içeren bir Meta yapılandırması bağlantıyı engellemez (Revision 2): panel bu
+  izinleri kullanmaz, adlarını log'a yazar; saklanan şifreli token kullanılmayan yetki taşıyabilir (B-079).
+  Yayın ya da yorum işi geldiğinde yeniden bağlama gerekmez.
 - Sayfa token'ı saklanmadığı için yeni bir şifreli alan ve sızıntı yüzeyi yok. Bedeli: Meta sayfa
   takipçisini yalnızca sayfa token'ıyla veriyorsa sayfa sayısı hep "—" görünür. Bu VERIFY O-3'te çıkarsa
   plana amendment yazılır (sayfa token'ı şifreli saklanır, migration değişir).
