@@ -63,12 +63,60 @@ class FakeMetaPublish:
         )
         self.permissions_error: str | None = None
         self.permission_reads: list[str] = []
+        self._init_ig()
 
     def permissions(self, token: str) -> frozenset[str]:
         self.permission_reads.append(token)
         if self.permissions_error:
             raise MetaPublishFailure(self.permissions_error)
         return self.granted
+
+    # --- Instagram publishing (slice 2a) ---
+    statuses: list[str]
+    containers: list[dict[str, str]]
+    published: list[str]
+    tokens: list[str]
+
+    def _init_ig(self) -> None:
+        self.statuses = ["FINISHED"]
+        self.containers = []
+        self.published = []
+        self.tokens = []
+        self.container_error: str | None = None
+        self.status_error: str | None = None
+        self.publish_error: str | None = None
+        self.during_container: Any = None
+        self.during_publish: Any = None
+        self.permalink = "https://www.instagram.com/p/ABC123/"
+        self.status_reads = 0
+
+    def ig_container(self, token: str, ig_user_id: str, params: dict[str, str]) -> str:
+        self.tokens.append(token)
+        if self.during_container:
+            hook, self.during_container = self.during_container, None
+            hook()
+        if self.container_error:
+            raise MetaPublishFailure(self.container_error)
+        self.containers.append({"ig": ig_user_id, **params})
+        return f"cont{len(self.containers)}"
+
+    def ig_status(self, token: str, container_id: str) -> str:
+        self.status_reads += 1
+        if self.status_error:
+            raise MetaPublishFailure(self.status_error)
+        return self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+
+    def ig_publish(self, token: str, ig_user_id: str, container_id: str, timeout: float) -> str:
+        if self.during_publish:
+            hook, self.during_publish = self.during_publish, None
+            hook()
+        if self.publish_error:
+            raise MetaPublishFailure(self.publish_error)
+        self.published.append(container_id)
+        return f"media{len(self.published)}"
+
+    def ig_permalink(self, token: str, media_id: str) -> str | None:
+        return self.permalink
 
 
 @contextmanager

@@ -66,6 +66,9 @@ MESSAGES = {
     "CONTENT_AI_IMAGES_INVALID": "AI'a gönderilen görseller geçersiz (en fazla 4 JPEG, her biri en fazla 1,5 MB).",
     "BRAND_VOICE_INVALID": "Marka sesi alanları sınırı aşıyor.",
     "CONTENT_STORY_NO_TEXT": "Hikâyede metin yoktur; AI hazırlığı gerekmez.",
+    "CONTENT_CHANNEL_UNAVAILABLE": "Seçilen kanala şu an paylaşılamıyor.",
+    "CONTENT_RETRY_CONFIRM": "Sonucu bilinmeyen paylaşımı yeniden denemeden önce kanalda yayında olmadığını kontrol edin ve onaylayın.",
+    "CONTENT_NOT_RETRYABLE": "Bu kanal yeniden denenemez.",
 }
 
 STATUS = {
@@ -78,6 +81,8 @@ STATUS = {
     "CONTENT_AI_BUSY": 409,
     "CONTENT_AI_DAILY_LIMIT": 429,
     "CONTENT_AI_FAILED": 502,
+    "CONTENT_RETRY_CONFIRM": 409,
+    "CONTENT_NOT_RETRYABLE": 409,
 }
 
 
@@ -181,6 +186,23 @@ CHANNEL_REASON_MESSAGES = {
     "image_too_large": "Görsel bu kanal için çok büyük.",
     "video_too_large": "Video bu kanal için çok büyük.",
     "video_duration": "Video süresi bu kanalın sınırı dışında.",
+    "fb_not_ready": "Facebook sayfasına paylaşım henüz açılmadı; şimdilik yalnızca Instagram seçin.",
+}
+
+# R-8: why a channel did not publish (fixed codes; Meta's own text is never kept)
+PUBLICATION_REASON_MESSAGES = {
+    "meta_busy": "Meta şu an yanıt vermiyor; yeniden deneyebilirsiniz.",
+    "limit": "Meta'nın günlük paylaşım sınırına ulaşıldı.",
+    "no_publish_permission": "Meta bağlantısında paylaşım izni yok; yeniden bağlayın.",
+    "connection_broken": "Meta bağlantısı koptu; yeniden bağlayın.",
+    "connection_changed": "Paylaşım sürerken Meta bağlantısı değişti.",
+    "meta_rejected": "Meta içeriği kabul etmedi (biçim ya da içerik).",
+    "meta_processing": "Meta medyayı işleyemedi.",
+    "meta_unavailable": "Meta bağlantısı yapılandırılmamış.",
+    "media_missing": "Medyalardan biri silinmiş.",
+    "expired": "30 dakika içinde paylaşılamadı.",
+    "no_answer": "Meta zamanında cevap vermedi; kanalda kontrol edin.",
+    "marked_by_manager": "Yönetici paylaşıldı olarak işaretledi.",
 }
 
 

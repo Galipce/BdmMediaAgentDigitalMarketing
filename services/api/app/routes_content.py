@@ -20,12 +20,13 @@ import time
 from datetime import datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .access import Member, current_member, load_workspace, require_manager_role
 from .ai_client import AIFailure, ContentAIClient, get_content_ai_client
+from . import content_publish
 from .clock import now_utc
 from .config import get_instagram_oauth, get_token_key
 from .content_rules import (
@@ -49,12 +50,15 @@ from .content_rules import (
     Media,
     deletable,
     effective_state,
+    final_text,
     kind_media_problem,
+    media_channel_problem,
     normalize_hashtags,
     text_problem,
 )
-from .db import get_db
+from .db import get_db, get_session_factory
 from .errors import APIError
+from .media_store import MediaStore, get_media_store
 from .meta_publish_client import MetaPublishClient, MetaPublishFailure, get_meta_publish_client, permission_cache
 from .meta_rules import PUBLISH_PERMISSIONS
 from .models import (
@@ -407,6 +411,7 @@ def get_channels(
 
 SAVE_MARGIN_SECONDS = 2.0
 UNEXPECTED = "Beklenmeyen bir hata oluştu. Günlük hakkınızdan düşülmedi; lütfen tekrar deneyin."
+ADVANCE_BUDGET_SECONDS = 25.0  # plan M-3
 BODY_IMAGES_MAX_CHARS = 7_000_000  # base64 of the 5 MB limit, with room (plan N-10)
 
 
@@ -575,3 +580,181 @@ def prepare_content(
         raise APIError(status_code=500, code="INTERNAL_ERROR", message=UNEXPECTED) from None
     logger.info("content prepare outcome=ok")
     return {"item": item_view(db, find_item(db, ws, i_id)), "remainingToday": max(0, DAILY_AI_LIMIT - used_today(db, ws_id))}
+
+
+# --- sharing (R-7…R-10, AC-6…AC-9; plan steps 7–10, ADR 0015) -------------------------------------
+
+
+def require_manager(role: str) -> None:
+    require_manager_role(role)
+
+
+def share_problem(code: str, reason: str) -> APIError:
+    return APIError(status_code=422, code=code, message=CHANNEL_REASON_MESSAGES.get(reason, MESSAGES.get(code, "")))
+
+
+@router.post("/content/{item_id}/share")
+def share_content(
+    workspace_id: str,
+    item_id: str,
+    background: BackgroundTasks,
+    body: dict[str, Any] = Body(...),
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+    meta: MetaPublishClient = Depends(get_meta_publish_client),
+    store: MediaStore | None = Depends(get_media_store),
+):
+    """Paylaş = onay (BR-5, R-7): only a manager; the version the approval screen showed must still be the
+    draft's (H-1); the final text, media order and channels freeze in the same transaction."""
+    ws, role = load_workspace(db, member, workspace_id)
+    require_manager(role)
+    expected = body.get("expectedVersion")
+    if not isinstance(expected, int) or isinstance(expected, bool):
+        raise content_error("CONTENT_CHANGED")
+    # channels are read live first, outside any lock (N-7: never the cache at share time)
+    available = channel_availability(db, ws, meta, fresh=True)
+    db.rollback()
+    item = find_item(db, ws, item_id, lock=True)
+    if item.status != "draft":
+        raise content_error("CONTENT_NOT_EDITABLE")  # also a second share or a double click (AC-8)
+    if item.version != expected:
+        raise content_error("CONTENT_CHANGED")
+    media = load_media(db, ws, list(item.media_ids))
+    if kind_media_problem(item.kind, media):
+        raise content_error("CONTENT_KIND_MEDIA_MISMATCH")
+    if (problem := text_problem(item.kind, item.caption, list(item.hashtags))) is not None:
+        raise content_error(problem)
+    channels = list(item.channels)
+    if not channels:
+        raise content_error("CONTENT_CHANNEL_REQUIRED")
+    for ch in channels:
+        a = available[ch]
+        if not a["available"] or a["reason"] == "permissions_unreadable":
+            raise share_problem("CONTENT_CHANNEL_UNAVAILABLE", a["reason"] or "not_linked")
+        if ch == "fb":
+            raise share_problem("CONTENT_CHANNEL_UNAVAILABLE", "fb_not_ready")  # slice 2b
+        if (reason := media_channel_problem(item.kind, ch, media)) is not None:
+            raise share_problem("CONTENT_CHANNEL_UNAVAILABLE", reason)
+    conn = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == ws.id).one()
+    now = now_utc()
+    item.status = "approved"
+    item.approved_text = final_text(item.kind, item.caption, list(item.hashtags))
+    item.approved_media = list(item.media_ids)
+    item.approved_channels = channels
+    item.approved_by_user_id, item.approved_by_email, item.approved_at = member.user.id, member.user.email, now
+    item.updated_at = now
+    for ch in channels:
+        db.add(ContentPublication(
+            content_item_id=item.id, channel=ch, state="publishing", phase="start", attempt=1,
+            window_started_at=now, target_id=conn.ig_user_id if ch == "ig" else conn.page_id,
+            linked_at=conn.linked_at, updated_at=now,
+        ))
+    db.commit()
+    logger.info("content share outcome=ok channels=%s", ",".join(channels))
+    background.add_task(content_publish.run, get_session_factory(), item.id, meta, store)
+    return {"item": item_view(db, find_item(db, ws, item_id))}
+
+
+@router.post("/content/{item_id}/advance")
+def advance_content(
+    workspace_id: str,
+    item_id: str,
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+    meta: MetaPublishClient = Depends(get_meta_publish_client),
+    store: MediaStore | None = Depends(get_media_store),
+):
+    """The fallback when the background task is gone (ADR 0015 madde 3): editors and managers only (M-3),
+    ≤25 s of Meta per request, at most one publishing call."""
+    ws, role = load_workspace(db, member, workspace_id)
+    require_writer(role)
+    item = find_item(db, ws, item_id)
+    ids = [p.id for p in db.query(ContentPublication).filter(
+        ContentPublication.content_item_id == item.id, ContentPublication.state.in_(("publishing", "unknown")))]
+    db.rollback()
+    end = time.monotonic() + ADVANCE_BUDGET_SECONDS
+    published_once = False
+    for pid in ids:
+        if time.monotonic() >= end:
+            break
+        before = db.get(ContentPublication, pid)
+        phase_before = before.phase if before else None
+        db.rollback()
+        content_publish.advance(get_session_factory(), pid, meta, end=end, store=store, allow_publish=not published_once)
+        published_once = published_once or phase_before == "publish"
+    return {"item": item_view(db, find_item(db, ws, item_id))}
+
+
+def _publication(db: Session, item: ContentItem, channel: str) -> ContentPublication:
+    if channel not in CHANNELS:
+        raise content_error("CONTENT_NOT_FOUND")
+    pub = (
+        db.query(ContentPublication)
+        .filter(ContentPublication.content_item_id == item.id, ContentPublication.channel == channel)
+        .with_for_update()
+        .populate_existing()
+        .one_or_none()
+    )
+    if pub is None:
+        raise content_error("CONTENT_NOT_FOUND")
+    return pub
+
+
+@router.post("/content/{item_id}/publications/{channel}/retry")
+def retry_publication(
+    workspace_id: str,
+    item_id: str,
+    channel: str,
+    background: BackgroundTasks,
+    body: dict[str, Any] = Body(default={}),
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+    meta: MetaPublishClient = Depends(get_meta_publish_client),
+    store: MediaStore | None = Depends(get_media_store),
+):
+    """R-8: only a failed, expired or (with an explicit check) unknown channel; a published one never again.
+    An Instagram container already published settles it instead of a second post (N-6)."""
+    ws, role = load_workspace(db, member, workspace_id)
+    require_manager(role)
+    item = find_item(db, ws, item_id)
+    pub = _publication(db, item, channel)
+    state = effective_state(pub.state, pub.attempt_at, pub.window_started_at, now_utc())
+    if state == "unknown" and body.get("confirmChecked") is not True:
+        raise content_error("CONTENT_RETRY_CONFIRM")
+    if state not in ("failed", "expired", "unknown"):
+        raise content_error("CONTENT_NOT_RETRYABLE")
+    pub_id = pub.id
+    if pub.channel == "ig" and pub.container_id:
+        db.rollback()
+        if content_publish.advance(get_session_factory(), pub_id, meta, end=time.monotonic() + 15, store=store) == "published":
+            return {"item": item_view(db, find_item(db, ws, item_id))}
+        pub = _publication(db, item, channel)
+        if pub.state == "published":
+            return {"item": item_view(db, find_item(db, ws, item_id))}
+    content_publish.open_window(pub, now_utc())
+    db.commit()
+    logger.info("content retry outcome=ok channel=%s", channel)
+    background.add_task(content_publish.run, get_session_factory(), item.id, meta, store)
+    return {"item": item_view(db, find_item(db, ws, item_id))}
+
+
+@router.post("/content/{item_id}/publications/{channel}/mark-published")
+def mark_published(
+    workspace_id: str,
+    item_id: str,
+    channel: str,
+    member: Member = Depends(current_member),
+    db: Session = Depends(get_db),
+):
+    """R-9: the manager looked at the channel and says it is there; only an unknown result."""
+    ws, role = load_workspace(db, member, workspace_id)
+    require_manager(role)
+    item = find_item(db, ws, item_id)
+    pub = _publication(db, item, channel)
+    if effective_state(pub.state, pub.attempt_at, pub.window_started_at, now_utc()) != "unknown":
+        raise content_error("CONTENT_NOT_RETRYABLE")
+    pub.state, pub.reason, pub.attempt_at = "published", "marked_by_manager", None
+    pub.lease_until = pub.lease_attempt = None
+    pub.updated_at = now_utc()
+    db.commit()
+    return {"item": item_view(db, find_item(db, ws, item_id))}
