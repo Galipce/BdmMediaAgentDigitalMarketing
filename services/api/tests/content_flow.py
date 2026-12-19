@@ -64,6 +64,7 @@ class FakeMetaPublish:
         self.permissions_error: str | None = None
         self.permission_reads: list[str] = []
         self._init_ig()
+        self._init_fb()
 
     def permissions(self, token: str) -> frozenset[str]:
         self.permission_reads.append(token)
@@ -117,6 +118,57 @@ class FakeMetaPublish:
 
     def ig_permalink(self, token: str, media_id: str) -> str | None:
         return self.permalink
+
+    # --- Facebook page publishing (slice 2b) ---
+    def _init_fb(self) -> None:
+        self.page_tokens_used: list[str] = []
+        self.fb_calls: list[tuple[str, dict[str, Any]]] = []
+        self.page_token_error: str | None = None
+        self.fb_publish_error: str | None = None
+        self.fb_video_statuses = ["FINISHED"]
+        self.fb_link = "https://www.facebook.com/bademkahvalti/posts/1"
+
+    def page_token(self, token: str, page_id: str) -> str:
+        if self.page_token_error:
+            raise MetaPublishFailure(self.page_token_error)
+        self.tokens.append(token)
+        return "PAGE-TOKEN-GIZLI-0023"
+
+    def _fb(self, name: str, page_token: str, publishing: bool = False, **kw: Any) -> None:
+        self.page_tokens_used.append(page_token)
+        self.fb_calls.append((name, kw))
+        if publishing and self.fb_publish_error:
+            raise MetaPublishFailure(self.fb_publish_error)
+
+    def fb_photo(self, page_token: str, page_id: str, url: str, caption: str, *, published: bool, timeout: float) -> str:
+        self._fb("photo", page_token, publishing=published, page=page_id, url=url, caption=caption, published=published)
+        return f"{'post' if published else 'photo'}{len(self.fb_calls)}"
+
+    def fb_feed(self, page_token: str, page_id: str, message: str, photo_ids: list[str], timeout: float) -> str:
+        self._fb("feed", page_token, publishing=True, message=message, photos=photo_ids)
+        return "feedpost1"
+
+    def fb_video_start(self, page_token: str, page_id: str, edge: str) -> str:
+        self._fb("video_start", page_token, edge=edge)
+        return "vid1"
+
+    def fb_video_upload(self, page_token: str, video_id: str, file_url: str) -> None:
+        self._fb("video_upload", page_token, video=video_id, file_url=file_url)
+
+    def fb_video_status(self, page_token: str, video_id: str) -> str:
+        self._fb("video_status", page_token, video=video_id)
+        return self.fb_video_statuses.pop(0) if len(self.fb_video_statuses) > 1 else self.fb_video_statuses[0]
+
+    def fb_video_finish(self, page_token: str, page_id: str, edge: str, video_id: str, description: str, timeout: float) -> str:
+        self._fb("video_finish", page_token, publishing=True, edge=edge, video=video_id, description=description)
+        return "videopost1"
+
+    def fb_photo_story(self, page_token: str, page_id: str, photo_id: str, timeout: float) -> str:
+        self._fb("photo_story", page_token, publishing=True, photo=photo_id)
+        return "storypost1"
+
+    def fb_permalink(self, page_token: str, post_id: str) -> str | None:
+        return self.fb_link
 
 
 @contextmanager

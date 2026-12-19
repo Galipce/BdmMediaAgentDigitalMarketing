@@ -9,19 +9,21 @@ never logs below WARNING (main.py), and a failure carries a fixed code only.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Protocol
 
 import httpx
 
-from .config import INSTAGRAM_TIMEOUT_SECONDS, get_instagram_oauth
+from .config import INSTAGRAM_GRAPH_VERSION, INSTAGRAM_TIMEOUT_SECONDS, get_instagram_oauth
 from .instagram_client import API, BUSY_CODES, DEBUG_URL, PERMISSION_CODES, TOKEN_CODES
 
 PERMISSIONS_CACHE_SECONDS = 60.0
 PERMISSIONS_TIMEOUT_SECONDS = 8.0
 STEP_TIMEOUT_SECONDS = 15.0  # a non-publishing step (container, status, permalink)
 PUBLISH_TIMEOUT_SECONDS = 20.0  # a publishing call gets its own fixed time (plan N-4)
+RUPLOAD = f"https://rupload.facebook.com/video-upload/{INSTAGRAM_GRAPH_VERSION}"
 LIMIT_CODES = {9, 368}  # Meta: publishing limit / temporarily blocked
 
 
@@ -29,7 +31,7 @@ class MetaPublishFailure(Exception):
     """`code`: META_BUSY (not done, try again later) · META_UNKNOWN (a publishing call whose result is not
     known: timeout, broken connection, 5xx — never retried by itself, ADR 0015 madde 2) · META_BROKEN (the
     token is refused, 190/102) · META_PERMISSION (10/200–299) · META_LIMIT (Meta's publishing limit) ·
-    META_REFUSED (any other refusal) · META_UNAVAILABLE (not configured)."""
+    META_REFUSED (any other refusal) · META_UNAVAILABLE (not configured) · META_PAGE_TOKEN (no page token)."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -42,6 +44,15 @@ class MetaPublishClient(Protocol):
     def ig_status(self, token: str, container_id: str) -> str: ...
     def ig_publish(self, token: str, ig_user_id: str, container_id: str, timeout: float) -> str: ...
     def ig_permalink(self, token: str, media_id: str) -> str | None: ...
+    def page_token(self, token: str, page_id: str) -> str: ...
+    def fb_photo(self, page_token: str, page_id: str, url: str, caption: str, *, published: bool, timeout: float) -> str: ...
+    def fb_feed(self, page_token: str, page_id: str, message: str, photo_ids: list[str], timeout: float) -> str: ...
+    def fb_video_start(self, page_token: str, page_id: str, edge: str) -> str: ...
+    def fb_video_upload(self, page_token: str, video_id: str, file_url: str) -> None: ...
+    def fb_video_status(self, page_token: str, video_id: str) -> str: ...
+    def fb_video_finish(self, page_token: str, page_id: str, edge: str, video_id: str, description: str, timeout: float) -> str: ...
+    def fb_photo_story(self, page_token: str, page_id: str, photo_id: str, timeout: float) -> str: ...
+    def fb_permalink(self, page_token: str, post_id: str) -> str | None: ...
 
 
 class HttpMetaPublishClient:
@@ -103,6 +114,102 @@ class HttpMetaPublishClient:
         except MetaPublishFailure:
             return None  # a missing link never fails a published post (plan M-1)
         link = body.get("permalink")
+        return link if isinstance(link, str) and link.startswith("https://") and len(link) <= 500 else None
+
+    # --- Facebook page publishing (Meta docs 2026-12-19: pages-api/posts, reels-publishing, page-stories) ---
+    # A page token is fetched with the system-user token for every step and never stored (ADR 0015 madde 4).
+
+    def page_token(self, token: str, page_id: str) -> str:
+        body = _http(self, "GET", f"{API}/{page_id}", token, STEP_TIMEOUT_SECONDS, publishing=False,
+                     params={"fields": "access_token"})
+        value = body.get("access_token")
+        if not isinstance(value, str) or not value:
+            raise MetaPublishFailure("META_PAGE_TOKEN")
+        return value
+
+    def fb_photo(self, page_token: str, page_id: str, url: str, caption: str, *, published: bool, timeout: float) -> str:
+        """`published=True` is a publishing call (a post); False only uploads a photo for a story or a multi-photo post."""
+        data = {"url": url, "published": "true" if published else "false"}
+        if caption:
+            data["caption"] = caption
+        body = _http(self, "POST", f"{API}/{page_id}/photos", page_token, timeout, publishing=published, data=data)
+        pid = body.get("post_id") if published else body.get("id")
+        pid = pid or body.get("id")
+        if not isinstance(pid, str) or not pid:
+            raise MetaPublishFailure("META_UNKNOWN" if published else "META_BUSY")
+        return pid
+
+    def fb_feed(self, page_token: str, page_id: str, message: str, photo_ids: list[str], timeout: float) -> str:
+        data = {"message": message}
+        for i, pid in enumerate(photo_ids):
+            data[f"attached_media[{i}]"] = json.dumps({"media_fbid": pid})
+        body = _http(self, "POST", f"{API}/{page_id}/feed", page_token, timeout, publishing=True, data=data)
+        post = body.get("id")
+        if not isinstance(post, str) or not post:
+            raise MetaPublishFailure("META_UNKNOWN")
+        return post
+
+    def fb_video_start(self, page_token: str, page_id: str, edge: str) -> str:
+        """`edge`: video_reels or video_stories; returns the video id."""
+        body = _http(self, "POST", f"{API}/{page_id}/{edge}", page_token, STEP_TIMEOUT_SECONDS, publishing=False,
+                     data={"upload_phase": "start"})
+        vid = body.get("video_id")
+        if not isinstance(vid, str) or not vid:
+            raise MetaPublishFailure("META_BUSY")
+        return vid
+
+    def fb_video_upload(self, page_token: str, video_id: str, file_url: str) -> None:
+        """Meta fetches the file from our 1-hour link (`file_url`); the link is a header, never logged."""
+        url = f"{RUPLOAD}/{video_id}"
+        try:
+            with httpx.Client(timeout=STEP_TIMEOUT_SECONDS, transport=self.transport) as c:
+                resp = c.post(url, headers={"Authorization": f"OAuth {page_token}", "file_url": file_url})
+        except httpx.HTTPError:
+            raise MetaPublishFailure("META_BUSY") from None
+        if resp.status_code != 200:
+            raise _failure(resp, publishing=False)
+
+    def fb_video_status(self, page_token: str, video_id: str) -> str:
+        """FINISHED when Meta has the whole file, ERROR when it gave up, else IN_PROGRESS (plan O-3 checks the fields)."""
+        body = _http(self, "GET", f"{API}/{video_id}", page_token, STEP_TIMEOUT_SECONDS, publishing=False,
+                     params={"fields": "status"})
+        status = body.get("status")
+        if not isinstance(status, dict):
+            return "IN_PROGRESS"
+        if status.get("video_status") == "error":
+            return "ERROR"
+        uploading = status.get("uploading_phase")
+        done = isinstance(uploading, dict) and uploading.get("status") == "complete"
+        return "FINISHED" if done or status.get("video_status") in ("ready", "upload_complete") else "IN_PROGRESS"
+
+    def fb_video_finish(self, page_token: str, page_id: str, edge: str, video_id: str, description: str, timeout: float) -> str:
+        """THE publishing call of a page reel or video story."""
+        data = {"upload_phase": "finish", "video_id": video_id}
+        if edge == "video_reels":
+            data["video_state"] = "PUBLISHED"
+            if description:
+                data["description"] = description
+        body = _http(self, "POST", f"{API}/{page_id}/{edge}", page_token, timeout, publishing=True, data=data)
+        if body.get("success") is not True and not body.get("post_id"):
+            raise MetaPublishFailure("META_UNKNOWN")
+        post = body.get("post_id")
+        return post if isinstance(post, str) and post else video_id
+
+    def fb_photo_story(self, page_token: str, page_id: str, photo_id: str, timeout: float) -> str:
+        body = _http(self, "POST", f"{API}/{page_id}/photo_stories", page_token, timeout, publishing=True,
+                     data={"photo_id": photo_id})
+        post = body.get("post_id") or body.get("id")
+        if body.get("success") is not True and not post:
+            raise MetaPublishFailure("META_UNKNOWN")
+        return post if isinstance(post, str) and post else photo_id
+
+    def fb_permalink(self, page_token: str, post_id: str) -> str | None:
+        try:
+            body = _http(self, "GET", f"{API}/{post_id}", page_token, STEP_TIMEOUT_SECONDS, publishing=False,
+                         params={"fields": "permalink_url"})
+        except MetaPublishFailure:
+            return None
+        link = body.get("permalink_url")
         return link if isinstance(link, str) and link.startswith("https://") and len(link) <= 500 else None
 
 

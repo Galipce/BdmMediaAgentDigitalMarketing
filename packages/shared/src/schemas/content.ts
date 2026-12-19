@@ -138,6 +138,7 @@ export const PUBLICATION_REASON_MESSAGES: Record<string, string> = {
   meta_rejected: "Meta içeriği kabul etmedi (biçim ya da içerik).",
   meta_processing: "Meta medyayı işleyemedi.",
   meta_unavailable: "Meta bağlantısı yapılandırılmamış.",
+  page_token_unavailable: "Facebook sayfasının erişim bilgisi alınamadı; yeniden bağlayın.",
   media_missing: "Medyalardan biri silinmiş.",
   expired: "30 dakika içinde paylaşılamadı.",
   no_answer: "Meta zamanında cevap vermedi; kanalda kontrol edin.",

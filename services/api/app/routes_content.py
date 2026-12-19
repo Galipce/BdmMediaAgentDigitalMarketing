@@ -631,8 +631,6 @@ def share_content(
         a = available[ch]
         if not a["available"] or a["reason"] == "permissions_unreadable":
             raise share_problem("CONTENT_CHANNEL_UNAVAILABLE", a["reason"] or "not_linked")
-        if ch == "fb":
-            raise share_problem("CONTENT_CHANNEL_UNAVAILABLE", "fb_not_ready")  # slice 2b
         if (reason := media_channel_problem(item.kind, ch, media)) is not None:
             raise share_problem("CONTENT_CHANNEL_UNAVAILABLE", reason)
     conn = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == ws.id).one()

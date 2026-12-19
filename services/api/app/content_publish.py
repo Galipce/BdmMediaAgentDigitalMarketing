@@ -160,12 +160,13 @@ def _advance(db: Session, pub_id: str, meta: MetaPublishClient, *, end: float, s
     if token is None:
         _close(db, pub, "failed", reason)
         return "failed"
-    media = _links(db, item, store) if store is not None and pub.phase == "start" else []
-    if media is None or (pub.phase == "start" and store is None):
+    need_media = pub.phase == "start" or (pub.channel == "fb" and pub.phase == "publish" and item.kind == "post")
+    media = _links(db, item, store) if store is not None and need_media else []
+    if media is None or (need_media and store is None):
         _close(db, pub, "failed", "media_missing")
         return "failed"
     attempt, phase, kind, text = pub.attempt, pub.phase, item.kind, item.approved_text or ""
-    container, target = pub.container_id, pub.target_id
+    container, target, channel, children = pub.container_id, pub.target_id, pub.channel, list(pub.child_ids)
     publishing = phase == "publish"
     if publishing and (not allow_publish or end - time.monotonic() < PUBLISH_TIMEOUT_SECONDS):
         raise _Stop  # N-4: never start a publishing call without its full time
@@ -176,7 +177,9 @@ def _advance(db: Session, pub_id: str, meta: MetaPublishClient, *, end: float, s
 
     update: dict[str, Any] = {}
     try:
-        if phase == "start":
+        if channel == "fb":
+            update = _fb_step(meta, token, target, kind, phase, text, media, container, children)
+        elif phase == "start":
             parent, children = _ig_create(meta, token, target, kind, text, media)
             update = {"container_id": parent, "child_ids": children, "phase": "polling", "last_polled_at": None}
         elif phase == "polling":
@@ -192,13 +195,58 @@ def _advance(db: Session, pub_id: str, meta: MetaPublishClient, *, end: float, s
             media_id = meta.ig_publish(token, target, container or "", PUBLISH_TIMEOUT_SECONDS)
             update = {"state": "published", "remote_id": media_id, "permalink": meta.ig_permalink(token, media_id)}
     except MetaPublishFailure as failure:
-        if failure.code == "META_UNKNOWN" and publishing:
+        if failure.code == "META_PAGE_TOKEN":
+            update = {"state": "failed", "reason": "page_token_unavailable"}
+        elif failure.code == "META_UNKNOWN" and publishing:
             update = {"state": "unknown", "reason": "no_answer"}
         elif failure.code == "META_BUSY" and not publishing:
             update = {}  # a temporary failure of a step: tried again on the next pass
         else:
             update = {"state": "failed", "reason": REASONS.get(failure.code, "meta_rejected")}
     return _write(db, pub_id, attempt, phase, update)
+
+
+def _fb_step(meta: MetaPublishClient, token: str, page: str, kind: str, phase: str, text: str,
+             media: list[tuple[MediaItem, str]], container: str | None, children: list[str]) -> dict[str, Any]:
+    """One step of a Facebook page post (slice 2b). The page token is fetched now and dropped after."""
+    pt = meta.page_token(token, page)
+    video = bool(media) and media[0][0].kind == "video"
+    if phase == "start":
+        if kind == "post":
+            return {"phase": "publish"}  # one call posts it; nothing to prepare
+        if kind == "carousel":
+            ids = [meta.fb_photo(pt, page, url, "", published=False, timeout=PUBLISH_TIMEOUT_SECONDS) for _, url in media]
+            return {"child_ids": ids, "phase": "publish"}
+        if kind == "story" and not video:
+            photo = meta.fb_photo(pt, page, media[0][1], "", published=False, timeout=PUBLISH_TIMEOUT_SECONDS)
+            return {"container_id": f"photo:{photo}", "phase": "publish"}
+        edge = "video_reels" if kind == "reels" else "video_stories"
+        vid = meta.fb_video_start(pt, page, edge)
+        meta.fb_video_upload(pt, vid, media[0][1])
+        return {"container_id": f"video:{vid}", "phase": "polling", "last_polled_at": None}
+    if phase == "polling":
+        status = meta.fb_video_status(pt, (container or "").removeprefix("video:"))
+        if status == "FINISHED":
+            return {"phase": "publish", "last_polled_at": now_utc()}
+        if status == "ERROR":
+            return {"state": "failed", "reason": "meta_processing"}
+        return {"last_polled_at": now_utc()}
+    if kind == "post":
+        post = meta.fb_photo(pt, page, media[0][1], text, published=True, timeout=PUBLISH_TIMEOUT_SECONDS)
+    elif kind == "carousel":
+        post = meta.fb_feed(pt, page, text, children, PUBLISH_TIMEOUT_SECONDS)
+    elif kind == "reels":
+        post = meta.fb_video_finish(pt, page, "video_reels", (container or "").removeprefix("video:"), text, PUBLISH_TIMEOUT_SECONDS)
+    else:
+        post = _fb_story_publish(meta, pt, page, container or "")
+    return {"state": "published", "remote_id": post, "permalink": meta.fb_permalink(pt, post)}
+
+
+def _fb_story_publish(meta: MetaPublishClient, pt: str, page: str, container: str) -> str:
+    """A story's publishing call: a photo id was kept as `photo:<id>`, a video id as `video:<id>`."""
+    if container.startswith("photo:"):
+        return meta.fb_photo_story(pt, page, container.removeprefix("photo:"), PUBLISH_TIMEOUT_SECONDS)
+    return meta.fb_video_finish(pt, page, "video_stories", container.removeprefix("video:"), "", PUBLISH_TIMEOUT_SECONDS)
 
 
 def _write(db: Session, pub_id: str, attempt: int, phase: str, update: dict[str, Any]) -> str:

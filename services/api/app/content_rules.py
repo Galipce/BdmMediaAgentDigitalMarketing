@@ -186,7 +186,6 @@ CHANNEL_REASON_MESSAGES = {
     "image_too_large": "Görsel bu kanal için çok büyük.",
     "video_too_large": "Video bu kanal için çok büyük.",
     "video_duration": "Video süresi bu kanalın sınırı dışında.",
-    "fb_not_ready": "Facebook sayfasına paylaşım henüz açılmadı; şimdilik yalnızca Instagram seçin.",
 }
 
 # R-8: why a channel did not publish (fixed codes; Meta's own text is never kept)
@@ -199,6 +198,7 @@ PUBLICATION_REASON_MESSAGES = {
     "meta_rejected": "Meta içeriği kabul etmedi (biçim ya da içerik).",
     "meta_processing": "Meta medyayı işleyemedi.",
     "meta_unavailable": "Meta bağlantısı yapılandırılmamış.",
+    "page_token_unavailable": "Facebook sayfasının erişim bilgisi alınamadı; yeniden bağlayın.",
     "media_missing": "Medyalardan biri silinmiş.",
     "expired": "30 dakika içinde paylaşılamadı.",
     "no_answer": "Meta zamanında cevap vermedi; kanalda kontrol edin.",
