@@ -79,6 +79,7 @@ def test_contract_example_gives_caption_and_hashtags(api):
     # owner feedback 2026-12-19: human, not "AI-sounding" — the clichés are named and the tone is the owner's
     assert "sahibinin ağzından" in call["system"] and "lezzet şöleni" in call["system"]
     assert "fazla bir ünlem" in call["system"] and "fazla iki emoji" in call["system"]
+    assert "cümle uzunluklarını değiştir" in call["system"] and "üçlü sıralamalar" in call["system"]
 
 
 @pytest.mark.parametrize(

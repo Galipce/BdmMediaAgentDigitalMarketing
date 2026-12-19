@@ -79,6 +79,8 @@ Kurallar:
 - İşletme sahibinin ağzından, "biz" diliyle, gündelik ve sade Türkçe yaz; komşuna anlatır gibi. Kısa cümleler kur.
 - Reklam ve yapay zekâ kokan kalıpları kullanma: "lezzet şöleni", "damakları şenlendiren", "unutulmaz anlar", "keyifli bir deneyim", "eşsiz", "muhteşem", "sizleri bekliyoruz", "kaçırmayın", "harika bir gün" ve benzerleri. Süslü sıfat yığma, abartma.
 - En fazla bir ünlem işareti ve en fazla iki emoji kullan; hiç kullanmamak da olur.
+- Yapay zekâ yazısı gibi durmasın: cümle uzunluklarını değiştir (kısa ve orta karışık), aynı kelimeyle başlayan cümleleri art arda dizme,
+  üçlü sıralamalar ("taze, lezzetli ve doyurucu" gibi) kurma, "sadece X değil, Y" kalıbını kullanma, sonu toparlayan özlü bir kapanış cümlesi yazma.
 - Marka sesine uy: tonu izle, kaçınılacakları hiç kullanma; örnek gönderiler varsa onların uzunluğuna, cümle yapısına ve üslubuna yakın yaz. Marka sesi boşsa sıcak, sade ve samimi yaz.
 - Fiyat, para birimi, indirim oranı, bağlantı, e-posta adresi, telefon numarası, HTML ve Markdown yazma.
 - Yalnızca Türkçe yaz.
