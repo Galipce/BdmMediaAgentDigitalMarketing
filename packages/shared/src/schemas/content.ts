@@ -127,3 +127,27 @@ export function kindMediaOk(kind: ContentKind, media: { kind: "image" | "video" 
       return media.length === 1;
   }
 }
+
+/** R-8: the fixed reasons a channel did not publish (services/api content_rules.PUBLICATION_REASON_MESSAGES). */
+export const PUBLICATION_REASON_MESSAGES: Record<string, string> = {
+  meta_busy: "Meta şu an yanıt vermiyor; yeniden deneyebilirsiniz.",
+  limit: "Meta'nın günlük paylaşım sınırına ulaşıldı.",
+  no_publish_permission: "Meta bağlantısında paylaşım izni yok; yeniden bağlayın.",
+  connection_broken: "Meta bağlantısı koptu; yeniden bağlayın.",
+  connection_changed: "Paylaşım sürerken Meta bağlantısı değişti.",
+  meta_rejected: "Meta içeriği kabul etmedi (biçim ya da içerik).",
+  meta_processing: "Meta medyayı işleyemedi.",
+  meta_unavailable: "Meta bağlantısı yapılandırılmamış.",
+  media_missing: "Medyalardan biri silinmiş.",
+  expired: "30 dakika içinde paylaşılamadı.",
+  no_answer: "Meta zamanında cevap vermedi; kanalda kontrol edin.",
+  marked_by_manager: "Yönetici paylaşıldı olarak işaretledi.",
+};
+
+export const PUBLICATION_STATE_LABELS: Record<PublicationState, string> = {
+  publishing: "Paylaşılıyor…",
+  published: "Paylaşıldı",
+  failed: "Başarısız",
+  unknown: "Sonuç bilinmiyor",
+  expired: "Süresi doldu",
+};

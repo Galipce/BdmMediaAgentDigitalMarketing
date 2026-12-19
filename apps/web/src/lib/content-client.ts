@@ -28,6 +28,13 @@ export const contentApi = {
   prepare: (w: string, i: string, images: string[], confirmOverwrite = false) =>
     call<{ item: ContentItem; remainingToday: number }>(`${item(w, i)}/prepare`, json("POST", { images, confirmOverwrite })),
   channels: (w: string) => call<ChannelsResponse>(`${ws(w)}/content-channels`),
+  share: (w: string, i: string, expectedVersion: number) =>
+    call<{ item: ContentItem }>(`${item(w, i)}/share`, json("POST", { expectedVersion })),
+  advance: (w: string, i: string) => call<{ item: ContentItem }>(`${item(w, i)}/advance`, json("POST")),
+  retry: (w: string, i: string, channel: string, confirmChecked = false) =>
+    call<{ item: ContentItem }>(`${item(w, i)}/publications/${channel}/retry`, json("POST", { confirmChecked })),
+  markPublished: (w: string, i: string, channel: string) =>
+    call<{ item: ContentItem }>(`${item(w, i)}/publications/${channel}/mark-published`, json("POST")),
   voice: (w: string) => call<{ brandVoice: BrandVoice }>(`${ws(w)}/brand-voice`),
   saveVoice: (w: string, v: Omit<BrandVoice, "canEdit">) => call<{ brandVoice: BrandVoice }>(`${ws(w)}/brand-voice`, json("PUT", v)),
 };

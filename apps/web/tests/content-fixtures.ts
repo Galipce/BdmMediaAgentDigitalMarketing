@@ -43,6 +43,7 @@ export function fakeContent(start: ContentItem[] = [], overrides: Record<string,
   const log: string[] = [];
   let voice: BrandVoice = { tone: "", avoid: "", examples: [], canEdit: true };
   let n = 1;
+  const state: { share: ContentItem["publications"][number]["state"] } = { share: "published" };
   const api = {
     list: async () => {
       log.push("list");
@@ -76,6 +77,38 @@ export function fakeContent(start: ContentItem[] = [], overrides: Record<string,
       return { ok: true as const, data: { item: it, remainingToday: 29 } };
     },
     channels: async () => ({ ok: true as const, data: CHANNELS }),
+    share: async (_w: string, id: string, expectedVersion: number) => {
+      log.push(`share ${id} v${expectedVersion}`);
+      const old = items.find((i) => i.id === id)!;
+      if (old.version !== expectedVersion) return { ...failure(409, "CONTENT_CHANGED", "İçerik siz bakarken değişti."), details: [] };
+      const it: ContentItem = {
+        ...old, status: "approved", approvedByEmail: "ayse@ornek.com", approvedAt: "2026-12-19T10:00:00Z",
+        publications: old.channels.map((c) => ({ channel: c, state: state.share, permalink: state.share === "published" ? "https://www.instagram.com/p/ABC/" : null, reason: null })),
+      };
+      items = items.map((i) => (i.id === id ? it : i));
+      return { ok: true as const, data: { item: it } };
+    },
+    advance: async (_w: string, id: string) => {
+      log.push(`advance ${id}`);
+      const old = items.find((i) => i.id === id)!;
+      const it: ContentItem = { ...old, publications: old.publications.map((p) => (p.state === "publishing" ? { ...p, state: "published", permalink: "https://www.instagram.com/p/ABC/" } : p)) };
+      items = items.map((i) => (i.id === id ? it : i));
+      return { ok: true as const, data: { item: it } };
+    },
+    retry: async (_w: string, id: string, channel: string, confirmChecked = false) => {
+      log.push(`retry ${id} ${channel} ${confirmChecked}`);
+      const old = items.find((i) => i.id === id)!;
+      const it: ContentItem = { ...old, publications: old.publications.map((p) => (p.channel === channel ? { ...p, state: "publishing", reason: null } : p)) };
+      items = items.map((i) => (i.id === id ? it : i));
+      return { ok: true as const, data: { item: it } };
+    },
+    markPublished: async (_w: string, id: string, channel: string) => {
+      log.push(`mark ${id} ${channel}`);
+      const old = items.find((i) => i.id === id)!;
+      const it: ContentItem = { ...old, publications: old.publications.map((p) => (p.channel === channel ? { ...p, state: "published", reason: "marked_by_manager" } : p)) };
+      items = items.map((i) => (i.id === id ? it : i));
+      return { ok: true as const, data: { item: it } };
+    },
     voice: async () => ({ ok: true as const, data: { brandVoice: voice } }),
     saveVoice: async (_w: string, v: Omit<BrandVoice, "canEdit">) => {
       log.push(`saveVoice ${v.tone}`);
@@ -84,5 +117,5 @@ export function fakeContent(start: ContentItem[] = [], overrides: Record<string,
     },
     ...overrides,
   };
-  return { api, log, setVoice: (v: BrandVoice) => (voice = v) };
+  return { api, log, state, setVoice: (v: BrandVoice) => (voice = v) };
 }

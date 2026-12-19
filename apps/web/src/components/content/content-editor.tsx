@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CAROUSEL_MAX,
   CONTENT_AI_IMAGES_MAX,
@@ -22,11 +22,15 @@ import { aiPicture, contentApi, type ChannelsResponse, type ContentApi } from ".
 import { mediaApi, type MediaApi } from "../../lib/media-client";
 import { Alert, inputStyle, primaryButton, secondaryButton, ui } from "../ui";
 import { MediaPicker } from "./media-picker";
+import { PublicationStatus } from "./publication-status";
+import { ShareDialog } from "./share-dialog";
 
 /* Spec 0023 (design `Editor`): a new or existing draft — kind, media in order, a short note, channels,
    "AI ile hazırla", and the caption and hashtags to check and edit. Editors and managers write; a viewer
    sees the same screen read-only. Sharing (slice 2) is not here yet. Results are announced in a status
-   region, failures in an alert. */
+   region, failures in an alert. Slice 2a: the manager's "Paylaş…" (approval window), then one card per
+   channel; while a channel is publishing the screen moves it forward every 20 s (plan M-3: editors and
+   managers ask the server to advance, a viewer only reads). */
 
 const CHANNEL_LABELS: Record<ContentChannel, string> = { ig: "Instagram", fb: "Facebook sayfası" };
 const MAX_MEDIA: Record<ContentKind, number> = { post: 1, carousel: CAROUSEL_MAX, reels: 1, story: 1 };
@@ -42,6 +46,7 @@ interface ContentEditorProps {
   onBack: () => void;
   onSaved: (item: ContentItem) => void;
   onDeleted: () => void;
+  pollMs?: number;
 }
 
 export function ContentEditor({
@@ -55,8 +60,8 @@ export function ContentEditor({
   onBack,
   onSaved,
   onDeleted,
+  pollMs = 20000,
 }: ContentEditorProps) {
-  const canWrite = (workspace.role === "manager" || workspace.role === "editor") && (item?.status ?? "draft") === "draft";
   const [kind, setKind] = useState<ContentKind>(item?.kind ?? "post");
   const [mediaIds, setMediaIds] = useState<string[]>(item?.mediaIds ?? []);
   const [note, setNote] = useState(item?.note ?? "");
@@ -64,9 +69,13 @@ export function ContentEditor({
   const [caption, setCaption] = useState(item?.caption ?? "");
   const [tagsText, setTagsText] = useState((item?.hashtags ?? []).join(" "));
   const [current, setCurrent] = useState<ContentItem | null>(item);
+  const canWrite = (workspace.role === "manager" || workspace.role === "editor") && (current?.status ?? "draft") === "draft";
   const [live, setLive] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"save" | "ai" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"save" | "ai" | "delete" | "share" | "pub" | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const isManager = workspace.role === "manager";
+  const isWriter = workspace.role === "manager" || workspace.role === "editor";
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -140,6 +149,65 @@ export function ContentEditor({
     setLive(`AI taslağı hazırladı. Bugün ${res.data.remainingToday} hak kaldı.`);
   };
 
+  const publishing = current?.publications.some((p) => p.state === "publishing") ?? false;
+  useEffect(() => {
+    if (!current || !publishing) return;
+    const id = current.id;
+    const timer = setInterval(() => {
+      void (isWriter ? api.advance(workspace.id, id) : api.get(workspace.id, id)).then((res) => {
+        if (!res.ok) return;
+        setCurrent(res.data.item);
+        onSaved(res.data.item);
+        if (!res.data.item.publications.some((p) => p.state === "publishing")) setLive("Paylaşım tamamlandı.");
+      });
+    }, pollMs);
+    return () => clearInterval(timer);
+  }, [current, publishing, isWriter, api, workspace.id, pollMs, onSaved]);
+
+  const share = async () => {
+    if (!current) return;
+    setBusy("share");
+    setError(null);
+    const res = await api.share(workspace.id, current.id, current.version);
+    setBusy(null);
+    setSharing(false);
+    if (!res.ok) {
+      if (res.code === "CONTENT_CHANGED") {
+        const fresh = await api.get(workspace.id, current.id);
+        if (fresh.ok) {
+          setCurrent(fresh.data.item);
+          setCaption(fresh.data.item.caption);
+          setTagsText(fresh.data.item.hashtags.join(" "));
+        }
+      }
+      return setError(res.message);
+    }
+    setCurrent(res.data.item);
+    onSaved(res.data.item);
+    const states = res.data.item.publications.map((p) => p.state);
+    setLive(states.every((s) => s === "published") ? "Paylaşıldı." : "Paylaşım başladı; durum güncelleniyor.");
+  };
+
+  const retry = async (channel: ContentChannel, confirmChecked: boolean) => {
+    if (!current) return;
+    setBusy("pub");
+    const res = await api.retry(workspace.id, current.id, channel, confirmChecked);
+    setBusy(null);
+    if (!res.ok) return setError(res.message);
+    setCurrent(res.data.item);
+    setLive("Yeniden denendi.");
+  };
+
+  const markPublished = async (channel: ContentChannel) => {
+    if (!current) return;
+    setBusy("pub");
+    const res = await api.markPublished(workspace.id, current.id, channel);
+    setBusy(null);
+    if (!res.ok) return setError(res.message);
+    setCurrent(res.data.item);
+    setLive("Paylaşıldı olarak işaretlendi.");
+  };
+
   const remove = async () => {
     if (!current) return onBack();
     setBusy("delete");
@@ -164,7 +232,14 @@ export function ContentEditor({
           </h2>
         </div>
         {canWrite && (
-          <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {isManager && current && (
+              <button type="button" style={primaryButton} disabled={busy !== null || dirty || !kindOk || chosen.length === 0 || textTooLong}
+                onClick={() => setSharing(true)} title={dirty ? "Önce kaydedin" : undefined}>
+                Paylaş…
+              </button>
+            )}
+            {!isManager && current && <span style={{ alignSelf: "center", fontSize: 13, color: ui.muted }}>Yönetici onayı bekliyor</span>}
             <button type="button" style={secondaryButton} disabled={busy !== null} onClick={() => void remove()}>
               {current ? "Taslağı sil" : "Vazgeç"}
             </button>
@@ -176,6 +251,21 @@ export function ContentEditor({
       </div>
       <div role="status" data-testid="ce-live" style={{ fontSize: 13, color: "#6EE7B7", minHeight: 18 }}>{live}</div>
       {error && <div data-testid="ce-alert"><Alert tone="error" title="İşlem tamamlanamadı">{error}</Alert></div>}
+      {sharing && current && (
+        <ShareDialog
+          kind={current.kind}
+          channels={current.channels.map((c) => ({ channel: c, label: channels?.channels[c].label ?? null }))}
+          mediaNames={chosenMedia.map((m) => m.name)}
+          text={finalText(current.kind, current.caption, current.hashtags)}
+          busy={busy === "share"}
+          onCancel={() => setSharing(false)}
+          onConfirm={() => void share()}
+        />
+      )}
+      {current && current.status === "approved" && (
+        <PublicationStatus publications={current.publications} canAct={isManager} busy={busy !== null}
+          onRetry={(c, ok) => void retry(c, ok)} onMarkPublished={(c) => void markPublished(c)} />
+      )}
       {confirmOverwrite && (
         <div role="alertdialog" aria-labelledby="ow-title" data-testid="ce-overwrite" style={{ display: "grid", gap: 10, padding: 16, borderRadius: 12, border: `1px solid ${ui.inputBorder}`, background: ui.surface }}>
           <strong id="ow-title">Metni elle değiştirdiniz.</strong>
