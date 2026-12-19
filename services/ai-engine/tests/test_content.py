@@ -76,6 +76,9 @@ def test_contract_example_gives_caption_and_hashtags(api):
     assert set(data) == {"companyName", "kind", "note", "brandVoice", "imageCount"}
     assert REQUEST["images"][0] not in call["user"]  # pictures never inside the text
     assert "Fiyat, para birimi" in call["system"] and "Yalnızca Türkçe" in call["system"]
+    # owner feedback 2026-12-19: human, not "AI-sounding" — the clichés are named and the tone is the owner's
+    assert "sahibinin ağzından" in call["system"] and "lezzet şöleni" in call["system"]
+    assert "fazla bir ünlem" in call["system"] and "fazla iki emoji" in call["system"]
 
 
 @pytest.mark.parametrize(
