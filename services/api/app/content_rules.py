@@ -69,6 +69,7 @@ MESSAGES = {
     "CONTENT_CHANNEL_UNAVAILABLE": "Seçilen kanala şu an paylaşılamıyor.",
     "CONTENT_RETRY_CONFIRM": "Sonucu bilinmeyen paylaşımı yeniden denemeden önce kanalda yayında olmadığını kontrol edin ve onaylayın.",
     "CONTENT_NOT_RETRYABLE": "Bu kanal yeniden denenemez.",
+    "CONTENT_RETRY_UNVERIFIED": "Instagram'da yayında olup olmadığı şu an doğrulanamadı; biraz sonra yeniden deneyin.",
 }
 
 STATUS = {
@@ -83,6 +84,7 @@ STATUS = {
     "CONTENT_AI_FAILED": 502,
     "CONTENT_RETRY_CONFIRM": 409,
     "CONTENT_NOT_RETRYABLE": 409,
+    "CONTENT_RETRY_UNVERIFIED": 409,
 }
 
 

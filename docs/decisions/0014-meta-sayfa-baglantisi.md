@@ -1,6 +1,6 @@
 # ADR 0014 — Meta bağlantısı: Facebook sayfası, kullanılan izinler ve her şirket türü
 
-- Status: Accepted
+- Status: Accepted — paylaşım izinleri (`instagram_content_publish`, `pages_manage_posts`) ADR 0015 ile kullanılmaya başlandı
 - Date: 2026-12-18
 
 ## Context

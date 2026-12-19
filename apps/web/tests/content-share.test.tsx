@@ -136,4 +136,36 @@ describe("İçerik paylaşımı (spec 0023 slice 2a)", () => {
     assert.match(v.container.textContent!, /Meta içeriği kabul etmedi/);
     v.unmount();
   });
+it("after sharing, focus moves to the heading; the window is an alertdialog described by its warning (L-3)", async () => {
+    const { container, unmount } = await screen("manager", READY);
+    fireEvent.click(button(container, "Paylaş…")!);
+    const dialog = await findByTestId(container, "share-dialog");
+    assert.equal(dialog.getAttribute("role"), "alertdialog");
+    assert.match(document.getElementById(dialog.getAttribute("aria-describedby")!)!.textContent!, /hemen yayımlanır/);
+    fireEvent.click(button(dialog, "Onayla ve paylaş")!);
+    await tick();
+    assert.equal(document.activeElement?.id, "ce-title");
+    unmount();
+  });
+
+  it("an approved item whose every channel failed can be deleted by the manager only (L-2, R-11)", async () => {
+    const failed = contentItem("c1", {
+      ...READY, status: "approved", deletable: true,
+      publications: [{ channel: "ig", state: "failed", permalink: null, reason: "meta_rejected" }],
+    });
+    const m = await screen("manager", failed);
+    fireEvent.click(button(m.container, "Sil")!);
+    await tick();
+    assert.ok(m.f.log.includes("remove c1"));
+    m.unmount();
+    const e = await screen("editor", failed);
+    assert.equal(button(e.container, "Sil"), undefined);
+    e.unmount();
+    const published = contentItem("c1", { ...READY, status: "approved", deletable: false,
+      publications: [{ channel: "ig", state: "published", permalink: "https://www.instagram.com/p/A/", reason: null }] });
+    const p = await screen("manager", published);
+    assert.equal(button(p.container, "Sil"), undefined);
+    p.unmount();
+  });
 });
+

@@ -711,24 +711,45 @@ def retry_publication(
     store: MediaStore | None = Depends(get_media_store),
 ):
     """R-8: only a failed, expired or (with an explicit check) unknown channel; a published one never again.
-    An Instagram container already published settles it instead of a second post (N-6)."""
+    An Instagram container already published settles it instead of a second post (N-6, review M-2); a
+    container that cannot be read refuses the retry. The state is checked again under the lock that writes
+    (M-4). A reconnect of the same account or page carries over (M-1)."""
     ws, role = load_workspace(db, member, workspace_id)
     require_manager(role)
     item = find_item(db, ws, item_id)
+
+    def retryable(p: ContentPublication) -> str:
+        state = effective_state(p.state, p.attempt_at, p.window_started_at, now_utc())
+        if state == "unknown" and body.get("confirmChecked") is not True:
+            raise content_error("CONTENT_RETRY_CONFIRM")
+        if state not in ("failed", "expired", "unknown"):
+            raise content_error("CONTENT_NOT_RETRYABLE")
+        if p.attempt_at is not None and state != "unknown":
+            raise content_error("CONTENT_NOT_RETRYABLE")  # a publishing call is out right now
+        return state
+
     pub = _publication(db, item, channel)
-    state = effective_state(pub.state, pub.attempt_at, pub.window_started_at, now_utc())
-    if state == "unknown" and body.get("confirmChecked") is not True:
-        raise content_error("CONTENT_RETRY_CONFIRM")
-    if state not in ("failed", "expired", "unknown"):
-        raise content_error("CONTENT_NOT_RETRYABLE")
-    pub_id = pub.id
-    if pub.channel == "ig" and pub.container_id:
-        db.rollback()
-        if content_publish.advance(get_session_factory(), pub_id, meta, end=time.monotonic() + 15, store=store) == "published":
-            return {"item": item_view(db, find_item(db, ws, item_id))}
+    retryable(pub)
+    pub_id, has_container = pub.id, pub.channel == "ig" and bool(pub.container_id)
+    published = None
+    if has_container:
+        db.rollback()  # Meta is read with no lock held
+        published = content_publish.container_published(get_session_factory(), pub_id, meta)
+        if published is None:
+            raise content_error("CONTENT_RETRY_UNVERIFIED")
         pub = _publication(db, item, channel)
-        if pub.state == "published":
-            return {"item": item_view(db, find_item(db, ws, item_id))}
+        retryable(pub)
+    if published:
+        pub.state, pub.reason, pub.attempt_at = "published", None, None
+        pub.lease_until = pub.lease_attempt = None
+        pub.updated_at = now_utc()
+        db.commit()
+        logger.info("content retry outcome=already_published channel=%s", channel)
+        return {"item": item_view(db, find_item(db, ws, item_id))}
+    conn = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == ws.id).one_or_none()
+    target = None if conn is None else (conn.ig_user_id if channel == "ig" else conn.page_id)
+    if conn is not None and target == pub.target_id:
+        pub.linked_at = conn.linked_at  # M-1: the same account, reconnected
     content_publish.open_window(pub, now_utc())
     db.commit()
     logger.info("content retry outcome=ok channel=%s", channel)

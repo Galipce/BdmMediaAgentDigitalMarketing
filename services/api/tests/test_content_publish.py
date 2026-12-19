@@ -465,3 +465,112 @@ def test_media_link_is_timed(api_client, env):
     assert "exp=3600" in meta.containers[0]["image_url"]
     with get_session_factory()() as db:
         assert all("store.test" not in (p.permalink or "") for p in db.query(ContentPublication))
+
+
+# --- review round 1 (fix-1) ------------------------------------------------------------------------
+
+
+def test_retry_after_reconnect_same_account(api_client, env):
+    """M-1: "yeniden bağlayın" → reconnect → Yeniden dene publishes (same account carries over)."""
+    ig, meta, _ = env
+    c = Company()
+    _linked(c, ig)
+    item = _draft(c)
+    meta.container_error = "META_BROKEN"
+    _share(c, item)
+    assert (_pub(item["id"]).state, _pub(item["id"]).reason) == ("failed", "connection_broken")
+    assert "instagram=connected" in connect(c.manager, c.id).text  # same account, a new linked_at
+    meta.container_error = None
+    assert c.manager.post(c.url(f"content/{item['id']}/publications/ig/retry"), json={}).status_code == 200
+    assert _pub(item["id"]).state == "published"
+
+
+def test_stale_mark_resolves_from_container(api_client, env, monkeypatch):
+    """M-2: the process died mid-call and Meta did post — the stale mark settles as published, never a second post."""
+    ig, meta, _ = env
+    monkeypatch.setattr(engine, "run", lambda *a, **k: None)
+    c = Company()
+    _linked(c, ig)
+    item = _draft(c)
+    _share(c, item)
+    _set(item["id"], phase="publish", container_id="cont9", attempt_at=now_utc() - timedelta(minutes=3))
+    meta.statuses = ["PUBLISHED"]
+    c.editor.post(c.url(f"content/{item['id']}/advance"))
+    assert _pub(item["id"]).state == "published" and meta.published == []
+
+
+def test_stale_mark_retry_checks_container(api_client, env, monkeypatch):
+    """M-2: a retry of a stale mark reads the container first; unreadable → refused, not re-posted."""
+    ig, meta, _ = env
+    monkeypatch.setattr(engine, "run", lambda *a, **k: None)
+    c = Company()
+    _linked(c, ig)
+    item = _draft(c)
+    _share(c, item)
+    _set(item["id"], phase="publish", container_id="cont9", attempt_at=now_utc() - timedelta(minutes=3))
+    meta.status_error = "META_BUSY"
+    resp = c.manager.post(c.url(f"content/{item['id']}/publications/ig/retry"), json={"confirmChecked": True})
+    assert resp.json()["error"]["code"] == "CONTENT_RETRY_UNVERIFIED"
+    assert meta.published == [] and len(meta.containers) == 0
+
+
+def test_concurrent_retry_runs_once(api_client, env, monkeypatch):
+    """M-4: a second retry landing while the first reads the container is refused under the lock."""
+    ig, meta, _ = env
+    c = Company()
+    _linked(c, ig)
+    item = _draft(c)
+    meta.statuses = ["ERROR"]
+    _share(c, item)
+    monkeypatch.setattr(engine, "run", lambda *a, **k: None)  # the retries' own tasks stay out of the way
+    codes: list[Any] = []
+    meta.statuses = ["FINISHED"]
+    meta.during_status = lambda: codes.append(c.manager.post(c.url(f"content/{item['id']}/publications/ig/retry"), json={}).status_code)
+    resp = c.manager.post(c.url(f"content/{item['id']}/publications/ig/retry"), json={})
+    assert sorted([resp.status_code, *codes]) == [200, 409]
+    assert _pub(item["id"]).attempt == 2
+
+
+def test_carousel_children_processed_first(api_client, env, monkeypatch):
+    """M-5: with a video, the children are polled until FINISHED before the carousel container is made."""
+    ig, meta, _ = env
+    monkeypatch.setattr(engine, "POLL_EVERY", timedelta(0))
+    c = Company()
+    _linked(c, ig)
+    a, v = media(c.id), media(c.id, kind="video", seconds=8.0)
+    item = _draft(c, kind="carousel", ids=[a, v])
+    meta.statuses = ["IN_PROGRESS", "FINISHED", "FINISHED", "FINISHED"]
+    _share(c, item)
+    assert [x.get("media_type") for x in meta.containers] == [None, "VIDEO", "CAROUSEL"]
+    assert _pub(item["id"]).state == "published" and meta.published == ["cont3"]
+
+
+def test_carousel_child_error_fails(api_client, env):
+    ig, meta, _ = env
+    c = Company()
+    _linked(c, ig)
+    item = _draft(c, kind="carousel", ids=[media(c.id), media(c.id, kind="video", seconds=8.0)])
+    meta.statuses = ["ERROR"]
+    _share(c, item)
+    pub = _pub(item["id"])
+    assert (pub.state, pub.reason) == ("failed", "meta_processing") and len(meta.containers) == 2
+
+
+def test_background_survives_one_channel_failure(api_client, env, monkeypatch):
+    """L-5: an unexpected error on one channel never stops the other; its lease is freed."""
+    ig, _meta, _ = env
+    c = Company()
+    _linked(c, ig)
+    item = _draft(c)
+    real = engine.advance
+    calls = {"n": 0}
+
+    def flaky(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("boom")
+        return real(*a, **k)
+
+    monkeypatch.setattr(engine, "advance", flaky)
+    _share(c, item)
+    assert _pub(item["id"]).state == "published"

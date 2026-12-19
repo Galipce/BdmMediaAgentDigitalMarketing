@@ -25,6 +25,8 @@ STEP_TIMEOUT_SECONDS = 15.0  # a non-publishing step (container, status, permali
 PUBLISH_TIMEOUT_SECONDS = 20.0  # a publishing call gets its own fixed time (plan N-4)
 RUPLOAD = f"https://rupload.facebook.com/video-upload/{INSTAGRAM_GRAPH_VERSION}"
 LIMIT_CODES = {9, 368}  # Meta: publishing limit / temporarily blocked
+PUBLISH_LIMIT_CODES = {4, 17, 32, 341, 613, 80002}  # rate limits: a clear refusal on a publishing call
+UNCERTAIN_CODES = {1, 2}  # Meta: unknown error, service temporarily unavailable
 
 
 class MetaPublishFailure(Exception):
@@ -223,11 +225,12 @@ def _failure(resp: httpx.Response, *, publishing: bool) -> MetaPublishFailure:
     code = err.get("code") if isinstance(err, dict) else None
     if code in TOKEN_CODES or resp.status_code == 401:
         return MetaPublishFailure("META_BROKEN")
-    if code in LIMIT_CODES:
-        return MetaPublishFailure("META_LIMIT")
     if code in PERMISSION_CODES:
         return MetaPublishFailure("META_PERMISSION")
-    if resp.status_code >= 500:
+    if code in LIMIT_CODES or (publishing and (resp.status_code == 429 or code in PUBLISH_LIMIT_CODES)):
+        return MetaPublishFailure("META_LIMIT")  # Meta said no because of a limit: nothing was posted
+    if resp.status_code >= 500 or code in UNCERTAIN_CODES:
+        # review round 1 M-3: "unknown error" / "service unavailable" on a publishing call may have posted
         return MetaPublishFailure("META_UNKNOWN" if publishing else "META_BUSY")
     if resp.status_code == 429 or code in BUSY_CODES:
         return MetaPublishFailure("META_BUSY")

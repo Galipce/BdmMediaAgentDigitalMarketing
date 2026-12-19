@@ -184,6 +184,7 @@ export function ContentEditor({
     }
     setCurrent(res.data.item);
     onSaved(res.data.item);
+    setFocusTitle(true); // review round 1 L-3: the Paylaş button is gone; focus moves to the heading
     const states = res.data.item.publications.map((p) => p.state);
     setLive(states.every((s) => s === "published") ? "Paylaşıldı." : "Paylaşım başladı; durum güncelleniyor.");
   };
@@ -217,6 +218,13 @@ export function ContentEditor({
     onDeleted();
   };
 
+  const [focusTitle, setFocusTitle] = useState(false);
+  useEffect(() => {
+    if (!focusTitle) return;
+    titleRef.current?.focus();
+    setFocusTitle(false);
+  }, [focusTitle]);
+
   const section: React.CSSProperties = { display: "grid", gap: 10 };
   const h2: React.CSSProperties = { margin: 0, fontSize: 14, fontWeight: 600, color: "#D1D5DB" };
 
@@ -248,6 +256,11 @@ export function ContentEditor({
             </button>
           </div>
         )}
+        {isManager && current && current.status === "approved" && current.deletable && (
+          <button type="button" style={secondaryButton} disabled={busy !== null} onClick={() => void remove()}>
+            {busy === "delete" ? "Siliniyor…" : "Sil"}
+          </button>
+        )}
       </div>
       <div role="status" data-testid="ce-live" style={{ fontSize: 13, color: "#6EE7B7", minHeight: 18 }}>{live}</div>
       {error && <div data-testid="ce-alert"><Alert tone="error" title="İşlem tamamlanamadı">{error}</Alert></div>}
@@ -267,9 +280,9 @@ export function ContentEditor({
           onRetry={(c, ok) => void retry(c, ok)} onMarkPublished={(c) => void markPublished(c)} />
       )}
       {confirmOverwrite && (
-        <div role="alertdialog" aria-labelledby="ow-title" data-testid="ce-overwrite" style={{ display: "grid", gap: 10, padding: 16, borderRadius: 12, border: `1px solid ${ui.inputBorder}`, background: ui.surface }}>
+        <div role="alertdialog" aria-labelledby="ow-title" aria-describedby="ow-desc" data-testid="ce-overwrite" style={{ display: "grid", gap: 10, padding: 16, borderRadius: 12, border: `1px solid ${ui.inputBorder}`, background: ui.surface }}>
           <strong id="ow-title">Metni elle değiştirdiniz.</strong>
-          <span style={{ fontSize: 14, color: "#D1D5DB" }}>AI ile yeniden hazırlamak değişikliklerinizi siler.</span>
+          <span id="ow-desc" style={{ fontSize: 14, color: "#D1D5DB" }}>AI ile yeniden hazırlamak değişikliklerinizi siler.</span>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" style={secondaryButton} onClick={() => setConfirmOverwrite(false)}>Vazgeç</button>
             <button type="button" style={primaryButton} onClick={() => void prepare(true)}>Yine de hazırla</button>

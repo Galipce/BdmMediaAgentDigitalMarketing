@@ -84,6 +84,39 @@ def _token(db: Session, item: ContentItem, pub: ContentPublication) -> tuple[str
         return None, "connection_broken"
 
 
+def current_token(db: Session, item: ContentItem, pub: ContentPublication) -> tuple[str | None, InstagramConnection | None]:
+    """The token of today's connection when it still points at this channel's account or page (a reconnect
+    of the same account keeps working, review round 1 M-1); otherwise None."""
+    conn = db.query(InstagramConnection).filter(InstagramConnection.workspace_id == item.workspace_id).one_or_none()
+    target = None if conn is None else (conn.ig_user_id if pub.channel == "ig" else conn.page_id)
+    if conn is None or conn.status != "linked" or target != pub.target_id:
+        return None, conn
+    key = get_token_key()
+    if key is None or get_instagram_oauth() is None:
+        return None, conn
+    try:
+        return decrypt_token(key, PROVIDER, item.workspace_id, conn.token_enc), conn
+    except TokenCryptoError:
+        return None, conn
+
+
+def container_published(factory: Callable[[], Session], pub_id: str, meta: MetaPublishClient) -> bool | None:
+    """Review round 1 M-2: did Instagram already post this channel's container? None when it cannot be read."""
+    with factory() as db:
+        pub = db.get(ContentPublication, pub_id)
+        item = db.get(ContentItem, pub.content_item_id) if pub else None
+        if pub is None or item is None or not pub.container_id:
+            return False
+        token, _ = current_token(db, item, pub)
+        container = pub.container_id
+    if token is None:
+        return None
+    try:
+        return meta.ig_status(token, container) == "PUBLISHED"
+    except MetaPublishFailure:
+        return None
+
+
 def _links(db: Session, item: ContentItem, store: MediaStore) -> list[tuple[MediaItem, str]] | None:
     """The frozen media, each with a 1-hour link; None when one is gone (R-7, L-6)."""
     ids = list(item.approved_media or [])
@@ -107,14 +140,19 @@ def _ig_create(meta: MetaPublishClient, token: str, ig: str, kind: str, text: st
     if kind == "carousel":
         children = [one(m, url, {"is_carousel_item": "true", **({"media_type": "VIDEO"} if m.kind == "video" else {})})
                     for m, url in media]
-        parent = meta.ig_container(token, ig, {"media_type": "CAROUSEL", "children": ",".join(children), "caption": text})
-        return parent, children
+        if any(m.kind == "video" for m, _ in media):
+            return "", children  # review round 1 M-5: the videos are processed first (phase "children")
+        return _ig_parent(meta, token, ig, children, text), children
     m, url = media[0]
     if kind == "reels":
         return one(m, url, {"media_type": "REELS", "caption": text}), []
     if kind == "story":
         return one(m, url, {"media_type": "STORIES"}), []  # a story takes no caption
     return one(m, url, {"caption": text}), []
+
+
+def _ig_parent(meta: MetaPublishClient, token: str, ig: str, children: list[str], text: str) -> str:
+    return meta.ig_container(token, ig, {"media_type": "CAROUSEL", "children": ",".join(children), "caption": text})
 
 
 def advance(factory: Callable[[], Session], pub_id: str, meta: MetaPublishClient, *, end: float,
@@ -147,6 +185,10 @@ def _advance(db: Session, pub_id: str, meta: MetaPublishClient, *, end: float, s
     if pub.attempt_at is not None:
         if now - pub.attempt_at > STALE_ATTEMPT:
             _close(db, pub, "unknown", "no_answer")  # a publishing call that never reported back
+            if pub.channel == "ig" and pub.container_id:
+                fresh = _lock(db, pub_id)  # review round 1 M-2: settle it from the container if Meta posted
+                if fresh is not None:
+                    return _resolve_unknown(db, fresh, item, meta)
             return "unknown"
         raise _Stop  # a publishing call is out right now (N-5: never expired under it)
     if pub.lease_until is not None and pub.lease_until > now:
@@ -154,7 +196,7 @@ def _advance(db: Session, pub_id: str, meta: MetaPublishClient, *, end: float, s
     if now - pub.window_started_at > PUBLISH_WINDOW:
         _close(db, pub, "expired", "expired")
         return "expired"
-    if pub.phase == "polling" and pub.last_polled_at and now - pub.last_polled_at < POLL_EVERY:
+    if pub.phase in ("polling", "children") and pub.last_polled_at and now - pub.last_polled_at < POLL_EVERY:
         raise _Stop
     token, reason = _token(db, item, pub)
     if token is None:
@@ -181,7 +223,16 @@ def _advance(db: Session, pub_id: str, meta: MetaPublishClient, *, end: float, s
             update = _fb_step(meta, token, target, kind, phase, text, media, container, children)
         elif phase == "start":
             parent, children = _ig_create(meta, token, target, kind, text, media)
-            update = {"container_id": parent, "child_ids": children, "phase": "polling", "last_polled_at": None}
+            update = {"container_id": parent or None, "child_ids": children,
+                      "phase": "polling" if parent else "children", "last_polled_at": None}
+        elif phase == "children":
+            statuses = [meta.ig_status(token, cid) for cid in children]
+            update = {"last_polled_at": now_utc()}
+            if any(st in ("ERROR", "EXPIRED") for st in statuses):
+                update.update(state="failed", reason="meta_processing")
+            elif all(st == "FINISHED" for st in statuses):
+                update.update(container_id=_ig_parent(meta, token, target, children, text), phase="polling",
+                              last_polled_at=None)
         elif phase == "polling":
             status = meta.ig_status(token, container or "")
             update = {"last_polled_at": now_utc()}
@@ -309,10 +360,27 @@ def run(factory: Callable[[], Session], item_id: str, meta: MetaPublishClient, s
             if not ids:
                 return
             for pid in ids:
-                advance(factory, pid, meta, end=end, store=store)
+                try:
+                    advance(factory, pid, meta, end=end, store=store)
+                except Exception as exc:  # noqa: BLE001 — review round 1 L-5: per channel, type only
+                    logger.error("content publish step failed: %s", type(exc).__name__)
+                    _clear_lease(factory, pid)
             sleep(2.0)
     except Exception as exc:  # noqa: BLE001 — a background task must not die loudly; type only
         logger.error("content publish task stopped: %s", type(exc).__name__)
+
+
+def _clear_lease(factory: Callable[[], Session], pub_id: str) -> None:
+    """After an unexpected failure the row is free again at once; a publishing mark stays (it becomes
+    unknown when stale, never re-sent)."""
+    try:
+        with factory() as db:
+            pub = _lock(db, pub_id)
+            if pub is not None:
+                pub.lease_until = pub.lease_attempt = None
+                db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("content publish lease not cleared: %s", type(exc).__name__)
 
 
 def open_window(pub: ContentPublication, now: datetime) -> None:

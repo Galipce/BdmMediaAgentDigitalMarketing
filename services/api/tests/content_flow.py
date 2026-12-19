@@ -88,6 +88,7 @@ class FakeMetaPublish:
         self.publish_error: str | None = None
         self.during_container: Any = None
         self.during_publish: Any = None
+        self.during_status: Any = None
         self.permalink = "https://www.instagram.com/p/ABC123/"
         self.status_reads = 0
 
@@ -103,6 +104,9 @@ class FakeMetaPublish:
 
     def ig_status(self, token: str, container_id: str) -> str:
         self.status_reads += 1
+        if self.during_status:
+            hook, self.during_status = self.during_status, None
+            hook()
         if self.status_error:
             raise MetaPublishFailure(self.status_error)
         return self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
